@@ -1,0 +1,6 @@
+singleton Theme 1.0 Theme.qml
+singleton Host 1.0 Host.qml
+AuthState 1.0 AuthState.qml
+Auth 1.0 Auth.qml
+LockContent 1.0 LockContent.qml
+LockSurface 1.0 LockSurface.qml

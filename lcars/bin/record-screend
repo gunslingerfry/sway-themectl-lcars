@@ -1,0 +1,141 @@
+#!/bin/bash
+# Follows the screen recordings that bin/lcars-record makes, one daemon per sway session. For as
+# long as a recording runs it shows the mark round the recorded area (the Quickshell config
+# lcars-mark), and it keeps the current state in the file `state` of the session's directory,
+# $XDG_RUNTIME_DIR/lcars-record/<WAYLAND_DISPLAY>/, for anything that wants to show it:
+#   0                             none is running
+#   1 SINCE [X Y WIDTH HEIGHT]    one is. SINCE is when it began, in epoch seconds. The four
+#                                 numbers are the recorded area in desk coordinates, left out
+#                                 when the recorder was given none.
+# The file is replaced whole on every change. record-state, beside this script, prints it now and
+# on each change. The same lines go to this script's standard output.
+# Usage: record-screend   (runs until killed; exits at once if the session has one already)
+# The theme starts it as a process when wf-recorder is installed.
+# lcars-record writes the id of its wf-recorder to `recorder` in the session's directory, and
+# signals the id this daemon writes to `daemon` there: SIGUSR1 once wf-recorder has started and
+# SIGUSR2 when it has ended. The area is read from that wf-recorder's own arguments
+# (-g "x,y WxH"). A wf-recorder that something else started is never counted or marked. A
+# recording that is already running when this starts is still reported and marked.
+# The first line runs bash directly, so that the process is named record-screend, the name the
+# theme's process record checks. Through `env bash` it would be named bash.
+set -u
+
+display=${WAYLAND_DISPLAY:-none}
+runtime=${XDG_RUNTIME_DIR:-/tmp}/lcars-record/${display##*/}
+state=$runtime/state
+recording=0
+since=0
+area=""
+
+# One daemon per session: the lock is held for as long as this process lives, however it ends.
+# The mark is started with this descriptor closed, so it never holds the lock in its place.
+mkdir -p "$runtime"
+exec 9> "$runtime/lock"
+flock -n 9 || exit 0
+echo "$$" > "$runtime/daemon"
+
+# Wait without a helper process, so nothing is left behind however this one is killed: a read on
+# a pipe this shell holds open at both ends never returns by itself. A trapped signal interrupts
+# it, and a timeout makes it a pause.
+exec 3<> <(:)
+
+# Prints the id of the wf-recorder that lcars-record started, while it runs.
+recorder() {
+    local pid
+    read -r pid 2> /dev/null < "$runtime/recorder" || return 1
+    [[ $pid =~ ^[0-9]+$ && $(ps -o comm= -p "$pid" 2> /dev/null) == wf-recorder ]] || return 1
+    echo "$pid"
+}
+
+# Sets `area` to "X Y WIDTH HEIGHT" from the -g argument of process $1, or to "" without one.
+read_area() {
+    local arguments geometry="" i
+    area=""
+    mapfile -d '' -t arguments 2>/dev/null < "/proc/$1/cmdline" || return 0
+    for (( i = 0; i < ${#arguments[@]}; i++ )); do
+        case ${arguments[i]} in
+            -g | --geometry) geometry=${arguments[i + 1]:-} ;;
+            --geometry=*) geometry=${arguments[i]#--geometry=} ;;
+            -g?*) geometry=${arguments[i]#-g} ;;
+        esac
+    done
+    if [[ $geometry =~ ^(-?[0-9]+),(-?[0-9]+)\ ([0-9]+)x([0-9]+)$ ]]; then
+        area="${BASH_REMATCH[1]} ${BASH_REMATCH[2]} ${BASH_REMATCH[3]} ${BASH_REMATCH[4]}"
+    fi
+}
+
+# Sets `recording`, `since`, and `area` from lcars-record's wf-recorder.
+follow() {
+    local pid elapsed
+    recording=0
+    area=""
+    pid=$(recorder) || return 0
+    recording=1
+    read_area "$pid"
+    elapsed=$(ps -o etimes= -p "$pid" 2>/dev/null)
+    printf -v since '%(%s)T' -1
+    since=$(( since - ${elapsed:-0} ))
+}
+
+# Takes down every mark, then shows one for the recording when its area is known.
+# Quickshell's own chatter is discarded.
+mark() {
+    local x y width height tries
+    # `qs kill` stops one instance and fails when there is none left.
+    for (( tries = 0; tries < 5; tries++ )); do
+        qs kill -c lcars-mark > /dev/null 2>&1 || break
+    done
+    if (( recording )) && [[ -n $area ]]; then
+        read -r x y width height <<< "$area"
+        RECORDING_AREA="$x,$y ${width}x$height" RECORDING_SINCE=$since qs -c lcars-mark -n -d > /dev/null 2>&1 9>&- 3>&-
+    fi
+}
+
+report() {
+    local line=0
+    if (( recording )); then
+        line="1 $since${area:+ $area}"
+    fi
+    echo "$line" > "$state.new" && mv -f "$state.new" "$state"
+    echo "$line"
+}
+
+# A recording has begun. wf-recorder has been started, but may take a moment to become itself:
+# give it three seconds.
+begin() {
+    local tries
+    for (( tries = 0; tries < 30; tries++ )); do
+        follow
+        (( recording )) && break
+        read -r -t 0.1 -u 3 _
+    done
+    mark
+    report
+}
+
+# A recording has ended.
+end() {
+    follow
+    mark
+    report
+}
+
+# Told to stop: leave no mark up and no recording on record, since nothing would clear them.
+leave() {
+    recording=0
+    mark
+    report > /dev/null
+    exit 0
+}
+
+follow
+
+trap begin USR1
+trap end USR2
+trap leave TERM INT HUP
+
+mark
+report
+while :; do
+    read -r -u 3 _
+done

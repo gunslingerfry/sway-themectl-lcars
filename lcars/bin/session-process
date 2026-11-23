@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Starts, finds, and stops the theme's background programs in this sway session only.
+#
+# Usage:
+#   session-process start NAME COMMAND...   records this process as NAME, then runs COMMAND in its place
+#   session-process alive NAME              exits 0 while the program recorded as NAME runs
+#   session-process pid NAME                prints its process id
+#   session-process stop NAME               sends it SIGTERM
+#   session-process find PGREP-OPTION...    prints the ids of your processes that pgrep finds and
+#                                           that run in this session, such as: find -x swaylock
+#
+# NAME is the program's process name, as `pgrep -x` matches it. The record is a pid file in
+# $XDG_RUNTIME_DIR/lcars/<WAYLAND_DISPLAY>/, so a program of the same name that you, another
+# script, another user, or another sway session started is never counted or stopped.
+# `find` tells a process of this session by the WAYLAND_DISPLAY in its environment; a process
+# whose environment cannot be read is left out. Outside a sway session these find nothing.
+set -euo pipefail
+
+usage() {
+    echo "usage: session-process start NAME COMMAND... | alive NAME | pid NAME | stop NAME | find PGREP-OPTION..." >&2
+    exit 2
+}
+
+(( $# >= 2 )) || usage
+action=$1
+shift
+display=${WAYLAND_DISPLAY:-}
+display=${display##*/}
+records=${XDG_RUNTIME_DIR:-/tmp}/lcars/${display:-none}
+
+# Prints each process id of "$@" (pgrep options) whose environment names this session's display.
+find_in_session() {
+    local pid entry
+    local -a environment
+    [[ -n $display ]] || return 0
+    for pid in $(pgrep -U "$UID" "$@"); do
+        mapfile -d '' -t environment 2> /dev/null < "/proc/$pid/environ" || continue
+        for entry in "${environment[@]}"; do
+            if [[ $entry == "WAYLAND_DISPLAY=$WAYLAND_DISPLAY" ]]; then
+                echo "$pid"
+                break
+            fi
+        done
+    done
+}
+
+case $action in
+    start)
+        (( $# >= 2 )) || usage
+        name=$1
+        shift
+        mkdir -p "$records"
+        echo "$$" > "$records/$name.pid"
+        exec "$@"
+        ;;
+    alive) pgrep -F "$records/$1.pid" -x "$1" > /dev/null 2>&1 ;;
+    pid) pgrep -F "$records/$1.pid" -x "$1" 2> /dev/null ;;
+    stop) pkill -F "$records/$1.pid" -x "$1" 2> /dev/null ;;
+    find) find_in_session "$@" ;;
+    *) usage ;;
+esac

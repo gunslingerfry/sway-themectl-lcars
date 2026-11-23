@@ -1,0 +1,164 @@
+@import "~/.config/themes/active/generated/colors.rasi"
+
+/* LCARS rofi theme: drun, window, and dmenu. All colours come from colors.rasi. */
+
+configuration {
+    show-icons:          true;
+    icon-theme:          "Papirus-Dark";
+    font:                "Antonio 20";
+    display-drun:        "APPS";
+    display-window:      "WINDOWS";
+    drun-display-format: "{name}";
+}
+
+* {
+    font:             "Antonio 20";
+    background-color: transparent;
+    text-color:       @lc-almond;
+    border:           0;
+    margin:           0;
+    padding:          0;
+    spacing:          0;
+}
+
+window {
+    location:         center;
+    anchor:           center;
+    width:            1100px;
+    background-color: @lc-black;
+    border:           2px;
+    border-color:     @lc-orange;
+    border-radius:    12px;
+    children:         [ mainbox ];
+}
+
+/* Elbow bracket: orange sidebar block, black grout (G), then the content column. */
+mainbox {
+    orientation: horizontal;
+    spacing:     12px;
+    children:    [ sidebar, content ];
+}
+
+sidebar {
+    expand:           false;
+    width:            36px;
+    background-color: @lc-orange;
+    border-radius:    10px 0 0 10px;
+}
+
+content {
+    orientation: vertical;
+    spacing:     12px;
+    padding:     12px 12px 12px 0;
+    children:    [ inputbar, message, listview ];
+}
+
+inputbar {
+    spacing:          12px;
+    padding:          6px;
+    background-color: @lc-butterscotch;
+    border-radius:    26px;
+    children:         [ prompt, entry ];
+}
+
+prompt {
+    expand:         false;
+    padding:        0 0 0 16px;
+    vertical-align: 0.5;
+    text-color:     @lc-black;
+    text-transform: uppercase;
+}
+
+entry {
+    padding:          8px 16px;
+    background-color: @lc-black;
+    border-radius:    20px;
+    text-color:       @lc-almond;
+    text-transform:   uppercase;
+    cursor-color:     @lc-almond;
+    placeholder:      "";
+}
+
+message {
+    padding:          8px 16px;
+    background-color: @lc-black;
+    border:           2px;
+    border-color:     @lc-slate;
+    border-radius:    22px;
+}
+
+textbox {
+    text-color: @lc-almond;
+}
+
+listview {
+    lines:        8;
+    columns:      1;
+    spacing:      6px;
+    scrollbar:    true;
+    fixed-height: false;
+}
+
+scrollbar {
+    width:                  8px;
+    margin:                 0 0 0 6px;
+    background-color:       @lc-black;
+    border-radius:          4px;
+    handle-color:           @lc-slate;
+    handle-width:           8px;
+    handle-rounded-corners: true;
+}
+
+/* 44px rows: 32px icon + 2 * (4px padding + 2px border). */
+element {
+    orientation:      horizontal;
+    spacing:          12px;
+    padding:          4px 16px;
+    border:           2px;
+    border-color:     transparent;
+    border-radius:    22px;
+    background-color: @lc-black;
+    text-color:       @lc-almond;
+}
+
+element-icon {
+    size:           32px;
+    vertical-align: 0.5;
+}
+
+element-text {
+    expand:         true;
+    vertical-align: 0.5;
+    text-color:     inherit;
+    text-transform: uppercase;
+    highlight:      none;
+}
+
+element normal.urgent,
+element alternate.urgent {
+    background-color: @lr-urgent;
+    text-color:       @lc-black;
+}
+
+element normal.active,
+element alternate.active {
+    background-color: @lc-violet;
+    text-color:       @lc-black;
+}
+
+element selected.normal {
+    background-color: @lr-focus;
+    text-color:       @lc-black;
+}
+
+element selected.urgent {
+    background-color: @lr-urgent;
+    border-color:     @lc-white;
+    text-color:       @lc-black;
+}
+
+element selected.active {
+    background-color: @lc-violet;
+    border-color:     @lc-white;
+    text-color:       @lc-black;
+}

@@ -1,0 +1,146 @@
+import QtQuick
+import "../Frame"
+import ".."
+import "CalendarGrid.js" as CalendarGrid
+
+// Month card under the header clock: a title pill, month navigation (pills or wheel), the weekday
+// row and six weeks of day pills. Opens on the current month; no external data.
+CardOverlay {
+    id: root
+
+    readonly property string kind: "clock"
+    readonly property int rows: 6
+    readonly property int columns: 7
+    readonly property int weekdayHeight: 18
+    readonly property int gridY: pillHeight + grout + weekdayHeight + grout
+    readonly property int wheelStep: 120
+    readonly property bool onCurrentMonth: year === today.getFullYear() && month === today.getMonth()
+    readonly property var cells: CalendarGrid.monthGrid(year, month, Qt.locale().firstDayOfWeek)
+
+    property date today: new Date()
+    property int year: today.getFullYear()
+    property int month: today.getMonth()
+    property real wheelDelta: 0
+
+    function shift(delta) {
+        const next = CalendarGrid.shiftMonth(year, month, delta);
+        year = next.year;
+        month = next.month;
+        keepOpen();
+    }
+
+    function showToday() {
+        today = new Date();
+        year = today.getFullYear();
+        month = today.getMonth();
+    }
+
+    // Column edges rounded together so cells are whole pixels and the row spans the content exactly.
+    function columnX(column) {
+        return Math.round(column * (contentWidth + grout) / columns);
+    }
+
+    function columnWidth(column) {
+        return columnX(column + 1) - columnX(column) - grout;
+    }
+
+    anchorItem: PopupState.anchorOn(kind, screen)
+    visible: PopupState.shown === kind && anchorItem !== null
+    placement: "above"
+    cardWidth: 420
+    cardHeight: 4 * grout + gridY + rows * pillHeight + (rows - 1) * grout
+    onDismissed: PopupState.hide(kind)
+    onVisibleChanged: {
+        if (visible) {
+            showToday();
+        }
+    }
+
+    TitlePill {
+        text: Qt.locale().monthName(root.month, Locale.LongFormat) + " " + root.year
+    }
+
+    Row {
+        anchors.right: parent.right
+        spacing: root.grout
+
+        Pill {
+            visible: !root.onCurrentMonth
+            text: "TODAY"
+            fill: Theme.color("lilac")
+            onClicked: {
+                root.showToday();
+                root.keepOpen();
+            }
+        }
+
+        Pill {
+            text: "<"
+            fill: Theme.color("violet")
+            onClicked: root.shift(-1)
+        }
+
+        Pill {
+            text: ">"
+            fill: Theme.color("violet")
+            onClicked: root.shift(1)
+        }
+    }
+
+    Repeater {
+        model: root.columns
+
+        PopupText {
+            required property int index
+
+            x: root.columnX(index)
+            y: root.pillHeight + root.grout
+            width: root.columnWidth(index)
+            height: root.weekdayHeight
+            horizontalAlignment: Text.AlignHCenter
+            text: Qt.locale().dayName((Qt.locale().firstDayOfWeek + index) % 7, Locale.ShortFormat)
+            color: Theme.role("text_dim")
+            font.pixelSize: 14
+        }
+    }
+
+    Repeater {
+        model: root.cells
+
+        Rectangle {
+            id: day
+
+            required property var modelData
+            required property int index
+            readonly property bool isToday: CalendarGrid.isToday(modelData, root.today)
+
+            x: root.columnX(index % root.columns)
+            y: root.gridY + Math.floor(index / root.columns) * (root.pillHeight + root.grout)
+            width: root.columnWidth(index % root.columns)
+            height: root.pillHeight
+            // Conduit themes: square cells, today a lit plate.
+            radius: Theme.conduit ? 2 : height / 2
+            color: !isToday ? (Theme.conduit ? "transparent" : Theme.color("black"))
+                 : Theme.conduit ? Qt.rgba(Theme.role("focus").r * 0.3, Theme.role("focus").g * 0.3, Theme.role("focus").b * 0.3, 1) : Theme.role("focus")
+            border.width: Theme.conduit ? (modelData.inMonth ? 1 : 0) : modelData.inMonth && !isToday ? Theme.geometry("border") : 0
+            border.color: Theme.conduit && isToday ? Theme.role("focus") : Theme.role("inactive")
+
+            PopupText {
+                anchors.centerIn: parent
+                text: day.modelData.day
+                color: day.isToday ? (Theme.conduit ? Qt.lighter(Theme.role("focus"), 1.2) : Theme.role("text_on_color")) : day.modelData.inMonth ? Theme.color("almond") : Theme.role("text_dim")
+            }
+        }
+    }
+
+    WheelHandler {
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: event => {
+            root.wheelDelta += event.angleDelta.y;
+            while (Math.abs(root.wheelDelta) >= root.wheelStep) {
+                root.shift(root.wheelDelta > 0 ? -1 : 1);
+                root.wheelDelta -= Math.sign(root.wheelDelta) * root.wheelStep;
+            }
+        }
+    }
+}

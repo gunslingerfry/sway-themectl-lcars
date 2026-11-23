@@ -1,0 +1,15 @@
+schema = 1
+name = "lcars-voyager"
+description = "LCARS Voyager (2375): command gold and autumn orange frame, Andorian blue accents, science-blue focus."
+extends = "lcars"
+
+# Build hooks run in this theme's own directory, which has no bin/ of its own, so they call the
+# parent's scripts by path. The wallpapers and the login screen files are built into this theme's
+# generated/ and sddm/lcars/. The shaders carry no palette: they are compiled into the parent's
+# quickshell/lcars/shaders/, which every variant shares.
+[build]
+post = [
+    ["bash", "../lcars/bin/render-wallpaper.sh", "generated"],
+    ["bash", "../lcars/bin/build-shaders.sh"],
+    ["sh", "-c", "mkdir -p sddm/lcars && exec bash ../lcars/bin/sync-sddm.sh"],
+]

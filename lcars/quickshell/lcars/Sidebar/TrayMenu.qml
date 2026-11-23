@@ -1,0 +1,39 @@
+import QtQuick
+import Quickshell
+import "../Popups"
+import ".."
+
+// Status-notifier menu in the LCARS style on the shared card overlay (platform menus need
+// QApplication). It sits beside its anchor, away from the sidebar, and closes on a click outside,
+// Escape, an activated entry, or the overlay's timer. No popup grab: an xdg_popup grab from the
+// sidebar leaves sway's pointer stuck on that surface after the menu closes.
+// Tall menus (nm-applet lists every network) are capped at half the screen and scroll.
+CardOverlay {
+    id: root
+
+    property var handle
+    property bool mirrored: false
+    readonly property int minWidth: Theme.geometry("W") - 2 * Theme.geometry("g")
+    readonly property int maxHeight: (screen?.height ?? 1440) / 2
+
+    visible: false
+    placement: mirrored ? "left" : "beside"
+    cardWidth: Math.max(minWidth, list.implicitWidth) + bracketWidth + 4 * grout
+    cardHeight: Math.min(list.implicitHeight, maxHeight) + 4 * grout
+    onDismissed: visible = false
+
+    Flickable {
+        anchors.fill: parent
+        contentHeight: list.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        TrayMenuList {
+            id: list
+
+            width: parent.width
+            menu: root.handle
+            onActivated: root.visible = false
+        }
+    }
+}

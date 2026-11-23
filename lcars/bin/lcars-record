@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Records an area of the screen, or stops the recording in progress.
+#
+# Usage: lcars-record [WF-RECORDER OPTION...]
+#
+# Run once, it lets you drag out an area with slurp, then records that area with wf-recorder into
+# ~/Videos/Recordings/, named after the date and time it began, such as 2026-05-04_21-30-00.mp4.
+# Escape in slurp records nothing. Run again while the recording goes on, it stops it, and
+# wf-recorder finishes the file. Any options are passed on to wf-recorder, such as --audio.
+# LCARS_RECORD_DIR names another folder for the files, and LCARS_RECORD_NAME another pattern for
+# their names, in date(1)'s format: the default is %Y-%m-%d_%H-%M-%S.
+#
+# The theme's record-screend hears of each recording: this writes the id of its wf-recorder to
+# `recorder` in the session's directory, $XDG_RUNTIME_DIR/lcars-record/<WAYLAND_DISPLAY>/, then
+# sends the daemon whose id is in `daemon` there SIGUSR1 once wf-recorder has started, and SIGUSR2
+# once it has ended. The daemon uses them to mark the area and to keep the state that the
+# recording button shows.
+# wf-recorder's own messages go to wf-recorder.log in that directory. When notify-send is
+# installed, a notification says where the file went, or that the recording failed.
+set -u
+
+display=${WAYLAND_DISPLAY:-none}
+runtime=${XDG_RUNTIME_DIR:-/tmp}/lcars-record/${display##*/}
+pidfile=$runtime/recorder
+log=$runtime/wf-recorder.log
+
+notify() {
+    command -v notify-send > /dev/null && notify-send -a "Screen recording" "$@"
+}
+
+# Tells this session's record-screend, if one runs, with signal $1.
+tell() {
+    pkill "-$1" -F "$runtime/daemon" -x record-screend 2> /dev/null
+}
+
+mkdir -p "$runtime"
+
+# A recording that this script started is running: stop it. The run that started it reports the end.
+if read -r pid 2> /dev/null < "$pidfile" && [[ $(ps -o comm= -p "$pid" 2> /dev/null) == wf-recorder ]]; then
+    kill -INT "$pid"
+    exit 0
+fi
+
+# One start at a time: a second run while the first is still waiting on slurp does nothing.
+exec 8> "$runtime/start.lock"
+flock -n 8 || exit 0
+
+for program in wf-recorder slurp; do
+    if ! command -v "$program" > /dev/null; then
+        echo "lcars-record: $program is not installed" >&2
+        notify "Cannot record" "$program is not installed"
+        exit 1
+    fi
+done
+
+area=$(slurp 8>&-) || exit 0
+[[ -n $area ]] || exit 0
+
+folder=${LCARS_RECORD_DIR:-$HOME/Videos/Recordings}
+mkdir -p "$folder" || exit 1
+name=$(date +"${LCARS_RECORD_NAME:-%Y-%m-%d_%H-%M-%S}")
+file=$folder/$name.mp4
+for (( n = 2; ; n++ )); do
+    [[ -e $file ]] || break
+    file=$folder/$name-$n.mp4
+done
+
+# Job control gives wf-recorder a process group of its own; without it, a script's background job
+# ignores SIGINT, which is what makes wf-recorder finish the file.
+set -m
+wf-recorder "$@" -g "$area" -f "$file" < /dev/null > "$log" 2>&1 8>&- &
+recorder=$!
+set +m
+echo "$recorder" > "$pidfile"
+tell USR1
+
+# Told to stop (a logout, say): let wf-recorder finish the file, then report the end as usual.
+trap 'kill -INT "$recorder" 2> /dev/null' TERM INT HUP
+
+# A trapped signal ends `wait` early, so wait again until the recorder has really gone.
+while kill -0 "$recorder" 2> /dev/null; do
+    wait "$recorder"
+done
+
+rm -f "$pidfile"
+tell USR2
+
+if [[ -s $file ]]; then
+    notify "Recording saved" "$file"
+else
+    notify "Recording failed" "See $log"
+fi

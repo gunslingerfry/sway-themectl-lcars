@@ -1,0 +1,11 @@
+# Written by sway-themectl build from templates/ and each theme's tokens.
+generated/
+# Copied into each theme's login screen by bin/sync-sddm.sh at build time.
+*/sddm/lcars/Palette.qml
+*/sddm/lcars/wallpaper-left.png
+# Staging copies of the frame (see lcars/quickshell/lcars/DEVELOPING.md).
+/lcars/quickshell/lcars-next/
+/lcars/quickshell/lcars-prev/
+# Python caches.
+__pycache__/
+*.pyc

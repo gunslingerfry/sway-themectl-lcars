@@ -1,0 +1,215 @@
+#!/usr/bin/env bash
+# Try this theme set in a hidden sway session, without touching the desktop you are sitting at.
+#
+# Usage:
+#   stage up [--overlay DIR] [--outputs 1|2] [--size WxH] [--offline]
+#                                                           start the hidden session
+#   stage run COMMAND...                                    run a command inside it
+#   stage shot FILE [grim options]                          take a screenshot of it
+#   stage report                                            print its Quickshell warnings and errors
+#   stage down                                              end it
+#   stage try THEME [--overlay DIR] [--outputs N] [--size WxH] [--offline] [--shot FILE] [--wait SECONDS]
+#                                                           up, apply THEME, wait, screenshot, report, down
+#
+# The session is a second sway with no screen and no input devices, running with its own home
+# directory, runtime directory, and session bus. It also runs in its own user, mount, and process
+# namespaces: commands in it see no process outside it, so a theme's `pkill -x swayidle` cannot
+# hit the real session, and the system bus is hidden from it, so nothing in it can suspend,
+# reboot, or power off the machine. Ending the session ends every process started in it.
+# --offline also gives it a network namespace of its own with no interfaces, so nothing in it,
+# such as the weather block, reaches the network.
+# Every `up` makes a new home under $LCARS_STAGE_DIR/homes (default ~/.cache/lcars-stage/homes)
+# and a new runtime directory under $XDG_RUNTIME_DIR. Nothing is ever deleted: old homes stay
+# until you remove them by hand. Each holds a copy of the set, a few megabytes.
+# In the home, ~/.config/themes holds a copy of this set, made by `up` without its generated/
+# directories, and ~/.config/sway-themectl a copy of the overlay given with --overlay (none by
+# default). So nothing the session builds, switches, or saves reaches the set, the directory it
+# sits in, your overlay, or a desktop that uses them. Run `up` again to try an edit.
+# ~/.config/sway/config includes the active theme the way the sway-themectl README says to.
+# `try` prints every WARN and ERROR line of each running Quickshell config, ends the session
+# however it went, and exits non-zero if the apply or the screenshot failed. sway's own log is
+# sway.log in the runtime directory, which `up` prints.
+# Needs sway (swayfx for these themes), sway-themectl, quickshell, grim, dbus-run-session, tar, and
+# unshare and nsenter from util-linux with unprivileged user namespaces.
+set -euo pipefail
+
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+set_dir=$(dirname "$here")
+stage_dir=${LCARS_STAGE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/lcars-stage}
+current=$stage_dir/current          # three lines: the home, the runtime directory, and the first process of the session that is up
+home=""
+run=""
+init=""
+
+die() {
+    echo "stage: $*" >&2
+    exit 1
+}
+
+# Loads `home` and `run` from the record of the session that is up; fails when there is none.
+load() {
+    [[ -s $current ]] || return 1
+    { read -r home; read -r run; read -r init; } < "$current"
+    [[ -d $home && -d $run && -n $init ]]
+}
+
+socket() {
+    local found
+    found=$(compgen -G "$run/sway-ipc.*.sock" | head -n 1) || true
+    [[ -n $found ]] && SWAYSOCK=$found swaymsg -t get_version > /dev/null 2>&1 && echo "$found"
+}
+
+is_up() {
+    load && [[ -n $(socket) ]]
+}
+
+# Runs "$@" inside the hidden session: in its namespaces, with its environment, in its home directory.
+inside() {
+    load && [[ -s $run/session.env0 && -d /proc/$init ]] || die "no session is up; run: stage up"
+    local -a vars namespaces=(--user --mount --pid)
+    mapfile -d '' -t vars < "$run/session.env0"
+    # An offline session's network namespace is its own; the shared one cannot be entered.
+    [[ $(readlink "/proc/$init/ns/net") == "$(readlink /proc/self/ns/net)" ]] || namespaces+=(--net)
+    (cd "$home" && nsenter --target "$init" "${namespaces[@]}" --preserve-credentials -- env -i "${vars[@]}" "$@")
+}
+
+up() {
+    local overlay="" outputs=1 size=3440x1440
+    local -a isolate=(--user --map-root-user --mount --pid)
+    local hide=/run/dbus        # directories covered with an empty tmpfs inside the session
+    while (( $# )); do
+        case $1 in
+            --offline)
+                # The resolver's socket would still look names up through the host.
+                isolate+=(--net)
+                [[ ! -d /run/systemd/resolve ]] || hide+=" /run/systemd/resolve"
+                shift
+                ;;
+            --overlay) overlay=$(readlink -f "$2"); shift 2 ;;
+            --outputs) outputs=$2; shift 2 ;;
+            --size) size=$2; shift 2 ;;
+            *) die "up: unknown option $1" ;;
+        esac
+    done
+    is_up && die "a session is already up; run: stage down"
+    command -v sway-themectl > /dev/null || die "sway-themectl is not on PATH"
+    mkdir -p "$stage_dir/homes"
+    home=$(mktemp -d "$stage_dir/homes/XXXXXX")
+    run=$(mktemp -d "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/lcars-stage.XXXXXX")
+    mkdir -p "$home/.config/sway" "$home/.config/themes"
+    tar -C "$(dirname "$set_dir")" --exclude=generated --exclude=__pycache__ -cf - "$(basename "$set_dir")" \
+        | tar -C "$home/.config/themes" -xf -
+    [[ -z $overlay ]] || cp -a "$overlay" "$home/.config/sway-themectl"
+    cat > "$home/.config/sway/config" <<CONFIG
+include ~/.config/themes/active/sway/vars.conf
+output HEADLESS-1 resolution $size position 0 0
+include ~/.config/themes/active/sway/theme.conf
+exec env -0 > "$run/session.env0"
+CONFIG
+    # The first process hides the system bus, then becomes the session; when it ends, the kernel
+    # ends everything else in the process namespace with it.
+    cd "$home"
+    # shellcheck disable=SC2016  # $HIDE expands inside the new namespaces
+    HIDE=$hide setsid unshare "${isolate[@]}" --fork --mount-proc \
+        sh -c 'for d in $HIDE; do mount -t tmpfs tmpfs "$d" || exit 1; done; exec "$@"' sh \
+        env -i HOME="$home" PATH="$PATH" LANG="${LANG:-C.UTF-8}" XDG_RUNTIME_DIR="$run" \
+        WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=gles2 \
+        dbus-run-session -- sway -c "$home/.config/sway/config" > "$run/sway.log" 2>&1 &
+    local launcher=$! tries
+    for (( tries = 0; tries < 50; tries++ )); do
+        init=$(pgrep -P "$launcher" | head -n 1) || true
+        if [[ -n $init ]]; then
+            printf '%s\n%s\n%s\n' "$home" "$run" "$init" > "$current"
+            [[ -s $run/session.env0 && -n $(socket) ]] && break
+        fi
+        sleep 0.2
+    done
+    if [[ -z $init || -z $(socket) ]]; then
+        if [[ -n $init ]]; then down > /dev/null; else kill "$launcher" 2> /dev/null || true; fi
+        die "sway did not start; see $run/sway.log"
+    fi
+    if (( outputs > 1 )) && ! { inside swaymsg -q create_output &&
+            inside swaymsg -q "output HEADLESS-2 resolution $size position ${size%x*} 0"; }; then
+        down > /dev/null
+        die "could not add the second output; see $run/sway.log"
+    fi
+    echo "stage: up with $outputs output(s) of $size; home $home; log $run/sway.log"
+}
+
+down() {
+    load || die "no session is up"
+    local found tries
+    found=$(socket) || true
+    [[ -z $found ]] || SWAYSOCK=$found swaymsg -q exit > /dev/null 2>&1 || true
+    for (( tries = 0; tries < 25 && init > 0; tries++ )); do
+        [[ -d /proc/$init ]] || break
+        sleep 0.2
+    done
+    # The first process of the namespace: ending it ends everything the session started.
+    [[ ! -d /proc/$init ]] || kill -KILL "$init" 2> /dev/null || true
+    : > "$current"
+    echo "stage: down"
+}
+
+shot() {
+    (( $# )) || die "shot: give a file name"
+    local file
+    file=$(readlink -f "$1") || { echo "stage: shot: the directory of $1 does not exist" >&2; return 1; }
+    shift
+    inside grim "$@" "$file"
+}
+
+# Prints the WARN and ERROR lines of every Quickshell config running in the session.
+report() {
+    load || die "no session is up"
+    local id log
+    for log in "$run"/quickshell/by-id/*/log.qslog; do
+        [[ -e $log ]] || continue
+        id=$(basename "$(dirname "$log")")
+        echo "--- quickshell instance $id"
+        inside qs log -i "$id" 2> /dev/null | grep -E 'WARN|ERROR' | grep -v -E 'QFont::fromString' || echo "(no warnings or errors)"
+    done
+}
+
+try() {
+    (( $# )) || die "try: give a theme name"
+    local theme=$1 file="" wait=8 status=0
+    shift
+    local -a up_options=()
+    while (( $# )); do
+        case $1 in
+            --shot) file=$2; shift 2 ;;
+            --wait) wait=$2; shift 2 ;;
+            --overlay | --outputs | --size) up_options+=("$1" "$2"); shift 2 ;;
+            --offline) up_options+=("$1"); shift ;;
+            *) die "try: unknown option $1" ;;
+        esac
+    done
+    up "${up_options[@]}"
+    trap down EXIT          # whatever fails from here on, the session ends
+    inside sway-themectl apply "$theme" || status=$?
+    sleep "$wait"
+    if [[ -n $file ]] && ! shot "$file"; then
+        echo "stage: try: the screenshot failed" >&2
+        (( status )) || status=1
+    fi
+    report
+    return "$status"
+}
+
+usage() {
+    sed -n '2,/^[^#]/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+}
+
+command=${1:-}
+(( $# )) && shift
+case $command in
+    up) up "$@" ;;
+    run) (( $# )) || die "run: give a command"; inside "$@" ;;
+    shot) shot "$@" ;;
+    report) report ;;
+    down) down ;;
+    try) try "$@" ;;
+    -h | --help) usage ;;
+    *) usage; exit 2 ;;
+esac

@@ -1,0 +1,12 @@
+[SddmGreeterTheme]
+Name=LCARS
+Description=LCARS login: pure black, flat colour blocks, Antonio caps, butterscotch focus
+Author=The lcars theme set
+License=MIT
+Version=1.0
+Type=sddm-theme
+Theme-Id=lcars
+Theme-API=2.0
+QtVersion=6
+MainScript=Main.qml
+ConfigFile=theme.conf

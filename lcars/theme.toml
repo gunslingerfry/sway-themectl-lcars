@@ -1,0 +1,304 @@
+schema = 1
+name = "lcars"
+description = "LCARS: pure black, flat colour blocks, Antonio caps, butterscotch focus, swayfx rounded pills."
+extends = ""
+
+# Hard requirements: apply stops without them.
+
+[[requires]]
+name = "quickshell"
+command = "qs"
+note = "draws the frame, the notifications, and the lock screen"
+hint = "install quickshell"
+
+[[requires]]
+name = "swayfx"
+command = "sway"
+test = ["sh", "-c", "sway --version 2>&1 | grep -qi swayfx"]
+note = "the compositor; the rounded corners, blur, shadows, and layer effects are swayfx commands"
+hint = "install swayfx in place of sway"
+
+# Optional: an entry that needs one of these is skipped when it is missing.
+
+[[optional]]
+name = "rsvg-convert"
+note = "the build renders the still wallpapers, the ship, and the login screen's wallpaper from SVG; without it the frame shows stars only"
+hint = "install librsvg (rsvg-convert; librsvg2-bin on Debian)"
+
+[[optional]]
+name = "python3"
+note = "the build draws the wallpaper ship, and bin/lcars-fetch runs on it"
+hint = "install python 3"
+
+[[optional]]
+name = "qsb"
+test = ["sh", "-c", "command -v qsb >/dev/null || test -x \"${QSB:-/usr/lib/qt6/bin/qsb}\""]
+note = "the build compiles the frame's shaders again for your Qt; without it the frame uses the compiled copies the set ships"
+hint = "install the Qt 6 shader tools, or set QSB to the qsb program"
+
+[[optional]]
+name = "swayidle"
+note = "locks the screen after 770 s idle and before sleep, and turns the outputs off after 1070 s"
+hint = "install swayidle"
+
+[[optional]]
+name = "swaylock"
+note = "the fallback lock screen; its package also provides the PAM service (/etc/pam.d/swaylock) that the Quickshell lock signs in through"
+hint = "install swaylock"
+
+[[optional]]
+name = "gsettings"
+note = "sets the GTK theme, icons, font, and dark preference"
+hint = "it comes with GLib"
+
+[[optional]]
+name = "kvantum"
+command = "kvantummanager"
+note = "the LCARS style for Qt applications"
+hint = "install kvantum, and its Qt 5 build for Qt 5 applications"
+
+[[optional]]
+name = "qt5ct"
+note = "points Qt 5 applications at the Kvantum style and the icon theme"
+hint = "install qt5ct"
+
+[[optional]]
+name = "qt6ct"
+note = "points Qt 6 applications at the Kvantum style and the icon theme"
+hint = "install qt6ct"
+
+[[optional]]
+name = "konsole"
+note = "the LCARS colour scheme and profile for konsole"
+hint = "install konsole"
+
+[[optional]]
+name = "rofi"
+note = "an LCARS theme for rofi, which your own rofi configuration can name: @theme \"lcars\""
+hint = "install rofi"
+
+[[optional]]
+name = "grimshot"
+note = "the screenshot buttons and menu"
+hint = "install grimshot"
+
+[[optional]]
+name = "slurp"
+note = "picks the area for a screen recording, and the area or window for grimshot's screenshots"
+hint = "install slurp"
+
+[[optional]]
+name = "wf-recorder"
+note = "screen recording: the record button, bin/lcars-record, and the mark round the recorded area"
+hint = "install wf-recorder"
+
+[[optional]]
+name = "notify-send"
+note = "bin/lcars-record says where each recording was saved"
+hint = "install libnotify"
+
+[[optional]]
+name = "cava"
+note = "the audio spectrum block"
+hint = "install cava"
+
+[[optional]]
+name = "wpctl"
+note = "the audio block's click makes the next output the default"
+hint = "install wireplumber"
+
+[[optional]]
+name = "pactl"
+note = "the audio block's click also moves streams that were sent to another output"
+hint = "install pactl (libpulse, or pipewire-pulse's tools)"
+
+[[optional]]
+name = "curl"
+note = "the weather block fetches its forecast from Open-Meteo; without curl the block is hidden"
+hint = "install curl"
+
+[[optional]]
+name = "blueman"
+command = "blueman-manager"
+note = "a click on the Bluetooth block, which you can add to a sidebar, opens the Bluetooth manager"
+hint = "install blueman"
+
+[[optional]]
+name = "fastfetch"
+note = "bin/lcars-fetch, the system facts panel for a terminal"
+hint = "install fastfetch"
+
+[[optional]]
+name = "font-antonio"
+test = ["sh", "-c", "fc-list -q Antonio"]
+note = "the frame's display face; without it the frame falls back to Fira Sans Condensed"
+hint = "install the Antonio font"
+
+[[optional]]
+name = "font-fira-sans-condensed"
+test = ["sh", "-c", "fc-list -q 'Fira Sans Condensed'"]
+note = "the body face of the frame and of GTK applications"
+hint = "install the Fira Sans font family"
+
+[[optional]]
+name = "font-nerd"
+test = ["sh", "-c", "fc-list -q 'JetBrainsMono Nerd Font'"]
+note = "the icon glyphs in the frame and in bin/lcars-fetch"
+hint = "install JetBrainsMono Nerd Font"
+
+[[optional]]
+name = "font-jetbrains-mono"
+test = ["sh", "-c", "fc-list -q 'JetBrains Mono'"]
+note = "the numbers of the disk, readout, sensor, core, and meter rows, which line up only in a face with equal-width digits"
+hint = "install the JetBrains Mono font"
+
+[[optional]]
+name = "papirus-icon-theme"
+test = ["sh", "-c", "for d in \"$HOME/.local/share/icons\" \"$HOME/.icons\" /usr/share/icons; do [ -d \"$d/Papirus-Dark\" ] && exit 0; done; exit 1"]
+note = "application icons in the launcher, GTK, and Qt"
+hint = "install papirus-icon-theme"
+
+[[optional]]
+name = "adw-gtk3"
+test = ["sh", "-c", "for d in \"$HOME/.local/share/themes\" \"$HOME/.themes\" /usr/share/themes; do [ -d \"$d/adw-gtk3-dark\" ] && exit 0; done; exit 1"]
+note = "the GTK 3 theme that the LCARS colours are laid over"
+hint = "install adw-gtk3"
+
+[[process]]
+name = "lcars-notify"
+start = ["qs", "-c", "lcars-notify", "-n", "-d"]
+stop = ["qs", "kill", "-c", "lcars-notify"]
+alive = ["qs", "ipc", "-c", "lcars-notify", "show"]
+pid = ["sh", "-c", "qs list --all | awk '/Process ID/{pid=$3} index($0, \"/quickshell/lcars-notify/shell.qml\"){print pid; exit}'"]
+# The file watch misses a retargeted `active` link, so a theme switch asks for a reload.
+reload = ["qs", "ipc", "-c", "lcars-notify", "call", "theme", "reload"]
+
+# bin/session-process keeps a record of these two, so a swayidle of your own, the one the manual
+# lock runs, and those of another session are never taken for the theme's.
+[[process]]
+name = "swayidle"
+start = ["sh", "-c", """exec "$THEME_DIR/bin/session-process" start swayidle swayidle -w \
+    timeout 770 '$HOME/.config/themes/active/bin/lcars-lock.sh' \
+    timeout 1070 'swaymsg "output * power off"' \
+    resume 'swaymsg "output * power on"' \
+    before-sleep '$HOME/.config/themes/active/bin/lcars-lock.sh'"""]
+stop = ["sh", "-c", "exec \"$THEME_DIR/bin/session-process\" stop swayidle"]
+alive = ["sh", "-c", "exec \"$THEME_DIR/bin/session-process\" alive swayidle"]
+pid = ["sh", "-c", "exec \"$THEME_DIR/bin/session-process\" pid swayidle"]
+needs = "swayidle"
+
+# Follows screen recordings: marks the recorded area and keeps the state the record button shows.
+[[process]]
+name = "record-screend"
+start = ["sh", "-c", "exec \"$THEME_DIR/bin/session-process\" start record-screend \"$THEME_DIR/bin/record-screend\""]
+stop = ["sh", "-c", "exec \"$THEME_DIR/bin/session-process\" stop record-screend"]
+alive = ["sh", "-c", "exec \"$THEME_DIR/bin/session-process\" alive record-screend"]
+pid = ["sh", "-c", "exec \"$THEME_DIR/bin/session-process\" pid record-screend"]
+needs = "wf-recorder"
+
+[[process]]
+name = "lcars-shell"
+start = ["qs", "-c", "lcars", "-n", "-d"]
+stop = ["qs", "kill", "-c", "lcars"]
+alive = ["qs", "ipc", "-c", "lcars", "show"]      # exit 0 only while an instance runs; survives crash-handler relaunches
+pid = ["sh", "-c", "qs list --all | awk '/Process ID/{pid=$3} index($0, \"/quickshell/lcars/shell.qml\"){print pid; exit}'"]
+reload = ["qs", "ipc", "-c", "lcars", "call", "theme", "reload"]
+
+[[link]]
+src = "quickshell/lcars"
+dest = "~/.config/quickshell/lcars"
+
+[[link]]
+src = "quickshell/lcars-notify"
+dest = "~/.config/quickshell/lcars-notify"
+
+[[link]]
+src = "quickshell/lcars-lock"
+dest = "~/.config/quickshell/lcars-lock"
+
+[[link]]
+src = "quickshell/lcars-mark"
+dest = "~/.config/quickshell/lcars-mark"
+needs = "wf-recorder"
+
+[[link]]
+src = "Kvantum/LCARS-Kvantum"
+dest = "~/.config/Kvantum/LCARS-Kvantum"
+needs = "kvantum"
+
+# rofi looks for themes here: `rofi -theme lcars`, or @theme "lcars" in your own config.rasi.
+[[link]]
+src = "rofi/theme.rasi"
+dest = "~/.local/share/rofi/themes/lcars.rasi"
+needs = "rofi"
+
+# GTK, qt5ct, qt6ct, Kvantum, and konsole rewrite their settings files, so these are copies, not links.
+[[copy]]
+src = "generated/gtk3-settings.ini"
+dest = "~/.config/gtk-3.0/settings.ini"
+
+[[copy]]
+src = "generated/gtk3.css"
+dest = "~/.config/gtk-3.0/gtk.css"
+
+[[copy]]
+src = "generated/gtk4-settings.ini"
+dest = "~/.config/gtk-4.0/settings.ini"
+
+[[copy]]
+src = "generated/gtk4.css"
+dest = "~/.config/gtk-4.0/gtk.css"
+
+[[copy]]
+src = "qt5ct/qt5ct.conf"
+dest = "~/.config/qt5ct/qt5ct.conf"
+needs = "qt5ct"
+
+[[copy]]
+src = "qt6ct/qt6ct.conf"
+dest = "~/.config/qt6ct/qt6ct.conf"
+needs = "qt6ct"
+
+[[copy]]
+src = "Kvantum/kvantum.kvconfig"
+dest = "~/.config/Kvantum/kvantum.kvconfig"
+needs = "kvantum"
+
+[[copy]]
+src = "generated/swaylock.conf"
+dest = "~/.config/swaylock/config"
+needs = "swaylock"
+
+[[copy]]
+src = "generated/konsole-LCARS.colorscheme"
+dest = "~/.local/share/konsole/LCARS.colorscheme"
+needs = "konsole"
+
+# A profile named LCARS that uses the colour scheme; an overlay can replace konsole/LCARS.profile.
+[[copy]]
+src = "konsole/LCARS.profile"
+dest = "~/.local/share/konsole/LCARS.profile"
+needs = "konsole"
+
+[sway]
+vars = "sway/vars.conf"
+theme = "sway/theme.conf"
+
+[gsettings."org.gnome.desktop.interface"]
+gtk-theme = "adw-gtk3-dark"
+icon-theme = "Papirus-Dark"
+font-name = "Fira Sans Condensed 11"
+color-scheme = "prefer-dark"
+
+# The desktop makes no sound: GTK applications under Wayland read these in place of settings.ini.
+[gsettings."org.gnome.desktop.sound"]
+event-sounds = false
+input-feedback-sounds = false
+
+[system]
+sddm_theme = "lcars"
+
+# Hooks run in this directory: link the shared Quickshell files, render the wallpapers, compile
+# the shaders, and copy what the login screen needs into sddm/lcars/.
+[build]
+post = [["bash", "bin/sync-common.sh"], ["bash", "bin/render-wallpaper.sh"], ["bash", "bin/build-shaders.sh", "quickshell/lcars"], ["bash", "bin/sync-sddm.sh"]]

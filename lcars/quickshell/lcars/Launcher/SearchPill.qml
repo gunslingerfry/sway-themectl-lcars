@@ -1,0 +1,94 @@
+import QtQuick
+import ".."
+
+// Butterscotch pill holding a black prompt and the entry field. Navigation keys are reported, not handled.
+// The entry field exists only while `active`: a TextInput sets the pointer cursor, and Quickshell 0.3 aborts
+// at exit when it tears down an item that was the last cursor owner of a window (QPixmap after QGuiApplication).
+Rectangle {
+    id: root
+
+    property string prompt: "APPS"
+    property bool active: true
+    property string text
+    readonly property int inset: Theme.geometry("g")
+
+    signal moved(int delta)
+    signal accepted()
+    signal cancelled()
+
+    function focusInput() {
+        field.item?.forceActiveFocus();
+    }
+
+    implicitHeight: Theme.geometry("pill_h")
+    radius: height / 2
+    color: Theme.role("focus")
+
+    Text {
+        id: label
+
+        anchors {
+            left: parent.left
+            leftMargin: root.height / 2
+            verticalCenter: parent.verticalCenter
+        }
+        text: root.prompt
+        color: Theme.role("text_on_color")
+        font.family: Theme.displayFamily
+        font.hintingPreference: Font.PreferFullHinting
+        font.pixelSize: Theme.font("size_label")
+        font.capitalization: Font.AllUppercase
+    }
+
+    Rectangle {
+        id: slot
+
+        anchors {
+            left: label.right
+            leftMargin: root.height / 2
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
+            margins: root.inset
+        }
+        radius: height / 2
+        color: Theme.color("black")
+        clip: true
+
+        Loader {
+            id: field
+
+            anchors {
+                fill: parent
+                leftMargin: root.height / 2
+                rightMargin: root.height / 2
+            }
+            active: root.active
+            focus: true
+
+            sourceComponent: TextInput {
+                text: root.text
+                onTextEdited: root.text = text
+                verticalAlignment: TextInput.AlignVCenter
+                color: Theme.role("text_label")
+                selectionColor: Theme.role("focus")
+                selectedTextColor: Theme.role("text_on_color")
+                font.family: Theme.displayFamily
+                font.hintingPreference: Font.PreferFullHinting
+                font.pixelSize: Theme.font("size_label")
+                font.capitalization: Font.AllUppercase
+                cursorDelegate: Rectangle {
+                    width: 2
+                    color: Theme.role("text_label")
+                }
+                focus: true
+                onAccepted: root.accepted()
+                Keys.onEscapePressed: root.cancelled()
+                Keys.onDownPressed: root.moved(1)
+                Keys.onUpPressed: root.moved(-1)
+                Keys.onTabPressed: root.moved(1)
+                Keys.onBacktabPressed: root.moved(-1)
+            }
+        }
+    }
+}

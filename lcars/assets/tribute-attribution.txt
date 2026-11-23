@@ -1,0 +1,9 @@
+Source: https://commons.wikimedia.org/wiki/File:Patrick_Stewart,_2011_ST_Con.jpg
+Author: Beth Madison
+License: CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)
+Original: https://upload.wikimedia.org/wikipedia/commons/2/29/Patrick_Stewart%2C_2011_ST_Con.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original
+Modifications: cropped to the upper portion and resized for a desktop tribute card.
+Embedded data: the original file carries the notice "Madison Photography copyright 2011";
+Wikimedia Commons gives its licence as CC BY 2.0. This copy keeps only the original's colour
+profile; the camera's own data was removed, and the author, year, and licence are written in
+its place.

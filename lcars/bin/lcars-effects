@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Turns the frame's effects down for a weak machine, or back up, and says which preset is in use.
+#
+# Usage: lcars-effects [low|full|toggle|status]   (status when none is given)
+#
+#   low     a still wallpaper, no warp, sweep, or drift, no lock screen particles, and no blur
+#   full    every effect on
+#   toggle  the other one of the two
+#   status  changes nothing
+# Each prints the preset in use afterwards: low or full.
+# The frame keeps the choice in ~/.local/state/lcars/fx.json, so it lasts across restarts and
+# theme switches. Single settings, and every setting at once as JSON, go through the frame's fx
+# IPC target: qs ipc -c lcars call fx set <key> <value> | get.
+# Exits 1 when no lcars frame is running, and 2 on a usage error.
+set -u
+
+case ${1:-status} in
+    low | full) call=(preset "$1") ;;
+    toggle) call=(toggle) ;;
+    status) call=(get) ;;
+    *)
+        echo "usage: lcars-effects [low|full|toggle|status]" >&2
+        exit 2
+        ;;
+esac
+
+# Every call answers with the settings as one line of JSON, or with an error message.
+if ! reply=$(qs ipc -c lcars call fx "${call[@]}" 2>&1) || [[ $reply != "{"* ]]; then
+    echo "lcars-effects: the lcars frame did not answer; is it running? (${reply:-no reply})" >&2
+    exit 1
+fi
+
+if [[ $reply =~ \"preset\":\"([^\"]*)\" ]]; then
+    echo "${BASH_REMATCH[1]}"
+else
+    echo "lcars-effects: unexpected reply from the frame: $reply" >&2
+    exit 1
+fi

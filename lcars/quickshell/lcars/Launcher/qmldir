@@ -1,0 +1,6 @@
+singleton Frecency 1.0 Frecency.qml
+SearchPill 1.0 SearchPill.qml
+AppRow 1.0 AppRow.qml
+AppList 1.0 AppList.qml
+LauncherPanel 1.0 LauncherPanel.qml
+FocusOverlay 1.0 FocusOverlay.qml

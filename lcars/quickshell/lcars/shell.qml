@@ -1,0 +1,255 @@
+//@ pragma IconTheme Papirus-Dark
+import Quickshell
+import Quickshell.Io
+import QtQuick
+import "Frame"
+import "Popups"
+
+ShellRoot {
+    id: root
+
+    property bool frameVisible: true
+    property string layout: "auto"
+
+    function leftSurfaces() {
+        return surfaces.instances.filter(s => s.isLeft);
+    }
+
+    // Surfaces of the screen that owns focus (the first screen when none does).
+    function focusedSurface() {
+        return surfaces.instances.find(s => s.ownsFocus) ?? surfaces.instances[0] ?? null;
+    }
+
+    function focusedLauncher() {
+        return focusedSurface()?.launcher ?? null;
+    }
+
+    function hideLaunchers() {
+        surfaces.instances.forEach(s => s.launcher.hide());
+    }
+
+    function showLauncher() {
+        Menus.close();
+        const target = focusedLauncher();
+        surfaces.instances.filter(s => s.launcher !== target).forEach(s => s.launcher.hide());
+        target?.show();
+        return target;
+    }
+
+    // Opens command menu `name` on the screen that owns focus, in place of the launcher.
+    function openMenu(name) {
+        hideLaunchers();
+        Menus.open(name, focusedSurface()?.screen ?? null);
+    }
+
+    function toggleMenu(name) {
+        if (Menus.shown === name) {
+            Menus.close(name);
+        } else {
+            openMenu(name);
+        }
+    }
+
+    Variants {
+        id: surfaces
+
+        model: Quickshell.screens
+        delegate: FrameSurfaces {
+            required property var modelData
+
+            screen: modelData
+            artVisible: root.frameVisible
+            layoutMode: root.layout
+        }
+    }
+
+    // The reload command of this config's sway-themectl process: after a theme switch, colours follow the new `active` target.
+    // Targets that show and hide something call it open and close: `qs ipc` takes `show` for its own.
+    IpcHandler {
+        target: "theme"
+
+        function reload(): void {
+            Theme.reload();
+        }
+    }
+
+    IpcHandler {
+        target: "frame"
+
+        function toggle(): void {
+            root.frameVisible = !root.frameVisible;
+        }
+
+        // "auto" picks the frame per screen; "away" previews the single-screen frame on the leftmost one.
+        function layout(mode: string): string {
+            if (mode !== "auto" && mode !== "away") {
+                return "unknown layout '" + mode + "'";
+            }
+            root.layout = mode;
+            return "";
+        }
+
+        function open(): void {
+            root.frameVisible = true;
+        }
+
+        function close(): void {
+            root.frameVisible = false;
+        }
+    }
+
+    IpcHandler {
+        target: "tribute"
+
+        function open(): void {
+            root.leftSurfaces().forEach(s => s.tribute.show());
+        }
+
+        function close(): void {
+            root.leftSurfaces().forEach(s => s.tribute.hide());
+        }
+    }
+
+    IpcHandler {
+        target: "clock"
+
+        function toggle(): void {
+            PopupState.toggle("clock");
+        }
+
+        function open(): void {
+            PopupState.show("clock");
+        }
+
+        function close(): void {
+            PopupState.hide("clock");
+        }
+    }
+
+    IpcHandler {
+        target: "weather"
+
+        function toggle(): void {
+            PopupState.toggle("weather");
+        }
+
+        function open(): void {
+            PopupState.show("weather");
+        }
+
+        function close(): void {
+            PopupState.hide("weather");
+        }
+    }
+
+    // qs ipc -c lcars call popups debug: which card is open and every registered anchor block.
+    IpcHandler {
+        target: "popups"
+
+        function debug(): string {
+            const entries = PopupState.entries.map(e => ({
+                "kind": e.kind,
+                "alive": PopupState.alive(e.item),
+                "screen": PopupState.alive(e.item) ? (e.item.screen ? e.item.screen.name : "null") : "dead"
+            }));
+            const anchors = Quickshell.screens.map(s => s.name + ":" + (PopupState.anchorOn("weather", s) ? "ok" : "none"));
+            return JSON.stringify({ "shown": PopupState.shown, "entries": entries, "anchors": anchors });
+        }
+    }
+
+    IpcHandler {
+        target: "launcher"
+
+        function toggle(): void {
+            if (surfaces.instances.some(s => s.launcher.shown)) {
+                root.hideLaunchers();
+            } else {
+                root.showLauncher();
+            }
+        }
+
+        function open(): void {
+            root.showLauncher();
+        }
+
+        function close(): void {
+            root.hideLaunchers();
+        }
+
+        // Shows the launcher with `text` typed in; returns the top ten matches as JSON [{ name, score }].
+        function query(text: string): string {
+            const launcher = root.showLauncher();
+            if (!launcher) {
+                return "[]";
+            }
+            launcher.setQuery(text);
+            return JSON.stringify(launcher.results.slice(0, 10).map(r => ({
+                "name": r.name,
+                "score": Math.round(r.score * 10) / 10
+            })));
+        }
+    }
+
+    IpcHandler {
+        target: "power"
+
+        function open(): void {
+            root.openMenu("power");
+        }
+
+        function close(): void {
+            Menus.close("power");
+        }
+
+        function toggle(): void {
+            root.toggleMenu("power");
+        }
+    }
+
+    IpcHandler {
+        target: "screenshot"
+
+        function open(): void {
+            root.openMenu("screenshot");
+        }
+
+        function close(): void {
+            Menus.close("screenshot");
+        }
+
+        function toggle(): void {
+            root.toggleMenu("screenshot");
+        }
+    }
+
+    // Every call returns the effective settings as JSON, or an "error: ..." line when refused.
+    IpcHandler {
+        target: "fx"
+
+        function preset(name: string): string {
+            return Fx.setPreset(name) ? Fx.snapshot() : "error: unknown preset '" + name + "'";
+        }
+
+        function toggle(): string {
+            Fx.toggle();
+            return Fx.snapshot();
+        }
+
+        function set(name: string, value: string): string {
+            const error = Fx.setValue(name, value);
+            return error === "" ? Fx.snapshot() : "error: " + error;
+        }
+
+        function get(): string {
+            return Fx.snapshot();
+        }
+
+        function alert(): void {
+            Alert.raise();
+        }
+
+        function ack(): void {
+            Alert.acknowledge();
+        }
+    }
+}

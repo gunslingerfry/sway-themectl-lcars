@@ -1,0 +1,582 @@
+# lcars
+
+Ten LCARS desktop themes for sway-themectl, with a Quickshell frame, a lock screen, a notification server, a launcher, and a login screen.
+
+This is a fan work. It is not affiliated with or endorsed by the owners of Star Trek.
+
+The set draws a flat-colour LCARS frame round your screens: bars along the top and bottom, a sidebar of live blocks (CPU, memory, temperatures, network, weather, disks, audio, a notification count, tray icons, and buttons), and a wallpaper of drifting stars with a ship. It also themes the title bars and borders of sway, GTK, Qt through Kvantum, konsole, rofi, and the login screen, and offers colours for wezterm, nvim, and a zsh prompt.
+
+`lcars` is the base theme. The other nine extend it and change the palette, and for two of them a little more. Switching between them is one command.
+
+## Contents
+
+- [The themes](#the-themes)
+- [What it needs](#what-it-needs)
+- [Install](#install)
+- [Hook it into sway](#hook-it-into-sway)
+- [Apply a theme](#apply-a-theme)
+- [Make it yours: the overlay](#make-it-yours-the-overlay)
+- [The sidebar](#the-sidebar)
+- [Effects](#effects)
+- [Launcher, menus, screenshots, and recording](#launcher-menus-screenshots-and-recording)
+- [Lock screen](#lock-screen)
+- [Login screen](#login-screen)
+- [When a program is missing](#when-a-program-is-missing)
+- [Colours for other programs](#colours-for-other-programs)
+- [Try a change](#try-a-change)
+- [Licence](#licence)
+
+## The themes
+
+| Theme | What it looks like | Ship on the wallpaper |
+|---|---|---|
+| `lcars` | The base: pure black, butterscotch and orange blocks, violet accents, Antonio capitals. | Enterprise-D |
+| `lcars-voyager` | Command gold and autumn orange, Andorian blue accents, science-blue focus. | Voyager |
+| `lcars-nemesis` | Evening blue frame, wheat and honey accents, tangerine warnings. | Enterprise-E |
+| `lcars-picard` | Blue-grey frame, bright-blue focus, orange-red alerts. | La Sirena |
+| `lcars-lowerdecks` | All-orange blocks, daybreak labels, butter body text, PADD-blue links. | Cerritos |
+| `lcars-terok-nor` | Cardassian ochre and brown frame, teal accents, pale-yellow text. | Deep Space Nine |
+| `lcars-first-contact` | Mauve and brown frame, lavender text, olive-gold focus. | Phoenix |
+| `lcars-farpoint` | Canary and tangerine frame, lilac accents, powder-blue focus. | Enterprise-D, dorsal view |
+| `lcars-padd` | Blue frame, arctic-ice accents, radioactive-cyan focus. | Shuttlecraft |
+| `lcars-borg` | Display green on black, red laser alerts. The frame is exposed ductwork with bare screens, the block titles are relabelled in Borg terms, and the recording clock says ASSIMILATING. | Borg cube |
+
+Each variant directory holds a `VARIANT-NOTES.md` with its palette, the contrast of each colour, and where the colours came from.
+
+## What it needs
+
+The set is a theme set for **sway-themectl**, a separate program that builds, switches, and takes off themes. Install it first, as its own README describes. It is one Python script and needs Python 3.11 or newer. Put it on the `PATH` that sway starts with, not only the one your shell sets up, because sway runs `sway-themectl start` (see [Hook it into sway](#hook-it-into-sway)).
+
+`sway-themectl check lcars` prints this list for your machine, one line each, with `found` or `missing` and what follows from it. Run it first.
+
+**Required.** `apply` stops without these.
+
+| Program | Why |
+|---|---|
+| `qs` (Quickshell) | Draws the frame, the notifications, and the lock screen. The set was built and tried on Quickshell 0.3.2. |
+| swayfx | The compositor. The rounded corners, blur, shadows, and layer effects are swayfx commands. Plain sway does not parse them. The check looks for "swayfx" in `sway --version`. |
+
+**Optional.** An entry that needs one of these is skipped when it is missing, and `apply` says which. Everything else works.
+
+| Program | What it adds |
+|---|---|
+| `rsvg-convert` | The build renders the still wallpapers, the wallpaper ship, and the login screen's wallpaper from SVG. It comes with librsvg (`librsvg2-bin` on Debian). Without it the frame shows its stars and no ship, the still wallpaper of the `low` preset is black, and so is the login screen behind its frame. |
+| `python3` | The build draws the wallpaper ship with it, and `bin/lcars-fetch` runs on it. sway-themectl needs it too, so it is normally there. |
+| `qsb` | The build compiles the frame's shaders again for your Qt. It is part of the Qt 6 shader tools. The check also accepts the file named by the `QSB` variable, or `/usr/lib/qt6/bin/qsb`. Without it the frame uses the compiled shaders the set ships. |
+| `swayidle` | Locks the screen after 770 seconds idle and before sleep, and turns the outputs off after 1070 seconds. The manual lock also uses it for its own output-off timer. |
+| `swaylock` | The fallback lock screen. Its package also provides the PAM service, `/etc/pam.d/swaylock`, that the Quickshell lock signs in through. See [Lock screen](#lock-screen) before you rely on the lock. |
+| `gsettings` | Sets the GTK theme (`adw-gtk3-dark`), the icon theme (`Papirus-Dark`), the font (`Fira Sans Condensed 11`), and the dark preference. |
+| `kvantummanager` | The LCARS style for Qt applications. |
+| `qt5ct`, `qt6ct` | Point Qt 5 and Qt 6 applications at the Kvantum style and the icons. |
+| `konsole` | A colour scheme and a profile named LCARS. |
+| `rofi` | An LCARS theme for rofi. The set no longer uses rofi for its own menus. |
+| `grimshot` | The screenshot buttons and the screenshot menu. |
+| `slurp` | Picks the area for a screen recording, and the area or window for grimshot's screenshots. |
+| `wf-recorder` | Screen recording: the record button, `bin/lcars-record`, and a mark round the recorded area. |
+| `notify-send` | `bin/lcars-record` uses it to say where a recording was saved. |
+| `cava` | The audio spectrum block. |
+| `wpctl` | The audio block's click makes the next output the default. |
+| `pactl` | The same click also moves streams that were sent to one output on purpose. |
+| `curl` | The weather block fetches its forecast from Open-Meteo. |
+| `blueman-manager` | A click on the Bluetooth block, which you can add to a sidebar, opens it. |
+| `fastfetch` | `bin/lcars-fetch`, a system facts panel for a terminal. |
+| Fonts | Antonio is the frame's display face; without it the frame falls back to Fira Sans Condensed. Fira Sans Condensed is the body face. JetBrains Mono sets the numbers of the disk, readout, sensor, core, and meter rows, which line up only in a face with equal-width digits. JetBrainsMono Nerd Font, a separate family, supplies the icon glyphs in the frame. |
+| Icons and GTK | The Papirus-Dark icon theme, and the `adw-gtk3-dark` GTK theme that the colours are laid over. |
+
+The set ships no fonts, icons, or GTK themes.
+
+The frame also reads these system services through Quickshell. `check` does not list them, and the frame works without each one:
+
+| Service | What reads it |
+|---|---|
+| PipeWire | The audio block, the spectrum (through cava), and the volume pop-up of the notification server. |
+| UPower | The battery block of the `away` layout, and the `battery_low` effect. |
+| BlueZ | The Bluetooth block, if you add it to a sidebar. |
+| A media player with MPRIS | The now-playing block in the bar. |
+
+The bars also show sway's binding mode while one is active, and the notification server shows a pop-up for volume and brightness changes.
+
+For the login screen you also need SDDM built for Qt 6. Install the Antonio font system-wide for it as well; without it the login screen falls back to Fira Sans Condensed, as the frame does.
+
+## Install
+
+sway-themectl reads theme sets from `~/.config/themes/`. Put this directory there under the name `lcars`:
+
+```sh
+# Install the set: clone or copy it so that this directory exists.
+mkdir -p ~/.config/themes
+cp -r /path/to/this/directory ~/.config/themes/lcars
+sway-themectl list
+sway-themectl check lcars
+```
+
+`list` shows all ten themes as `lcars/<theme>`. A bare name such as `lcars-borg` works while no other set has a theme of that name.
+
+Keep the set's `generated/` directories out of version control. The set's `.gitignore` already does.
+
+## Hook it into sway
+
+sway-themectl never edits your sway configuration. Add two include lines and one `exec` line, once. Everything else in the file stays yours.
+
+```
+# ~/.config/sway/config
+include ~/.config/themes/active/sway/vars.conf
+
+# ... your configuration, which may use the variables below ...
+
+include ~/.config/themes/active/sway/theme.conf
+exec sway-themectl start
+```
+
+Write the paths with `~` or `$HOME`, as above. `exec sway-themectl start` starts the theme's programs, the frame and the notification server among them, each time sway starts.
+
+### Variables for your key bindings
+
+`sway/vars.conf` defines these. Use them in your own bindings.
+
+| Variable | Value |
+|---|---|
+| `$mod` | `Mod4`. Define your own `set $mod` after the `vars.conf` include to change it; one before it is overwritten. The theme's own bindings use `$mod` too. |
+| `$menu` | The launcher: `bin/lcars-launch.sh`. |
+| `$powermenu` | The power menu: `bin/power-menu.sh`. |
+| `$lockman` | Locks the screen now: `bin/lcars-lockman.sh`. |
+| `$shotmenu` | The screenshot menu: `bin/screenshot-menu.sh`. |
+| `$recorder` | Starts recording an area, or stops the recording in progress: `bin/lcars-record`. |
+| `$notifcenter` | Opens or closes the notification centre. |
+| `$my_cursor`, `$my_cursor_size` | From the `cursor` token. Use them in `seat * xcursor_theme $my_cursor $my_cursor_size`. |
+| `$term-float` | From the `terminal.float` token. The command a floating-terminal binding runs. |
+| `$lc_*`, `$lr_*`, `$lg_*` | The theme's colours by name (`$lc_orange`), by role (`$lr_focus`), and its geometry (`$lg_border`), for your own borders and rules. |
+
+sway keeps the last `set` of a variable. So a `set $menu ...` of your own, or of any other variable here, after the `vars.conf` include replaces the theme's, and one before it is overwritten. sway's default configuration sets `$menu` itself: remove that line, or keep it before the include, to use the LCARS launcher.
+
+A few bindings, using them:
+
+```
+bindsym $mod+d exec $menu
+bindsym $mod+Shift+e exec $powermenu
+bindsym $mod+F1 exec $lockman
+bindsym $mod+Shift+n exec $notifcenter
+bindsym Shift+Print exec $shotmenu
+bindsym $mod+Return exec $term-float
+```
+
+The theme binds these itself, in `sway/theme.conf`. That file is included after your configuration, so these replace any binding of yours on the same keys. sway's default configuration binds `$mod+b` to `splith`; give that one another key.
+
+| Keys | Action |
+|---|---|
+| `$mod+b` | Show or hide the frame. |
+| `$mod+g` | Switch the effects between `low` and `full`. |
+| `$mod+Ctrl+r` | Restart the frame. |
+| `$mod+x` | Do not disturb on or off. |
+| `$mod+Shift+x` | Dismiss every notification and clear the red alert. |
+
+The theme also sets fonts, borders, gaps, the dim of inactive windows, shadows, blur, and layer effects for its own surfaces. `sway/theme.conf` is the place to read what it changes.
+
+The frame draws its own wallpaper, so you need no wallpaper program. The set paints the sway background black behind it.
+
+### Notifications
+
+The set's notification server takes the `org.freedesktop.Notifications` name. Stop mako, dunst, or any other daemon first. While another daemon holds the name, the set's server waits and takes it over when it is released.
+
+## Apply a theme
+
+```sh
+sway-themectl check lcars          # what is installed, what is missing
+sway-themectl apply lcars          # builds the theme, then switches to it
+sway-themectl apply lcars-voyager  # a variant; the frame keeps running and changes colour
+sway-themectl status
+sway-themectl rollback             # takes all of it off again
+```
+
+`apply` builds the theme first: it renders the templates into the theme's `generated/` directory, draws the wallpapers, compiles the shaders, and prepares the login screen files. It then checks your sway configuration with `sway -C`, puts the files in place, points `~/.config/themes/active` at the theme, reloads sway, starts the programs, and sets the gsettings. `sway-themectl apply lcars --dry-run` shows what it would do. A dry run builds nothing, and its `sway -C` check reads the theme's `generated/` as it is, so on a fresh copy of the set run `sway-themectl build lcars` first. The sway-themectl documentation has the details, including how it backs up what it replaces and how `rollback` restores it.
+
+### What `apply lcars` puts in your home directory
+
+| What | Where | Needs |
+|---|---|---|
+| The frame, notification, and lock configs, as links | `~/.config/quickshell/lcars`, `lcars-notify`, `lcars-lock` | `qs` |
+| The recording mark config, as a link | `~/.config/quickshell/lcars-mark` | `wf-recorder` |
+| The Kvantum theme, as a link | `~/.config/Kvantum/LCARS-Kvantum` | `kvantummanager` |
+| The rofi theme, as a link | `~/.local/share/rofi/themes/lcars.rasi` | `rofi` |
+| GTK 3 and GTK 4 settings and CSS, with event and input feedback sounds off | `~/.config/gtk-3.0/` and `~/.config/gtk-4.0/`: `settings.ini`, `gtk.css` | |
+| The Kvantum choice | `~/.config/Kvantum/kvantum.kvconfig` | `kvantummanager` |
+| The Qt settings | `~/.config/qt5ct/qt5ct.conf`, `~/.config/qt6ct/qt6ct.conf` | `qt5ct`, `qt6ct` |
+| The swaylock config | `~/.config/swaylock/config` | `swaylock` |
+| The konsole colour scheme and profile | `~/.local/share/konsole/LCARS.colorscheme`, `LCARS.profile` | `konsole` |
+| Processes | the frame, the notification server, `swayidle`, and the recording follower `record-screend` | `swayidle`, `wf-recorder` for the last two |
+| gsettings | `org.gnome.desktop.interface`: `gtk-theme`, `icon-theme`, `font-name`, `color-scheme`; `org.gnome.desktop.sound`: `event-sounds` and `input-feedback-sounds`, both off | `gsettings` |
+
+Where a file of yours is already in place, sway-themectl renames it to `<name>.bak` first and never deletes it. Konsole does not start using the new profile by itself: choose LCARS in its settings, or set `DefaultProfile=LCARS.profile` in `~/.config/konsolerc`.
+
+## Make it yours: the overlay
+
+Do not edit the set. Put your changes in the overlay, `~/.config/sway-themectl/`, and they survive updates to the set.
+
+```
+~/.config/sway-themectl/
+    tokens.json              merged over the tokens of every theme
+    lcars/                   laid over the lcars theme, and so over all its variants
+        tokens.json          tokens for lcars and its variants only
+        modules.json         the sidebar layout
+        actions.json         your buttons for the Actions block
+        tray.json            your tray icon rules
+        assets/tray/         your own tray badge SVGs
+        konsole/LCARS.profile   replaces the konsole profile
+    lcars-borg/              laid over one variant only
+        tokens.json
+```
+
+A file in `lcars/` replaces the set's file of the same name, and a file the set does not have is added. An overlay on `lcars` reaches every variant. After a change, run `sway-themectl apply <the theme you use>` again. It rebuilds the theme from the merged tokens, and the frame reads the result.
+
+The frame shows your machine's host name in its top-left corner and in the registry strip of each frame, and the lock screen and the login screen show it too. Set `labels.host` (below) to show another name in all of those places, for example in a screenshot. `labels.top_left` replaces only the top-left corner's text.
+
+### Tokens
+
+`tokens.json` is a JSON object. These are the tokens the set reads beyond colours. The example puts one of each in one file:
+
+```json
+{
+  "weather": { "lat": 51.4779, "lon": -0.0015, "label": "GREENWICH", "unit": "celsius" },
+  "readouts": {
+    "load": { "label": "LOAD", "command": "cut -d ' ' -f 1-3 /proc/loadavg", "interval": 30 }
+  },
+  "sensors": {
+    "labels": { "nct6": { "fan1": "CPU FAN", "temp2": "BOARD" } },
+    "fans": { "CPU FAN": { "min_duty": 20, "max_rpm": 2400 } }
+  },
+  "cursor": { "theme": "Adwaita", "size": 32 },
+  "terminal": { "float": "foot --app-id floating" },
+  "labels": { "host": "WORKSTATION" }
+}
+```
+
+| Token | What it does |
+|---|---|
+| `weather` | The location of the weather block: `lat` and `lon` in decimal degrees as numbers, `label` (default WEATHER), and `unit`, `fahrenheit` (wind in mph, the default) or `celsius` (wind in km/h). Without a location the block asks for one and fetches nothing. Data comes from Open-Meteo, which needs no key, every 10 minutes. A failed fetch keeps the last good reading, and STALE appears after 30 minutes without one. |
+| `readouts` | Your own blocks. See [Your own readout block](#your-own-readout-block). |
+| `sensors` | Names for the temperature and fan sensors on your machine. See [The sensor tables](#the-sensor-tables). |
+| `cursor` | `theme` and `size` of the mouse cursor. They reach your sway configuration as `$my_cursor` and `$my_cursor_size`, and the GTK settings files. The defaults are `default` and 24. |
+| `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
+| `labels` | Replaces frame text: `host` (the host name wherever it is shown; empty keeps the real one), `top_left`, `top_right`, `registry`, `locked`, and `recording` (the word on the recording clock). `"time": "unix"` shows seconds since the epoch in the clock corner. |
+| `relabel` | Renames a block's title, in capitals: `{ "CPU": "PROCESSING POWER" }`. `lcars-borg` uses this. |
+| `effects` | Starting values for the [effects](#effects). |
+| `color`, `role`, `font`, `geometry` | The palette, the colour roles, the fonts and sizes, and the frame's measurements. Read `lcars/tokens.json` for the names. |
+| `wallpaper` | The ship. `ship` names a drawing: `enterprise-d`, `enterprise-d-dorsal`, `enterprise-e`, `phoenix`, `voyager`, `la-sirena`, `cerritos`, `deep-space-nine`, `shuttlecraft`, or `borg-cube`. `ship_height` is its height as a share of the screen's (0.42 in `lcars`; each variant sets its own), `ship_x` and `ship_y` its centre as shares of the right-hand screen (default 0.47 and 0.5), `ship_screens` is `left` (default), `right`, or `both`, and `ship_line`, `ship_accent`, and `ship_pale` name a role or give a `#rrggbb` colour. A theme with no `ship` shows stars only. |
+
+### The sidebar layout
+
+`modules.json` chooses which blocks each sidebar shows, and in what order. It holds a list per layout: `left` and `right` are the sidebars of a pair of screens, and `away` is the single frame of a lone screen. A layout you leave out keeps its default.
+
+```json
+{ "right": ["notify", "tray", "actions", "readout:load", "disks", "audio", "spectrum?", "cascade:counters"] }
+```
+
+The defaults are:
+
+| Layout | Blocks |
+|---|---|
+| `left` | `meters`, `net`, `weather`, `cascade:procs` |
+| `right` | `notify`, `tray`, `actions`, `disks`, `audio`, `spectrum?`, `cascade:counters` |
+| `away` | `battery`, `notify`, `audio`, `meters`, `net`, `tray?`, `actions?`, `weather?`, `disks?`, `cascade:procs?` |
+
+The notation: a leading `-` hides a block but keeps its place, a trailing `?` lets the frame drop the block when the screen is too short, and `:name` passes an argument. `cascade:procs` and `cascade:counters` fill the height that is left with a process list or with counters. `readout:<name>` is your own block.
+
+The frame reads the file when it changes. You can also change the layout from a shell, and the change is saved to your overlay:
+
+```sh
+qs ipc -c lcars call slots get
+qs ipc -c lcars call slots toggle right disks
+qs ipc -c lcars call slots toggle right readout:load   # a block with an argument; plain `readout` is the first one
+qs ipc -c lcars call slots order right notify,tray,actions,disks,audio,cascade:counters
+qs ipc -c lcars call slots fit right     # which blocks fit, and what each needs
+```
+
+### Your own readout block
+
+A readout runs a command and shows what it prints: the first line as the value, the next two lines as detail lines. Define it under `readouts` (the example above defines `load`), then add `readout:load` to a layout.
+
+- `command` is a list of words, or a string that `sh` runs.
+- `interval` is in seconds. The default is 60.
+- `label` is the title. It defaults to the name in capitals.
+- The block is hidden while no readout of that name exists, so a layout can list one that a machine does not define.
+
+### Your own directives buttons
+
+The Actions block, titled DIRECTIVES in `lcars-borg`, is a row of icon buttons. By default it holds four grimshot screenshot buttons and a record button. Put `actions.json` in `~/.config/sway-themectl/lcars/` to add your own, or to replace the set:
+
+```json
+{ "add": [ { "icon": "\uf120", "label": "Terminal", "command": ["foot"], "needs": "foot" } ] }
+```
+
+`{ "add": [...] }` adds buttons after the built-in ones. A plain list `[...]` replaces them. A button has these keys:
+
+| Key | Meaning |
+|---|---|
+| `icon` | A glyph of the Nerd Font, written as a JSON escape such as `"\uf120"` or as the character itself. |
+| `label` | The block's title while the pointer is on the button. |
+| `command` | What a click runs, as a list of words. It is not a shell line; for one, use `["sh", "-c", "..."]`. |
+| `needs` | Optional. A program, or a list of programs, that must be installed for the button to show. |
+| `active` | Optional, for a button whose action goes on for a while, such as recording: `{ "watch": [...], "icon": "...", "label": "..." }`. The block keeps the `watch` command running. Each line it prints says whether the action is going: `0` for idle, anything else for in progress. Meanwhile the button shows the `active` icon and label, in the urgent colour. A click runs `command` in either state, so the command does the toggling. |
+
+Buttons that do not fit one row wrap onto the next. The frame reads the file when it changes.
+
+### Your own tray icon rules
+
+The tray block shows status-notifier icons. A few known applications get an LCARS badge, which the build draws in each theme's own colours from `templates/tray/`, and any other icon is redrawn in the block's colour. `tray.json` adds your own rules, which are tried before the built-in ones. The first match wins:
+
+```json
+[ { "badge": "chat", "keywords": ["signal"] }, { "badge": "", "keywords": ["steam"] } ]
+```
+
+A keyword matches anywhere in the item's id or title, ignoring case. `badge` names a badge without the extension: `audio`, `bluetooth`, `chat`, `discord`, `generic`, `input`, `network`, `slack`, or `teams` come with the set, and your own are SVGs in `~/.config/sway-themectl/lcars/assets/tray/`, under names of their own. A badge of yours is shown as it is drawn. A badge of `""` keeps the application's own icon in its own colours.
+
+### The sensor tables
+
+The temperature and fan lists show every sensor in `/sys/class/hwmon` that can be read, except that of an NVMe drive only the Composite temperature is shown: its other sensors are left out, and a `sensors.labels` entry for them does nothing. A chip is named by the `name` file of its hwmon directory, such as `k10temp`, `coretemp`, `amdgpu`, `nvme`, or `nct6798`. The set already names the common CPU, GPU, drive, memory, and network chips, and shows an unknown sensor by the label the kernel gives it, else as the chip and key, in capitals. A name too long for its column loses its middle. `sensors` names the rest:
+
+- `sensors.labels` maps a chip to its sensors, and a sensor to the name to show. A sensor is named by its key, such as `fan1` or `temp2`, or by the label the kernel gives it. A chip matches by the start of its name, and the longest match wins.
+- `sensors.fans` maps a shown fan name to `min_duty`, the lowest duty in percent that the fan's curve runs it at, and `max_rpm`, its full speed. A fan with `max_rpm` has its duty worked out from its speed and shown with a `~`. This is for boards whose duty register does not hold the real duty. A fan without it shows its register's duty.
+
+A fan named `CPU FAN` is the one the temperature graph follows.
+
+### Konsole, and any other file
+
+Any file in the set can be replaced from the overlay by putting a file at the same path. For example, `~/.config/sway-themectl/lcars/konsole/LCARS.profile` replaces the konsole profile the set installs. An overlay cannot add a new `[[link]]` or `[[copy]]` entry to the manifest, so it can replace only a file that the set already installs.
+
+## The sidebar
+
+The blocks you can list in `modules.json`:
+
+| Block | Shows |
+|---|---|
+| `meters` | CPU, memory, and temperature meters. A temperature that cannot be read is left out. Click one for its graph. |
+| `net` | Network traffic. |
+| `weather` | The weather block. Click it for the next 24 hours. Hidden without `curl`. |
+| `disks` | Mounted filesystems and their use. Click to switch between percent and size. |
+| `audio` | The default output. A click makes the next output the default and moves every stream to it. |
+| `spectrum` | A spectrum of what is playing. Hidden without `cava`, and while cava cannot run, for example without PipeWire; it is tried again every 30 seconds. |
+| `notify` | The unread notification count. Click it for the centre. |
+| `tray` | Status-notifier icons. |
+| `actions` | The buttons. |
+| `battery` | The battery. It is part of the `away` layout. Hidden without a laptop battery. |
+| `bluetooth` | The Bluetooth adapter and its connected devices. A click opens `blueman-manager`. Hidden without an adapter. In no layout by default. |
+| `readout:<name>` | Your own block. |
+| `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
+
+A hidden block, or one the height fit drops, polls nothing until it shows again.
+
+The frame also has a clock card, a PWR block that opens the power menu, a workspace indicator, a now-playing block and a binding-mode block in the bar, and a memorial card, `qs ipc -c lcars call tribute open`.
+
+The IPC targets that show and hide something call that `open` and `close`, because `qs ipc` reads `show` as a command of its own.
+
+## Effects
+
+The frame has two effect presets:
+
+| Preset | What it does |
+|---|---|
+| `full` | Everything on: the animated wallpaper with its star warp, a light that sweeps round the frame, the drifting glow of the frame's colours, and the particles on the lock screen. |
+| `low` | A still wallpaper (black where the build had no `rsvg-convert`), no warp, sweep, or drift, no lock screen particles, and sway's blur switched off. The red alert stays. |
+
+Use `low` on a weak machine. `bin/lcars-effects` switches them, and also prints the preset now in use:
+
+```sh
+~/.config/themes/active/bin/lcars-effects            # status: prints low or full
+~/.config/themes/active/bin/lcars-effects low
+~/.config/themes/active/bin/lcars-effects full
+~/.config/themes/active/bin/lcars-effects toggle
+```
+
+It exits 1 with a message when no frame answers, and 2 on a usage error. The choice lasts across restarts and theme switches. It is kept in `~/.local/state/lcars/fx.json`, which wins over the `effects` tokens.
+
+Single settings go through the frame:
+
+```sh
+qs ipc -c lcars call fx get
+qs ipc -c lcars call fx set fps 20
+```
+
+The keys are `wallpaper` (`animated`, `static`, or `off`), `fps`, `warp`, `sweep`, `drift`, `grain`, `redalert`, `lockfx`, `drift_depth`, `drift_period`, `strain`, `strain_gain`, and `battery_low`. With `strain`, the frame works visibly harder as the load average climbs. With `battery_low`, the frame goes to `low` while on battery and back to `full` on mains. A preset you pick by hand holds until the power source changes.
+
+## Launcher, menus, screenshots, and recording
+
+- **Launcher.** `$menu` opens an overlay of your applications. Type to filter, Up, Down, Tab, and Shift+Tab move, Enter starts the application, Escape or a click outside closes. Applications you use most come first. The history is `~/.local/state/lcars/launcher.json`; delete it to forget it. Icons come from Papirus-Dark. A rofi window that is already open in this sway session, such as an emoji picker, is closed first.
+- **Power menu.** `$powermenu`, or a click on the PWR block. LOCK, LOGOUT, SUSPEND, REBOOT, and SHUTDOWN. The last three run `systemctl`.
+- **Screenshot menu.** `$shotmenu`. ACTIVE, SCREEN, OUTPUT, AREA, and WINDOW, each run with `grimshot --notify save`. It shows "GRIMSHOT IS NOT INSTALLED" and no entries without grimshot.
+- **Screenshot buttons.** The Actions block has four, each of which saves to `~/Pictures` and copies.
+- **Recording.** `$recorder`, or the record button, lets you drag out an area with slurp, then records it with wf-recorder into `~/Videos/Recordings/` as `YYYY-MM-DD_HH-MM-SS.mp4`. Run it again to stop. Escape in slurp records nothing. `LCARS_RECORD_DIR` names another folder, `LCARS_RECORD_NAME` another pattern for the file names in date(1)'s format, and any extra arguments go to wf-recorder, such as `--audio`. While it records, the button shows a red stop square, a red outline marks the area, and a clock pill under it counts the time. `notify-send` says where the file went. `record-screend` follows the recording to draw the mark. It follows only the recordings `bin/lcars-record` makes in this sway session, never a wf-recorder you start yourself. A recording covers one output.
+
+These can be driven from a shell as well:
+
+```sh
+qs ipc -c lcars call launcher toggle       # also open, close, and query <text>
+qs ipc -c lcars call power toggle          # also open and close
+qs ipc -c lcars call screenshot toggle
+```
+
+The menus close one another and the launcher. Opening one closes whichever is open.
+
+## Lock screen
+
+The lock is `quickshell/lcars-lock`, its own Quickshell process, so a crash or reload of the frame cannot unlock it. It is an ext-session-lock client. It signs in through the PAM service named `swaylock`, which is the file `/etc/pam.d/swaylock`. **Check that the file exists before you rely on the lock:**
+
+```sh
+ls /etc/pam.d/swaylock
+```
+
+The swaylock package normally provides it. The lock checks your password through that service, so without it you could not unlock.
+
+- `bin/lcars-lock.sh` starts the lock and returns once the compositor reports every output covered.
+- `swayidle` runs it after 770 seconds and before sleep, and switches the outputs off after 1070 seconds.
+- `$lockman` (`bin/lcars-lockman.sh`) locks now, switches the outputs off after 300 seconds while locked, and stops that timer after the unlock. The timer needs `swayidle`; without it the lock works and the outputs stay on.
+- If the Quickshell lock is not secure within 3 seconds, `lcars-lock.sh` stops it and starts `swaylock -f` with `~/.config/swaylock/config`. A swaylock that is already running in this session is left alone. Without swaylock, a Quickshell lock that fails leaves the session unlocked.
+- Only the lockers of this sway session count: a swaylock or lock screen of another user, or of another session of yours, never stands in for this session's lock.
+- `qs log -c lcars-lock` shows its log while locked. The code you type is never logged.
+
+If the locker dies while locked, sway keeps the session locked, and you get a blank screen that ignores input. From a text console, for example Ctrl+Alt+F3, start swaylock to take the lock over and unlock it normally:
+
+```sh
+WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/$(id -u) swaylock -f
+```
+
+If that fails, end the session: `swaymsg -s "$(ls /run/user/$(id -u)/sway-ipc.*.sock | head -n 1)" exit`. Try the lock from a text console once, before you depend on it.
+
+## Login screen
+
+`lcars/sddm/lcars` is an SDDM theme. It is plain QtQuick and needs SDDM built for Qt 6. Each variant builds its own copy with its own colours and wallpaper into its `sddm/lcars/` directory. The login screen is self-contained because the `sddm` user cannot read your home directory.
+
+`sway-themectl` never runs anything as root. To install the login screen, let it print the commands and run them yourself:
+
+```sh
+sway-themectl apply lcars --system
+```
+
+It prints a `sudo cp -rTL` of the theme into `/usr/share/sddm/themes/lcars`, and a `sudo tee` of a `[Theme]` section into `/etc/sddm.conf.d/zz-sway-themectl.conf`. After a token change, run `sway-themectl build <theme>` and repeat the copy. The new screen shows at the next greeter start. `sway-themectl rollback` prints the commands that undo it.
+
+The login screen's name, `lcars`, is fixed in the set: it is the `sddm/lcars` directory, `sddm_theme` in `lcars/theme.toml`, and `Theme-Id` in `metadata.desktop`, and an overlay cannot change it. If `/usr/share/sddm/themes/lcars` already exists from something else, such as an earlier copy of this theme, the tool does not copy over it and says so. Move the old one aside before you run `apply --system`, for example with `sudo mv /usr/share/sddm/themes/lcars /usr/share/sddm/themes/lcars.old`. Once `apply --system` has seen the old one, the tool remembers that and leaves the copy to you, until a `rollback`:
+
+```sh
+sudo cp -rTL ~/.config/themes/active/sddm/lcars /usr/share/sddm/themes/lcars
+```
+
+At the login screen: type your password and press Enter, Left and Right change user while the field is empty, and F3 changes the session. SUSPEND, REBOOT, and SHUTDOWN ask for a second click, labelled CONFIRM, within three seconds.
+
+Preview it without root. It opens a window per output, and the login is fake. After an `apply`, this previews the active theme, variant or not:
+
+```sh
+sddm-greeter-qt6 --test-mode --theme ~/.config/themes/active/sddm/lcars
+```
+
+A variant's own `sddm/lcars/` holds only its colours and wallpaper; the rest comes from `lcars` through the merged view that `active` points at, so preview a variant through `active`, not through its own directory.
+
+SDDM falls back to its own theme when a theme fails to load, and QML errors print only when stderr is a terminal.
+
+## When a program is missing
+
+Nothing breaks. An entry whose program is missing is skipped at `apply`, with one line. These are the effects you will see:
+
+| Missing | What happens |
+|---|---|
+| `rsvg-convert` | No still wallpapers, no ship, and no login screen wallpaper: the frame shows its stars, and the `low` preset's wallpaper is black. |
+| `python3` | No ship on the wallpaper, and `bin/lcars-fetch` does not run. |
+| `qsb` | The frame uses the compiled shaders the set ships. |
+| `swayidle` | No idle lock and no idle screen-off. `$lockman` still locks. |
+| `swaylock` | No fallback lock. Check the PAM service as [above](#lock-screen). |
+| `grimshot` | The four screenshot buttons are left out. The screenshot menu shows "GRIMSHOT IS NOT INSTALLED". |
+| `slurp` or `wf-recorder` | The record button is left out. Without `wf-recorder`, the mark's config and `record-screend` are not installed either. |
+| `notify-send` | Recordings still work, with no message of where the file went. |
+| `cava` | The spectrum block is hidden. It also hides while cava cannot run, and comes back when cava plays again. |
+| `wpctl` | A click on the audio block does nothing. |
+| `pactl` | The click changes the default output, and only the streams that follow the default move. |
+| `curl` | The weather block is hidden. |
+| `blueman-manager` | A click on the Bluetooth block does nothing. |
+| `fastfetch` | `bin/lcars-fetch` stops with an error. |
+| `rofi`, `kvantummanager`, `qt5ct`, `qt6ct`, `konsole`, `gsettings` | Their files are not installed. |
+| The Antonio font | The frame uses Fira Sans Condensed. |
+| The JetBrains Mono font | The numbers of the disk, readout, sensor, core, and meter rows fall back to another face, and may not line up. |
+| The `amdgpu` driver, or a CPU temperature | The GPU rows and the temperature meter are left out. |
+| An Actions button whose `needs` program is missing | The button is left out. With no button left, the block is hidden. |
+
+## Colours for other programs
+
+`apply` builds files into the theme's `generated/` directory that the set does not install anywhere, so that you can include them in your own configuration:
+
+| File | Use |
+|---|---|
+| `generated/wezterm-colors.lua` | A wezterm colour table. `wezterm/theme.lua` in the theme loads it for you: `dofile(os.getenv('HOME') .. '/.config/themes/active/wezterm/theme.lua')` in your `wezterm.lua` returns that table, or an empty one when the file is missing. |
+| `generated/nvim-base16.lua` | A table of base16 colours, written for base16-nvim. |
+| `generated/p10k-lcars.zsh` | Source it right after `~/.p10k.zsh` for LCARS pill segments in powerlevel10k. |
+| `generated/colors.rasi` | The colours the rofi theme reads. |
+| `generated/theme.json` | Every token, merged, as JSON. The frame reads it. |
+
+`bin/lcars-fetch` prints system facts as an LCARS panel in the active theme's colours, from fastfetch's data. It needs a truecolor terminal and a Nerd Font.
+
+## Try a change
+
+`tools/stage` starts a second, invisible sway session, so you can apply a theme and look at it without touching the desktop you are sitting at. It runs in its own user, mount, and process namespaces with its own home directory and its own session bus. Nothing in it can reach your processes, and the system bus is hidden from it, so nothing in it can suspend, reboot, or power off the machine. The header of `tools/stage` is the full reference.
+
+The session works on a copy of the set, made when it starts, without the `generated/` directories, and on a copy of the overlay you give it. So nothing it builds, switches, or saves reaches the set, the directory the set sits in, your overlay, or the `active` link of your desktop, wherever the set is installed. Start a new session to try an edit.
+
+It needs `sway` (swayfx for these themes), `sway-themectl`, `qs`, `grim`, `dbus-run-session`, `tar`, and `unshare` and `nsenter` from util-linux with unprivileged user namespaces. It must be able to find `sway-themectl` on `PATH`.
+
+```sh
+tools/stage try lcars --outputs 2 --shot /tmp/lcars.png    # up, apply, wait, screenshot, report, down
+tools/stage try lcars-borg --overlay ~/.config/sway-themectl --offline
+```
+
+Or step by step:
+
+```sh
+tools/stage up --outputs 2
+tools/stage run sway-themectl check lcars
+tools/stage run sway-themectl apply lcars
+tools/stage run qs ipc -c lcars call slots get
+tools/stage shot /tmp/x.png -s 0.25                        # grim options pass through
+tools/stage report                                         # Quickshell warnings and errors
+tools/stage down
+```
+
+- `--overlay DIR` gives the session a copy of that directory as its `~/.config/sway-themectl`. Without it the session has no overlay.
+- `--offline` gives the session no network, so the weather block cannot fetch.
+- `--outputs 1|2` and `--size WxH` choose the screens. The default is one 3440x1440 output.
+- The session runs no PipeWire, so Quickshell logs one PipeWire error. Start `pipewire` inside it with `tools/stage run pipewire &` to silence it.
+- Every `up` makes a new home under `~/.cache/lcars-stage/homes`, with its copy of the set, a few megabytes. Old ones stay until you remove them.
+- `try` ends its session however it goes. After `up`, always run `tools/stage down` when you finish.
+
+The frame is QML in `lcars/quickshell/lcars`. `lcars/quickshell/lcars/DEVELOPING.md` describes a staging copy for working on it, and `bin/sync-common.sh` keeps the files that the Quickshell configs share, in `lcars/quickshell/lcars-common`, linked into each. Edit only the canonical copies there.
+
+### Tests
+
+From the top of this directory:
+
+```sh
+python3 -I -m unittest discover -s tests
+```
+
+`test_render_ship.py` runs the ship drawings. `test_build_themes.py` builds every theme with `sway-themectl` in a temporary home directory, on a copy of the set, and is skipped with a message when `sway-themectl` is not on `PATH`, or when `rsvg-convert`, `qsb`, or `bash`, which make the files it checks, is missing:
+
+```sh
+PATH=/path/to/sway-themectl/bin:$PATH python3 -I -m unittest discover -s tests
+```
+
+## Licence
+
+The set is under the MIT licence, in `LICENSE`, except for the paths below. `LICENSE` lists the same exceptions.
+
+| Path | Terms |
+|---|---|
+| `lcars/Kvantum/LCARS-Kvantum/` | The GNU General Public License, version 3. Its text is `LICENSE` in that directory. Both files in it are a colour retune of LCARS-Kvantum by DrGordBord, from the KDE Store (store.kde.org), and each says what was changed. |
+| `lcars/assets/tribute.jpg` | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/). A cropped and resized photograph by Beth Madison. Its credit and source are in `lcars/assets/tribute-attribution.txt`, and the tribute card shows the credit. Keep that file beside the image. |
+| `templates/tray/discord.svg.tmpl`, `slack.svg.tmpl`, `teams.svg.tmpl` | The logo glyphs are from Simple Icons (simpleicons.org), under CC0 1.0. The Discord, Slack, and Microsoft Teams logos are trademarks of their owners, used only to mark those applications' tray icons. |
+
+The colour values of the variants come from other people's palettes, under their own terms, which the MIT licence of this set does not change:
+
+| Source | Terms | Used by |
+|---|---|---|
+| trekcolors, https://github.com/leonawicz/trekcolors | MIT | `lcars-farpoint`, `lcars-first-contact`, `lcars-terok-nor` |
+| thelcars.com Color Guide by Jim Robertus, https://www.thelcars.com/colors.php | The site's own licence, https://www.thelcars.com/license/ | `lcars-lowerdecks`, `lcars-nemesis`, `lcars-padd`, `lcars-picard`, `lcars-voyager`, and one colour of `lcars-borg` |
+| The `borg` example theme of https://github.com/janos97/lcars | Not established | `lcars-borg` |
+
+The set takes only colour values from them, no code. Each `VARIANT-NOTES.md` says which value came from where.
+
+Star Trek and LCARS are marks of their owners. This set is a fan work, not affiliated with or endorsed by the owners of Star Trek. No licence here grants any right in the Star Trek and LCARS names and designs, in the ships that the drawings in `lcars/bin/ships/` depict, which are the studios' designs drawn again in code, some from measurements of published plan views, or in the likeness of the person the tribute card names.

@@ -1,0 +1,162 @@
+#!/usr/bin/env -S python3 -I
+"""lcars-fetch: system facts as an LCARS panel in the active theme's colours.
+
+fastfetch gathers the facts (JSON); this script only draws. Needs a truecolor terminal.
+"""
+
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+THEME_JSON = Path(os.environ.get("LCARS_THEME_JSON") or Path.home() / ".config/themes/active/generated/theme.json")
+MODULES = "OS:Host:Kernel:Uptime:Packages:WM:CPU:GPU:Memory:Disk:LocalIp:Battery"
+SIDE = 13          # sidebar width in cells
+METER = 24         # usage meter width in cells
+RESET = "\x1b[0m"
+
+
+def rgb(hex_colour: str) -> tuple[int, int, int]:
+    value = hex_colour.lstrip("#")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+
+
+def fg(colour: str) -> str:
+    return "\x1b[38;2;%d;%d;%dm" % rgb(colour)
+
+
+def bg(colour: str) -> str:
+    return "\x1b[48;2;%d;%d;%dm" % rgb(colour)
+
+
+def block(text: str, colour: str, ink: str) -> str:
+    """Black-on-colour label cell, the text right-aligned as on a frame block."""
+    return f"{bg(colour)}{fg(ink)}\x1b[1m{text}{RESET}"
+
+
+def size(count: float) -> str:
+    for unit in ("B", "K", "M", "G", "T"):
+        if count < 1024 or unit == "T":
+            return f"{count:.0f}{unit}" if unit in "BK" else f"{count:.1f}{unit}"
+        count /= 1024
+    return ""
+
+
+def span(milliseconds: int) -> str:
+    minutes = milliseconds // 60000
+    days, hours, mins = minutes // 1440, minutes % 1440 // 60, minutes % 60
+    return " ".join(part for part in (f"{days}d" if days else "", f"{hours}h" if hours else "", f"{mins}m") if part)
+
+
+def stardate(now: dt.datetime) -> str:
+    """Same as the frame's Format.stardate: two-digit year, ordinal day, tenths of the day."""
+    return f"{now.year % 100:02d}{now.timetuple().tm_yday:03d}.{(now.hour * 60 + now.minute) // 144}"
+
+
+def gather() -> dict:
+    try:
+        raw = subprocess.run(["fastfetch", "--format", "json", "--structure", MODULES],
+                             capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as err:
+        sys.exit(f"lcars-fetch: fastfetch failed: {err}")
+    return {module["type"]: module.get("result") for module in json.loads(raw)}
+
+
+def rows(facts: dict) -> list[tuple[str, str, float | None]]:
+    """(label, value, usage fraction or None) in display order; absent facts are skipped."""
+    out: list[tuple[str, str, float | None]] = []
+
+    def add(label: str, value: str | None, usage: float | None = None) -> None:
+        if value:
+            out.append((label, value, usage))
+
+    system, host, kernel = facts.get("OS") or {}, facts.get("Host") or {}, facts.get("Kernel") or {}
+    add("SYSTEM", f"{system.get('prettyName', '')} {kernel.get('architecture', '')}".strip())
+    add("VESSEL", f"{host.get('vendor', '')} {host.get('name', '')}".strip())
+    add("KERNEL", kernel.get("release"))
+    uptime = facts.get("Uptime") or {}
+    add("UPTIME", span(uptime["uptime"]) if "uptime" in uptime else None)
+    add("PACKAGES", str((facts.get("Packages") or {}).get("all", "")) or None)
+    wm = facts.get("WM") or {}
+    add("SHELL", Path(os.environ.get("SHELL", "")).name)   # fastfetch reports its parent, which is this script
+    add("DISPLAY", f"{wm.get('prettyName', '')} {wm.get('version', '')}".strip())
+    cpu = facts.get("CPU") or {}
+    if cpu.get("cpu"):
+        add("CORE", f"{cpu['cpu']} · {(cpu.get('cores') or {}).get('logical', '?')} threads")
+    for gpu in facts.get("GPU") or []:
+        add("OPTICS", gpu.get("name"))
+    memory = facts.get("Memory") or {}
+    if memory.get("total"):
+        add("MEMORY", f"{size(memory['used'])} / {size(memory['total'])}", memory["used"] / memory["total"])
+    for disk in facts.get("Disk") or []:
+        total, free = disk["bytes"]["total"], disk["bytes"]["free"]
+        if total and "Regular" in disk.get("volumeType", []):
+            add("CARGO", f"{disk['mountpoint']}  {size(total - free)} / {size(total)}", (total - free) / total)
+    for link in facts.get("LocalIp") or []:
+        add("SUBSPACE", f"{link.get('ipv4', '')} · {link.get('name', '')}")
+    for cell in facts.get("Battery") or []:
+        if "capacity" in cell:
+            add("RESERVE", f"{cell['capacity']:.0f}% · {cell.get('status', '')}", cell["capacity"] / 100)
+    return out
+
+
+def meter(usage: float, role: dict, colour: dict) -> str:
+    filled = max(1, round(METER * min(1.0, usage)))
+    tone = role["urgent"] if usage >= 0.95 else role["warning"] if usage >= 0.85 else colour["almond"]
+    return f"{fg(tone)}{'━' * filled}{fg(role['inactive'])}{'━' * (METER - filled)}{RESET}"
+
+
+def main() -> int:
+    try:
+        theme = json.loads(THEME_JSON.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as err:
+        sys.exit(f"lcars-fetch: cannot read {THEME_JSON}: {err}")
+    role, colour = theme["role"], theme["color"]
+    ink = role.get("text_on_color", "#000000")
+    cycle = [role["frame_secondary"], role["frame_tertiary"], colour["barley"], role["frame_quaternary"], colour["mauve"]]
+    width = max(60, min(96, shutil.get_terminal_size((96, 24)).columns - 1))
+    primary = role["frame_primary"]
+    chamfer = theme.get("geometry", {}).get("chamfer", 0)
+    # Powerline glyphs, one full cell each: a round cap or a 45-degree cut for the outer corners,
+    # a small cut where the sidebar meets the bars.
+    top_outer, bottom_outer = ("\ue0ba", "\ue0be") if chamfer else ("\ue0b6", "\ue0b6")
+    top_inner, bottom_inner = "\ue0bc", "\ue0b8"
+    host = os.uname().nodename.upper()
+    variant = theme.get("name", "").removeprefix("lcars").removeprefix("-").upper()
+    title = f" LCARS{' ' + variant if variant else ''} · {host} "
+
+    # Header: elbow corner, three bar segments, the title on the last one.
+    segments = [(primary, width - SIDE - 30), (cycle[1], 8), (cycle[0], 20)]
+    line = f"{fg(primary)}{top_outer}{bg(primary)}{' ' * (SIDE - 1)}"
+    for index, (tone, cells) in enumerate(segments):
+        text = title[-cells:].rjust(cells) if index == 0 else " " * cells
+        line += f"{bg(tone)}{fg(ink)}\x1b[1m{text}{RESET} "
+    print("\n " + line)
+    print(f" {bg(primary)}{' ' * SIDE}{RESET}{fg(primary)}{top_inner}{RESET}")
+
+    data = rows(gather())
+    metered = max((len(value) for _, value, usage in data if usage is not None), default=0)
+    for index, (label, value, usage) in enumerate(data):
+        tone = cycle[index % len(cycle)]
+        code = f"{(index * 37 + 11) % 100:02d}-{label}"
+        cell = block(code.rjust(SIDE - 1) + " ", tone, ink)
+        tail = f"{' ' * (metered - len(value) + 2)}{meter(usage, role, colour)}" if usage is not None else ""
+        print(f" {cell}  {fg(role['text_body'])}{value}{RESET}{tail}")
+
+    # Footer: the sidebar's foot, a palette strip, and the stardate.
+    now = dt.datetime.now()
+    foot = f" STARDATE {stardate(now)} · {now:%Y-%m-%d %H:%M} "
+    swatches = [colour[name] for name in ("orange", "butterscotch", "almond", "barley", "violet", "lilac",
+                                          "periwinkle", "mauve", "red", "mars", "sunflower") if name in colour]
+    each = min(3, (width - SIDE - len(foot) - 1) // len(swatches))   # cells per swatch; none when the line is full
+    strip = "".join(f"{bg(tone)}{' ' * each}" for tone in swatches) if each > 0 else ""
+    print(f" {bg(primary)}{' ' * SIDE}{RESET}{fg(primary)}{bottom_inner}{RESET}")
+    print(f" {fg(primary)}{bottom_outer}{bg(primary)}{' ' * (SIDE - 1)}{bg(cycle[2])}{fg(ink)}\x1b[1m{foot}{RESET} {strip}{RESET}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

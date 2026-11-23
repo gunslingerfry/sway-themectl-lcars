@@ -1,0 +1,16 @@
+#!/bin/bash
+# Prints the screen recording state now and again each time it changes, one line each: the lines
+# record-screend keeps for this sway session in $XDG_RUNTIME_DIR/lcars-record/<WAYLAND_DISPLAY>/state
+# (0, or 1 SINCE [X Y WIDTH HEIGHT]).
+# Usage: record-state   (runs until killed; the recording button's watch, or anything else that
+# shows the state)
+# If the daemon has not run yet in this session the file is created here, reading 0: tail follows
+# reliably only a file that exists when it starts, and otherwise polls slowly and misses changes.
+set -u
+
+display=${WAYLAND_DISPLAY:-none}
+runtime=${XDG_RUNTIME_DIR:-/tmp}/lcars-record/${display##*/}
+mkdir -p "$runtime"
+# Created only if absent, in one step, so a state the daemon has just written is never overwritten.
+( set -o noclobber; echo 0 > "$runtime/state" ) 2> /dev/null
+exec tail -n 1 -F "$runtime/state" 2> /dev/null
