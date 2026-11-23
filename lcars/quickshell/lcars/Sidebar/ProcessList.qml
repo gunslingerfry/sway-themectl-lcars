@@ -115,6 +115,16 @@ ReadoutList {
     figureChars: 5
     entries: [header].concat(processes)
 
+    // Each row carries its colours, so the rows are refilled when the theme changes. Without this
+    // they keep the last theme's colours until the next sample, up to fifteen seconds later.
+    Connections {
+        target: Theme
+
+        function onRevisionChanged() {
+            root.list();
+        }
+    }
+
     FileView {
         id: meminfo
 
