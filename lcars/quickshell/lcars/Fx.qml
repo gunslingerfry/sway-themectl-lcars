@@ -11,6 +11,8 @@ import QtQuick
 // Two halves, keep both when editing this file:
 //   READ  (wallpaper builder): preset, wallpaper, fps, warp, sweep, drift, driftDepth, driftPeriod,
 //                              grain, redalert, lockfx, batteryLow.
+//   READ  (Surge):             shift, shiftPeriod, shiftFade. No preset touches these: only a
+//                              theme's tokens or `fx set` turn the sidebar's colour walk on.
 //   WRITE (frame-fx builder):  setPreset(), toggle(), setValue(), snapshot(); persists overrides to
 //                              fx.json atomically and switches compositor blur on preset change.
 Singleton {
@@ -38,8 +40,8 @@ Singleton {
             "grain": false
         }
     })
-    readonly property var flagKeys: ["warp", "sweep", "drift", "grain", "redalert", "lockfx", "battery_low", "strain"]
-    readonly property var numberKeys: ["fps", "drift_depth", "drift_period", "strain_gain"]
+    readonly property var flagKeys: ["warp", "sweep", "drift", "grain", "redalert", "lockfx", "battery_low", "strain", "shift"]
+    readonly property var numberKeys: ["fps", "drift_depth", "drift_period", "strain_gain", "shift_period", "shift_fade"]
     property var overrides: ({})
     property bool pending: false
     property bool stateDirReady: false
@@ -59,6 +61,9 @@ Singleton {
     readonly property bool redalert: flag("redalert", true)
     readonly property bool lockfx: flag("lockfx", true)
     readonly property bool batteryLow: flag("battery_low", true)   // low preset while on battery
+    readonly property bool shift: flag("shift", false)                       // the sidebars' colour order walks down the column
+    readonly property real shiftPeriod: number("shift_period", 300, 5, 86400)   // seconds between steps
+    readonly property real shiftFade: number("shift_fade", 30, 0, 600)        // seconds one step takes to fade
 
     function value(key, fallback) {
         const override = overrides[key];
@@ -106,7 +111,10 @@ Singleton {
             "grain": grain,
             "redalert": redalert,
             "lockfx": lockfx,
-            "battery_low": batteryLow
+            "battery_low": batteryLow,
+            "shift": shift,
+            "shift_period": shiftPeriod,
+            "shift_fade": shiftFade
         });
     }
 

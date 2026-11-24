@@ -7,7 +7,8 @@ import ".."
 // QApplication). It sits beside its anchor, away from the sidebar, and closes on a click outside,
 // Escape, an activated entry, or the overlay's timer. No popup grab: an xdg_popup grab from the
 // sidebar leaves sway's pointer stuck on that surface after the menu closes.
-// Tall menus (nm-applet lists every network) are capped at half the screen and scroll.
+// Tall menus (nm-applet lists every network) are capped at half the screen and scroll; a fade with
+// an arrow marks the edge that hides rows. Submenus open and close in place (TrayMenuList).
 CardOverlay {
     id: root
 
@@ -21,8 +22,16 @@ CardOverlay {
     cardWidth: Math.max(minWidth, list.implicitWidth) + bracketWidth + 4 * grout
     cardHeight: Math.min(list.implicitHeight, maxHeight) + 4 * grout
     onDismissed: visible = false
+    onVisibleChanged: {
+        if (!visible) {
+            list.folds++;       // the next opening starts with every submenu closed
+            scroller.contentY = 0;
+        }
+    }
 
     Flickable {
+        id: scroller
+
         anchors.fill: parent
         contentHeight: list.implicitHeight
         clip: true
@@ -35,5 +44,14 @@ CardOverlay {
             menu: root.handle
             onActivated: root.visible = false
         }
+    }
+
+    ScrollFade {
+        flickable: scroller
+        atBottom: false
+    }
+
+    ScrollFade {
+        flickable: scroller
     }
 }

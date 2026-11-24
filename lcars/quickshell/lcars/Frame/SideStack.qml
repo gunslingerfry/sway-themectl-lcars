@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import ".."
 
 // The sidebar column of one layout: the modules Slots lists for it, in order, one grout apart,
-// coloured by visible slot. Optional entries drop out lowest-priority-last when the column cannot
+// coloured by visible slot (and by the slow walk of that order, where a theme turns it on). Optional entries drop out lowest-priority-last when the column cannot
 // also keep `cascadeMinRows` of the filling module. A dropped module stays in the layout at zero
 // height with its width intact, so the measurements the decision reads never depend on it. It is
 // hidden, so whatever it polls only while visible stops. A module that cannot work here says so
@@ -28,6 +28,7 @@ Item {
         "actions": { "source": "../Modules/Actions.qml" },
         "weather": { "source": "../Modules/Weather.qml" },
         "disks": { "source": "../Modules/Disks.qml" },
+        "todo": { "source": "../Modules/Todo.qml" },
         "readout": { "source": "../Modules/Readout.qml", "argProperty": "key" },
         "cascade": { "source": "../Modules/Cascade.qml", "fills": true, "argProperty": "mode" }
     })
@@ -160,7 +161,7 @@ Item {
                         setSource(slot.meta.source, props);
                     }
                     onLoaded: {
-                        item[slot.meta.color ?? "fill"] = Qt.binding(() => Theme.sideColor(Math.max(0, root.slotOf[slot.index] ?? slot.index)));
+                        item[slot.meta.color ?? "fill"] = Qt.binding(() => Surge.sideColor(Math.max(0, root.slotOf[slot.index] ?? slot.index)));
                         refit.restart();
                     }
                 }

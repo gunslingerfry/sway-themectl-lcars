@@ -6,3 +6,5 @@ CalendarPopup 1.0 CalendarPopup.qml
 WeatherPopup 1.0 WeatherPopup.qml
 HourlyChart 1.0 HourlyChart.qml
 Readouts 1.0 Readouts.qml
+ScrollFade 1.0 ScrollFade.qml
+TodoPopup 1.0 TodoPopup.qml

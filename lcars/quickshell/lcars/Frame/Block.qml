@@ -67,6 +67,7 @@ Rectangle {
 
     signal clicked()
     signal rightClicked()
+    signal middleClicked()
     signal wheel(int delta)
 
     function inheritedMirrored() {
@@ -342,10 +343,12 @@ Rectangle {
 
         anchors.fill: parent
         hoverEnabled: root.hoverable
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         onClicked: event => {
             if (event.button === Qt.RightButton) {
                 root.rightClicked();
+            } else if (event.button === Qt.MiddleButton) {
+                root.middleClicked();
             } else if (!root.brownsOut) {
                 root.clicked();
             } else if (root.brownedOut) {

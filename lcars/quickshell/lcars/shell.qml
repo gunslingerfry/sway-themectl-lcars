@@ -142,6 +142,55 @@ ShellRoot {
         }
     }
 
+    // The to-do list and its window: qs ipc -c lcars call todo add "text", and so on.
+    IpcHandler {
+        target: "todo"
+
+        function toggle(): void {
+            PopupState.toggle("todo");
+        }
+
+        function open(): void {
+            PopupState.show("todo");
+        }
+
+        function close(): void {
+            PopupState.hide("todo");
+        }
+
+        // "" when added, else why not.
+        function add(text: string): string {
+            return TodoList.add(text) ? "" : "nothing to add";
+        }
+
+        // Checks off item `number`, counted from 1 as list() prints them.
+        function done(number: int): string {
+            if (number < 1 || number > TodoList.items.length) {
+                return "no item " + number;
+            }
+            TodoList.done(number - 1);
+            return "";
+        }
+
+        function undo(): string {
+            return TodoList.undo() ? "" : "nothing to undo";
+        }
+
+        // Marks item `number` as the one the block shows, or clears its mark.
+        function mark(number: int): string {
+            if (number < 1 || number > TodoList.items.length) {
+                return "no item " + number;
+            }
+            TodoList.mark(number - 1);
+            return "";
+        }
+
+        // One line per item, numbered from 1; the marked one has a star after its number.
+        function list(): string {
+            return TodoList.items.map((item, i) => (i + 1) + (i === TodoList.marked ? " * " : " ") + item).join("\n");
+        }
+    }
+
     // qs ipc -c lcars call popups debug: which card is open and every registered anchor block.
     IpcHandler {
         target: "popups"

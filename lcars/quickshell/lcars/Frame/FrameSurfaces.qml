@@ -96,4 +96,8 @@ Scope {
     WeatherPopup {
         screen: root.screen
     }
+
+    TodoPopup {
+        screen: root.screen
+    }
 }

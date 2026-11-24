@@ -131,7 +131,7 @@ Item {
                 }
 
                 name: modelData.name
-                baseFill: index === 0 ? root.fill : Theme.sideColor(index)
+                baseFill: index === 0 ? root.fill : Surge.sideColor(index)
                 level: toLevel(value)
                 warnAt: toLevel(modelData.warn)
                 critAt: toLevel(modelData.crit)

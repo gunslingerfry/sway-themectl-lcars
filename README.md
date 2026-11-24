@@ -24,6 +24,7 @@ The set draws a flat-colour LCARS frame round your screens: bars along the top a
 - [When a program is missing](#when-a-program-is-missing)
 - [Colours for other programs](#colours-for-other-programs)
 - [Try a change](#try-a-change)
+- [To do](#to-do)
 - [Licence](#licence)
 
 ## The themes
@@ -254,6 +255,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 |---|---|
 | `weather` | The location of the weather block: `lat` and `lon` in decimal degrees as numbers, `label` (default WEATHER), and `unit`, `fahrenheit` (wind in mph, the default) or `celsius` (wind in km/h). Without a location the block asks for one and fetches nothing. Data comes from Open-Meteo, which needs no key, every 10 minutes. A failed fetch keeps the last good reading, and STALE appears after 30 minutes without one. |
 | `readouts` | Your own blocks. See [Your own readout block](#your-own-readout-block). |
+| `todo.file` | The file that holds the todo block's list. See [The todo block](#the-todo-block). |
 | `sensors` | Names for the temperature and fan sensors on your machine. See [The sensor tables](#the-sensor-tables). |
 | `cursor` | `theme` and `size` of the mouse cursor. They reach your sway configuration as `$my_cursor` and `$my_cursor_size`, and the GTK settings files. The defaults are `default` and 24. |
 | `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
@@ -275,9 +277,9 @@ The defaults are:
 
 | Layout | Blocks |
 |---|---|
-| `left` | `meters`, `net`, `weather`, `cascade:procs` |
+| `left` | `meters`, `net`, `weather`, `todo`, `cascade:procs` |
 | `right` | `notify`, `tray`, `actions`, `disks`, `audio`, `spectrum?`, `cascade:counters` |
-| `away` | `battery`, `notify`, `audio`, `meters`, `net`, `tray?`, `actions?`, `weather?`, `disks?`, `cascade:procs?` |
+| `away` | `battery`, `notify`, `audio`, `meters`, `net`, `tray?`, `actions?`, `weather?`, `disks?`, `todo?`, `cascade:procs?` |
 
 The notation: a leading `-` hides a block but keeps its place, a trailing `?` lets the frame drop the block when the screen is too short, and `:name` passes an argument. `cascade:procs` and `cascade:counters` fill the height that is left with a process list or with counters. `readout:<name>` is your own block.
 
@@ -298,7 +300,63 @@ A readout runs a command and shows what it prints: the first line as the value, 
 - `command` is a list of words, or a string that `sh` runs.
 - `interval` is in seconds. The default is 60.
 - `label` is the title. It defaults to the name in capitals.
+- `instance` is an optional word passed to the command, for one script that serves several blocks.
 - The block is hidden while no readout of that name exists, so a layout can list one that a machine does not define.
+
+You can list as many readouts as the sidebar has room for.
+
+A click on a readout, or a step of the mouse wheel over it, runs its command again at once, the way i3blocks does. The command finds the button in its environment as `BLOCK_BUTTON`, the name older i3blocks scripts read, and as `button`, the name the current i3blocks uses:
+
+| Button | Value |
+|---|---|
+| Left | 1 |
+| Middle | 2 |
+| Right | 3 |
+| Wheel up | 4 |
+| Wheel down | 5 |
+
+A timed run has neither variable. Every run has the readout's name as `BLOCK_NAME` and `name`, and its `instance` as `BLOCK_INSTANCE` and `instance`. A press while the command is still running is dropped. This volume block turns the wheel into volume steps and a right click into mute:
+
+```json
+{
+  "readouts": {
+    "vol": {
+      "label": "VOLUME",
+      "interval": 5,
+      "command": "case \"$BLOCK_BUTTON\" in 3) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;; 4) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ ;; 5) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;; esac; wpctl get-volume @DEFAULT_AUDIO_SINK@"
+    }
+  }
+}
+```
+
+The output differs from i3blocks in one way: here the second and third lines are detail lines, where i3blocks reads them as a short text and a colour.
+
+### The todo block
+
+`todo` is a list of things to do. The block shows how many items are open. An item you mark in its window shows above the count, on up to two lines. A click opens the window:
+
+- Type on the `ADD` line and press Enter to add an item at the end. The window has the keyboard while it is open, and Escape closes it.
+- Click an item to check it off, which takes it out of the list.
+- Hover an item and click `SHOW` at the end of its row to mark it as the one the block shows. Click `SHOWN` to clear the mark. One item at a time can have it.
+- `UNDO` appears once something has been checked off, and puts the last item back where it was. It reaches back through the last fifty items checked off since the frame started.
+- A list taller than half the screen scrolls.
+
+The list is a plain text file, one item per line, at `~/.config/sway-themectl/todo.txt`. That is beside your overlay, so you can keep it in version control with it. The frame watches the file, so a line appended from a shell shows at once, and it makes the file when you add the first item. The marked item's line starts with `* `. For that reason a star at the start of what you type is dropped. The `todo.file` token names another file; a leading `~` is your home directory:
+
+```json
+{ "todo": { "file": "~/notes/todo.txt" } }
+```
+
+From a shell or a key binding:
+
+```sh
+qs ipc -c lcars call todo toggle          # also open, close
+qs ipc -c lcars call todo add "Realign the dish"
+qs ipc -c lcars call todo list            # numbered from 1, a star on the marked one
+qs ipc -c lcars call todo done 2
+qs ipc -c lcars call todo mark 1          # show item 1 on the block; again to clear
+qs ipc -c lcars call todo undo
+```
 
 ### Your own directives buttons
 
@@ -356,11 +414,12 @@ The blocks you can list in `modules.json`:
 | `audio` | The default output. A click makes the next output the default and moves every stream to it. |
 | `spectrum` | A spectrum of what is playing. Hidden without `cava`, and while cava cannot run, for example without PipeWire; it is tried again every 30 seconds. |
 | `notify` | The unread notification count. Click it for the centre. |
-| `tray` | Status-notifier icons. |
+| `tray` | Status-notifier icons. A right click opens an icon's menu. A submenu starts closed, and a click on its row opens and closes it. A menu taller than half the screen scrolls, and fades at the edge that hides rows. |
 | `actions` | The buttons. |
 | `battery` | The battery. It is part of the `away` layout. Hidden without a laptop battery. |
 | `bluetooth` | The Bluetooth adapter and its connected devices. A click opens `blueman-manager`. Hidden without an adapter. In no layout by default. |
-| `readout:<name>` | Your own block. |
+| `readout:<name>` | Your own block. A click or the wheel runs its command again, with the button in its environment. |
+| `todo` | The count of open items on your to-do list, and the item you marked to show. Click it for the list. See [The todo block](#the-todo-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
 
 A hidden block, or one the height fit drops, polls nothing until it shows again.
@@ -396,7 +455,9 @@ qs ipc -c lcars call fx get
 qs ipc -c lcars call fx set fps 20
 ```
 
-The keys are `wallpaper` (`animated`, `static`, or `off`), `fps`, `warp`, `sweep`, `drift`, `grain`, `redalert`, `lockfx`, `drift_depth`, `drift_period`, `strain`, `strain_gain`, and `battery_low`. With `strain`, the frame works visibly harder as the load average climbs. With `battery_low`, the frame goes to `low` while on battery and back to `full` on mains. A preset you pick by hand holds until the power source changes.
+The keys are `wallpaper` (`animated`, `static`, or `off`), `fps`, `warp`, `sweep`, `drift`, `grain`, `redalert`, `lockfx`, `drift_depth`, `drift_period`, `strain`, `strain_gain`, `battery_low`, `shift`, `shift_period`, and `shift_fade`. With `strain`, the frame works visibly harder as the load average climbs. With `battery_low`, the frame goes to `low` while on battery and back to `full` on mains. A preset you pick by hand holds until the power source changes.
+
+With `shift`, the sidebars' colour order walks down the column: every `shift_period` seconds (300 by default) each block takes the colour of the block above it, fading over `shift_fade` seconds (30 by default). `lcars-borg` turns it on, so that no one screen is always the bright one. No preset changes it.
 
 ## Launcher, menus, screenshots, and recording
 
@@ -558,6 +619,16 @@ python3 -I -m unittest discover -s tests
 ```sh
 PATH=/path/to/sway-themectl/bin:$PATH python3 -I -m unittest discover -s tests
 ```
+
+## To do
+
+Not built yet:
+
+- **Programmable meters.** A readout that draws a bar from a number its command prints.
+- **Blocks of other sizes.** A readout is one large line and two small ones. Other shapes, such as a single line or a taller block, are not there yet.
+- **A block that raises its own alarm.** A way for a readout's command to turn the block's border to the theme's warning or alert colour. i3blocks does the like with a third output line that holds a colour. A colour of the block's own, in place of the theme's, could follow.
+- **An order of your own for the todo list.** Items stay in the order they were added. Dragging a row, or keys to move one, would let you sort them.
+- **Blocks of your own making.** A block is a QML file that the frame names in a table of its own, so an overlay cannot add a new kind of block yet. Letting a name in `modules.json` load a file from the overlay would allow it.
 
 ## Licence
 

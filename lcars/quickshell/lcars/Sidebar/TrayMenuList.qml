@@ -3,13 +3,15 @@ import QtQuick.Layouts
 import Quickshell
 import ".."
 
-// Entries of one status-notifier menu level. Submenus are expanded inline, indented one step.
+// Entries of one status-notifier menu level. A submenu starts closed: its row, marked with an
+// arrow, opens it inline one step in, and closes it again. Raising `folds` closes them all.
 // Emits activated() after an entry has been triggered so the owner can close the menu.
 ColumnLayout {
     id: root
 
     property var menu
     property int depth: 0
+    property int folds: 0
     readonly property int rowHeight: Theme.geometry("h") - Theme.geometry("g")
     readonly property int indent: Theme.geometry("g") * 2
 
@@ -30,12 +32,22 @@ ColumnLayout {
             id: entry
 
             required property var modelData
+            readonly property bool branch: entry.modelData.hasChildren
+            property bool open: false
 
             spacing: 0
             Layout.fillWidth: true
 
+            Connections {
+                target: root
+
+                function onFoldsChanged() {
+                    entry.open = false;
+                }
+            }
+
             Rectangle {
-                readonly property bool live: !entry.modelData.isSeparator && entry.modelData.enabled && !entry.modelData.hasChildren
+                readonly property bool live: !entry.modelData.isSeparator && entry.modelData.enabled
                 readonly property bool checked: entry.modelData.buttonType !== QsMenuButtonType.None && entry.modelData.checkState === Qt.Checked
 
                 color: live && mouse.containsMouse ? Theme.role("hover") : Theme.color("black")
@@ -52,8 +64,8 @@ ColumnLayout {
                         leftMargin: Theme.geometry("g") + root.depth * root.indent
                         verticalCenter: parent.verticalCenter
                     }
-                    text: (parent.checked ? "● " : "") + entry.modelData.text
-                    color: parent.live && mouse.containsMouse ? Theme.role("text_on_color") : entry.modelData.hasChildren ? Theme.role("focus") : parent.live ? Theme.role("text_label") : Theme.role("text_dim")
+                    text: (entry.branch ? (entry.open ? "▾ " : "▸ ") : parent.checked ? "● " : "") + entry.modelData.text
+                    color: parent.live && mouse.containsMouse ? Theme.role("text_on_color") : !parent.live ? Theme.role("text_dim") : entry.branch ? Theme.role("focus") : Theme.role("text_label")
                     font.family: Theme.displayFamily
                     font.hintingPreference: Font.PreferFullHinting
                     font.pixelSize: 18
@@ -67,6 +79,10 @@ ColumnLayout {
                     enabled: parent.live
                     hoverEnabled: true
                     onClicked: {
+                        if (entry.branch) {
+                            entry.open = !entry.open;
+                            return;
+                        }
                         entry.modelData.triggered();
                         root.activated();
                     }
@@ -74,7 +90,7 @@ ColumnLayout {
             }
 
             Loader {
-                active: entry.modelData.hasChildren
+                active: entry.branch && entry.open
                 Layout.fillWidth: true
                 source: "TrayMenuList.qml"
                 onLoaded: {

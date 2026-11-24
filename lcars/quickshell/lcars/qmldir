@@ -2,6 +2,7 @@ singleton Theme 1.0 Theme.qml
 singleton Host 1.0 Host.qml
 singleton Fx 1.0 Fx.qml
 singleton Slots 1.0 Slots.qml
+singleton TodoList 1.0 TodoList.qml
 singleton Alert 1.0 Alert.qml
 singleton SystemStats 1.0 Sidebar/SystemStats.qml
 singleton Surge 1.0 Surge.qml

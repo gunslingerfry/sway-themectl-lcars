@@ -29,6 +29,7 @@ Singleton {
     readonly property real lap: 42 - 28 * strain               // seconds to go round: a slow drift at idle
     readonly property real rest: 3 + 9 * (1 - strain)          // seconds between laps
     property real since: 0                                     // seconds since the current lap began
+    readonly property int walkEvery: Fx.shiftPeriod * 1000    // milliseconds between steps of the sidebars' colour walk
     readonly property bool sweeping: since < lap
     // Where the light is round the loop. It starts a little before the loop's beginning and runs
     // a little past its end, so its glow grows in from nothing at the tear and its tail has fully
@@ -107,6 +108,47 @@ Singleton {
         const behind = head - place;
         const part = behind < 0 ? 1 + behind / lead : 1 - behind / tail;
         return part <= 0 ? 0 : part * part * (3 - 2 * part);
+    }
+
+    // The sidebars' colour order walks down the column while Fx.shift is on: every Fx.shiftPeriod
+    // seconds each block takes the colour of the block above it, fading over Fx.shiftFade seconds.
+    // `walk` counts the places walked, a fraction while a step is under way.
+    property real walked: 0
+    readonly property real walk: Fx.shift ? walked : 0
+
+    // The rotation colour of sidebar place `index`, after the walk.
+    function sideColor(index) {
+        const count = Theme.sideRotation.length;
+        const whole = Math.floor(walk);
+        const part = Math.round((walk - whole) * 48) / 48;     // coarse, so a fade repaints about once a second
+        const leaving = Theme.sideColor((((index - whole) % count) + count) % count);
+        if (part === 0) {
+            return leaving;
+        }
+        // The theme hands colours out as text; lighter() by nothing turns each into a colour to mix.
+        const from = Qt.lighter(leaving, 1);
+        const to = Qt.lighter(Theme.sideColor((((index - whole - 1) % count) + count) % count), 1);
+        return Qt.rgba(from.r + (to.r - from.r) * part, from.g + (to.g - from.g) * part, from.b + (to.b - from.b) * part, 1);
+    }
+
+    Timer {
+        interval: root.walkEvery
+        running: Fx.shift
+        repeat: true
+        onTriggered: {
+            step.from = root.walked;
+            step.to = root.walked + 1;
+            step.start();
+        }
+    }
+
+    NumberAnimation {
+        id: step
+
+        target: root
+        property: "walked"
+        duration: Math.min(Fx.shiftFade, Fx.shiftPeriod) * 1000
+        onFinished: root.walked = Math.round(root.walked) % Theme.sideRotation.length
     }
 
     Timer {

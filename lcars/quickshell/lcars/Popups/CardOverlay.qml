@@ -10,7 +10,8 @@ import ".."
 // Wayland has no click pass-through: the input region is the whole screen minus the cutout, so the
 // click that dismisses the card is consumed and never reaches the window below.
 // Keyboard focus is taken on demand only: Escape works once the card has been clicked, and typing
-// into other windows is never blocked.
+// into other windows is never blocked. A card that is typed into sets `takesKeys`, and then has
+// every key from the moment it opens until it closes.
 // The owner drives visible and reacts to dismissed(); the card closes itself after displaySeconds
 // without keepOpen().
 // Same mechanics as Sidebar/MeterGraphPopup, which keeps its own copy.
@@ -24,10 +25,12 @@ PanelWindow {
     property int cardHeight: 200
     property color bracketColor: Theme.color("orange")
     property int displaySeconds: 30
+    property bool takesKeys: false
     readonly property int grout: Theme.geometry("g")
     readonly property int pillHeight: Theme.geometry("h") - grout
     readonly property int bracketWidth: 20
     readonly property real contentWidth: inner.width
+    readonly property alias cardColor: card.color
 
     default property alias content: inner.data
 
@@ -76,7 +79,7 @@ PanelWindow {
     }
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "lcars-popup"
-    WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !visible ? WlrKeyboardFocus.None : takesKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
 
     onVisibleChanged: {
         if (visible) {
