@@ -25,7 +25,7 @@ Shape {
     property real calmFrom: 0
     property real calmTo: 0
     property color stain: Qt.hsla((tone.hslHue + 0.45) % 1, 0.7, 0.4, 1)
-    readonly property real bruise: 72 * size      // how far the stain reaches
+    readonly property real bruise: 62 * size      // how far the stain reaches
     readonly property int spokes: 11
     readonly property var breaks: build(width, height, impactX, impactY, size, seed, calmFrom, calmTo)
 
