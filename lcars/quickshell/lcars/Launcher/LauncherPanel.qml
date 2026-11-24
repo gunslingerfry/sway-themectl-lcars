@@ -5,8 +5,8 @@ import ".."
 // The launcher card, which the command menus share: orange bracket, search pill, and the result list,
 // or the notice when there is nothing to list.
 // Its height is fixed to the content so the owner can centre the card for the full list and let it grow downward.
-// In a conduit theme the card is a bare screen like the sidebar's: knocked a little askew, cracked,
-// with scanlines, and hung by flex ducts on a spine of its own. The spine runs the height of the
+// In a conduit theme the card is a bare screen like the sidebar's: knocked a little askew, struck
+// and cracked near its top right corner, with scanlines, and hung by flex ducts on a spine of its own. The spine runs the height of the
 // card's parent between the header's ductwork and the footer's, so the card is plumbed in
 // wherever it sits.
 Rectangle {
@@ -169,10 +169,12 @@ Rectangle {
             active: root.bare
             z: 4
 
-            sourceComponent: CornerCrack {
+            // Struck by the end of the entry line: a break of its own, unlike the sidebar screens' corners.
+            sourceComponent: ImpactCrack {
                 tone: root.tone
-                pick: 0.83      // from the top right corner, long and deep
-                size: 2.4
+                seed: 0.52
+                impactX: width - 120
+                impactY: Math.min(height * 0.3, 40)
             }
         }
     }

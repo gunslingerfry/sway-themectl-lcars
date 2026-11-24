@@ -4,17 +4,16 @@ import ".."
 
 // A cracked bare screen, laid over the screen's face: a fracture runs in from one top corner,
 // with a small dead patch in the corner itself. `pick` (0..1) chooses the corner and how far the
-// fracture reaches and falls, so screens with different picks crack differently. `size` scales
-// it, for a screen much larger than a sidebar block. `tone` is the live screen's colour.
+// fracture reaches and falls, so screens with different picks crack differently. `tone` is the
+// live screen's colour. It suits a sidebar block; a large screen has Frame/ImpactCrack.
 Shape {
     id: crack
 
     property color tone: Theme.role("frame_primary")
     property real pick: 0.5
-    property real size: 1
     readonly property bool fromRight: pick * 10 % 1 < 0.5        // which top corner it starts from
-    readonly property real reach: Math.min(width * 0.55, size * (30 + 70 * (pick * 37 % 1)))
-    readonly property real fall: Math.min(height * 0.8, size * (18 + 60 * (pick * 53 % 1)))
+    readonly property real reach: Math.min(width * 0.55, 30 + 70 * (pick * 37 % 1))
+    readonly property real fall: Math.min(height * 0.8, 18 + 60 * (pick * 53 % 1))
 
     // Mirror x for a crack from the right corner.
     function px(d) { return fromRight ? width - d : d; }
