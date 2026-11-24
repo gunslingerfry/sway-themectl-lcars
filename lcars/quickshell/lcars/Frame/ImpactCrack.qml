@@ -4,7 +4,8 @@ import QtQuick.Shapes
 // A large bare screen struck at one point, laid over the screen's face. Fractures run out from
 // the point of impact, a few of them far across the screen and forking on the way; rings of short
 // breaks join neighbouring fractures close in, as struck glass does; and the glass at the point
-// itself is dead. Nothing is drawn past the item's edges.
+// itself is dead. Away from the point there are only the long fractures and their forks: loose
+// short breaks out there read as stray lines. Nothing is drawn past the item's edges.
 // `impactX` and `impactY` place the point. `size` scales the whole break. Every length, angle,
 // and choice comes from `seed`, so screens with different seeds break differently.
 Shape {
@@ -67,15 +68,14 @@ Shape {
         return line.map(p => Qt.point(p.x, p.y));
     }
 
-    // {patch, main, minor, fine}: the dead glass, then the fractures by weight.
+    // {patch, main, minor}: the dead glass, the fractures that run far, and the rest.
     function build(w, h, cx, cy, scale, pick) {
         const main = [];
         const minor = [];
-        const fine = [];
         const rim = [];
         const lines = [];
         if (w <= 0 || h <= 0) {
-            return { "patch": [], "main": [], "minor": [], "fine": [] };
+            return { "patch": [], "main": [], "minor": [] };
         }
         for (let i = 0; i < spokes; i++) {
             const angle = (i + 0.15 + 0.7 * noise(i + 1)) * 2 * Math.PI / spokes;
@@ -89,22 +89,17 @@ Shape {
             rim.push(Qt.point(sx, sy));
             (far ? main : minor).push(points(line));
             if (far) {
-                // A fork partway out, and a hairline off the fork.
+                // A fork partway out.
                 const reach = line[line.length - 1].d;
                 const from = along(line, reach * (0.35 + 0.3 * noise(i + 140)));
                 if (from) {
                     const side = noise(i + 160) < 0.5 ? -1 : 1;
-                    const fork = run(from.x, from.y, angle + side * (0.45 + 0.4 * noise(i + 180)), scale * (50 + 90 * noise(i + 200)), 3, 0.25, 300 + i * 17);
-                    minor.push(points(fork));
-                    const tip = along(fork, fork[fork.length - 1].d * 0.6);
-                    if (tip) {
-                        fine.push(points(run(tip.x, tip.y, angle - side * (0.6 + 0.5 * noise(i + 220)), scale * (22 + 40 * noise(i + 240)), 2, 0.3, 500 + i * 19)));
-                    }
+                    minor.push(points(run(from.x, from.y, angle + side * (0.45 + 0.4 * noise(i + 180)), scale * (50 + 90 * noise(i + 200)), 3, 0.25, 300 + i * 17)));
                 }
             }
         }
-        // Rings: short breaks from one fracture to the next, at a few distances from the point.
-        const rings = [18, 34, 58, 92];
+        // Rings: short breaks from one fracture to the next, at two distances close to the point.
+        const rings = [18, 34];
         for (let r = 0; r < rings.length; r++) {
             for (let i = 0; i < spokes; i++) {
                 if (noise(700 + r * 31 + i * 5) > 0.66 - 0.1 * r) {
@@ -113,12 +108,12 @@ Shape {
                 const a = along(lines[i], scale * rings[r] * (0.85 + 0.3 * noise(800 + r * 37 + i)));
                 const b = along(lines[(i + 1) % spokes], scale * rings[r] * (0.85 + 0.3 * noise(900 + r * 41 + i)));
                 if (a && b) {
-                    (r < 2 ? minor : fine).push([a, b]);
+                    minor.push([a, b]);
                 }
             }
         }
         rim.push(rim[0]);
-        return { "patch": rim, "main": main, "minor": minor, "fine": fine };
+        return { "patch": rim, "main": main, "minor": minor };
     }
 
     preferredRendererType: Shape.CurveRenderer
@@ -144,23 +139,13 @@ Shape {
         }
     }
 
-    ShapePath {      // the short ones, their forks, and the inner rings
+    ShapePath {      // the short ones, the forks, and the rings
         fillColor: "transparent"
         strokeColor: Qt.alpha(Qt.lighter(root.tone, 1.25), 0.5)
         strokeWidth: 1
 
         PathMultiline {
             paths: root.breaks.minor
-        }
-    }
-
-    ShapePath {      // hairlines and the outer rings
-        fillColor: "transparent"
-        strokeColor: Qt.alpha(Qt.lighter(root.tone, 1.1), 0.28)
-        strokeWidth: 1
-
-        PathMultiline {
-            paths: root.breaks.fine
         }
     }
 }
