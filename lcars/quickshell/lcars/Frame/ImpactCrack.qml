@@ -35,14 +35,16 @@ Shape {
         return null;
     }
 
-    // A jagged run from (x, y) heading `angle`, `length` long, cut off at the item's edges.
+    // A run from (x, y) heading `angle`, `length` long, cut off at the item's edges. It is made
+    // of straight pieces of uneven length, each kinked up to `wander` radians off `angle` itself:
+    // the kinks do not add up, so the run keeps its line as a break in glass does, and never bends
+    // into an arc.
     function run(x, y, angle, length, pieces, wander, key) {
         const line = [{ "x": x, "y": y, "d": 0 }];
-        let heading = angle;
         let gone = 0;
         for (let i = 0; i < pieces; i++) {
-            const piece = length / pieces * (0.6 + 0.8 * noise(key + i * 3.1));
-            heading += (noise(key + i * 7.7 + 1) - 0.5) * 2 * wander;
+            const piece = length / pieces * (0.45 + 1.1 * noise(key + i * 3.1));
+            const heading = angle + (noise(key + i * 7.7 + 1) - 0.5) * 2 * wander;
             let nx = x + Math.cos(heading) * piece;
             let ny = y + Math.sin(heading) * piece;
             // Stop at the glass's edge: shorten the piece to where it leaves.
@@ -84,7 +86,7 @@ Shape {
             const start = scale * (6 + 7 * noise(i + 80));
             const sx = cx + Math.cos(angle) * start;
             const sy = cy + Math.sin(angle) * start;
-            const line = run(sx, sy, angle, length, far ? 6 : 3, far ? 0.2 : 0.3, 100 + i * 13);
+            const line = run(sx, sy, angle, length, far ? 4 : 2, far ? 0.16 : 0.22, 100 + i * 13);
             lines.push(line);
             rim.push(Qt.point(sx, sy));
             (far ? main : minor).push(points(line));
@@ -94,7 +96,7 @@ Shape {
                 const from = along(line, reach * (0.35 + 0.3 * noise(i + 140)));
                 if (from) {
                     const side = noise(i + 160) < 0.5 ? -1 : 1;
-                    minor.push(points(run(from.x, from.y, angle + side * (0.45 + 0.4 * noise(i + 180)), scale * (50 + 90 * noise(i + 200)), 3, 0.25, 300 + i * 17)));
+                    minor.push(points(run(from.x, from.y, angle + side * (0.45 + 0.4 * noise(i + 180)), scale * (50 + 90 * noise(i + 200)), 2, 0.2, 300 + i * 17)));
                 }
             }
         }
