@@ -6,6 +6,8 @@ import "../Modules/TrayIcons.js" as TrayIcons
 import ".."
 
 // One status-notifier icon. Left activates, middle secondary-activates, right opens the item's menu.
+// The icon's block stays clickable under an open menu, so a right click on another icon closes
+// that menu and opens the other's, and any other click on the block closes it.
 // A matching rule shows an LCARS badge, or the application's own icon; without one the icon is
 // redrawn in `ink` (shaders/ink.frag), in the urgent colour while the item needs attention.
 MouseArea {
@@ -23,8 +25,28 @@ MouseArea {
     readonly property int dotSize: 10
 
     function openMenu() {
-        if (modelData.hasMenu) {
-            menu.visible = !menu.visible;
+        if (!modelData.hasMenu) {
+            return;
+        }
+        if (menu.visible) {
+            menu.visible = false;
+            return;
+        }
+        if (host) {
+            host.menuOpening(root);
+            const at = host.mapToItem(null, 0, 0);
+            menu.cutout = Qt.rect(at.x, at.y, host.width, host.height);
+        }
+        menu.visible = true;
+    }
+
+    Connections {
+        target: root.host
+
+        function onMenuOpening(icon) {
+            if (icon !== root) {
+                menu.visible = false;
+            }
         }
     }
 
@@ -32,10 +54,15 @@ MouseArea {
     implicitHeight: size
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
     onClicked: event => {
+        if (event.button === Qt.RightButton || modelData.onlyMenu && event.button !== Qt.MiddleButton) {
+            openMenu();
+            return;
+        }
+        if (host) {
+            host.menuOpening(null);
+        }
         if (event.button === Qt.MiddleButton) {
             modelData.secondaryActivate();
-        } else if (event.button === Qt.RightButton || modelData.onlyMenu) {
-            openMenu();
         } else {
             modelData.activate();
         }

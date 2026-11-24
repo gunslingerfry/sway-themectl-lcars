@@ -20,6 +20,12 @@ import ".."
 Block {
     id: root
 
+    // One icon's menu at a time: an icon says so before it opens its menu, and every other icon
+    // closes its own. With no icon, as on a click that opens no menu, every menu closes.
+    signal menuOpening(Item icon)
+
+    onClicked: menuOpening(null)
+
     property var rules: []
 
     FontMetrics {
