@@ -5,6 +5,9 @@ import ".."
 
 // Entries of one status-notifier menu level. A submenu starts closed: its row, marked with an
 // arrow, opens it inline one step in, and closes it again. Raising `folds` closes them all.
+// A submenu's rows are loaded from the start and only hidden while it is closed, so `fullWidth`,
+// the room the widest row of all needs, is known before anything is opened: an owner that takes
+// its width from it keeps one width as submenus open and close.
 // Emits activated() after an entry has been triggered so the owner can close the menu.
 ColumnLayout {
     id: root
@@ -14,6 +17,16 @@ ColumnLayout {
     property int folds: 0
     readonly property int rowHeight: Theme.geometry("h") - Theme.geometry("g")
     readonly property int indent: Theme.geometry("g") * 2
+    readonly property real fullWidth: {
+        let widest = 0;
+        for (let i = 0; i < rows.count; i++) {
+            const entry = rows.itemAt(i);
+            if (entry) {
+                widest = Math.max(widest, entry.fullWidth);
+            }
+        }
+        return widest;
+    }
 
     signal activated()
 
@@ -26,6 +39,8 @@ ColumnLayout {
     }
 
     Repeater {
+        id: rows
+
         model: opener.children
 
         ColumnLayout {
@@ -33,6 +48,7 @@ ColumnLayout {
 
             required property var modelData
             readonly property bool branch: entry.modelData.hasChildren
+            readonly property real fullWidth: Math.max(bar.implicitWidth, sub.item ? sub.item.fullWidth : 0)
             property bool open: false
 
             spacing: 0
@@ -47,6 +63,8 @@ ColumnLayout {
             }
 
             Rectangle {
+                id: bar
+
                 readonly property bool live: !entry.modelData.isSeparator && entry.modelData.enabled
                 readonly property bool checked: entry.modelData.buttonType !== QsMenuButtonType.None && entry.modelData.checkState === Qt.Checked
 
@@ -62,8 +80,11 @@ ColumnLayout {
                     anchors {
                         left: parent.left
                         leftMargin: Theme.geometry("g") + root.depth * root.indent
+                        right: parent.right
+                        rightMargin: Theme.geometry("g")
                         verticalCenter: parent.verticalCenter
                     }
+                    elide: Text.ElideRight      // a row longer than the owner's widest card
                     text: (entry.branch ? (entry.open ? "▾ " : "▸ ") : parent.checked ? "● " : "") + entry.modelData.text
                     color: parent.live && mouse.containsMouse ? Theme.role("text_on_color") : !parent.live ? Theme.role("text_dim") : entry.branch ? Theme.role("focus") : Theme.role("text_label")
                     font.family: Theme.displayFamily
@@ -90,9 +111,10 @@ ColumnLayout {
             }
 
             Loader {
-                active: entry.branch && entry.open
-                // A Loader keeps its last size once switched off; hidden, it gives the layout the room back.
-                visible: active
+                id: sub
+
+                active: entry.branch
+                visible: entry.open     // hidden, it takes no room in the layout
                 Layout.fillWidth: true
                 source: "TrayMenuList.qml"
                 onLoaded: {
