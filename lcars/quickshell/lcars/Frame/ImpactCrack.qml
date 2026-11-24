@@ -82,11 +82,11 @@ Shape {
         for (let i = 0; i < spokes; i++) {
             const angle = (i + 0.15 + 0.7 * noise(i + 1)) * 2 * Math.PI / spokes;
             const far = noise(i + 20) > 0.62;
-            const length = scale * (far ? 190 + 260 * noise(i + 40) : 38 + 70 * noise(i + 60));
+            const length = scale * (far ? 142 + 195 * noise(i + 40) : 38 + 70 * noise(i + 60));
             const start = scale * (6 + 7 * noise(i + 80));
             const sx = cx + Math.cos(angle) * start;
             const sy = cy + Math.sin(angle) * start;
-            const line = run(sx, sy, angle, length, far ? 4 : 2, far ? 0.16 : 0.22, 100 + i * 13);
+            const line = run(sx, sy, angle, length, far ? 3 : 2, far ? 0.16 : 0.22, 100 + i * 13);
             lines.push(line);
             rim.push(Qt.point(sx, sy));
             (far ? main : minor).push(points(line));
@@ -96,7 +96,7 @@ Shape {
                 const from = along(line, reach * (0.35 + 0.3 * noise(i + 140)));
                 if (from) {
                     const side = noise(i + 160) < 0.5 ? -1 : 1;
-                    minor.push(points(run(from.x, from.y, angle + side * (0.45 + 0.4 * noise(i + 180)), scale * (50 + 90 * noise(i + 200)), 2, 0.2, 300 + i * 17)));
+                    minor.push(points(run(from.x, from.y, angle + side * (0.45 + 0.4 * noise(i + 180)), scale * (38 + 68 * noise(i + 200)), 2, 0.2, 300 + i * 17)));
                 }
             }
         }
