@@ -25,7 +25,7 @@ Shape {
     property real calmFrom: 0
     property real calmTo: 0
     property color stain: Qt.hsla((tone.hslHue + 0.45) % 1, 0.7, 0.4, 1)
-    readonly property real bruise: 62 * size      // how far the stain reaches
+    readonly property real bruise: 72 * size      // how far the stain reaches
     readonly property int spokes: 11
     readonly property var breaks: build(width, height, impactX, impactY, size, seed, calmFrom, calmTo)
 
@@ -169,8 +169,8 @@ Shape {
             centerRadius: root.bruise
 
             GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.9) }
-            GradientStop { position: 0.3; color: Qt.rgba(0, 0, 0, 0.6) }
-            GradientStop { position: 0.55; color: Qt.alpha(root.stain, 0.26) }
+            GradientStop { position: 0.2; color: Qt.rgba(0, 0, 0, 0.6) }
+            GradientStop { position: 0.4; color: Qt.alpha(root.stain, 0.26) }
             GradientStop { position: 0.8; color: Qt.alpha(Qt.lighter(root.tone, 1.3), 0.07) }
             GradientStop { position: 1; color: Qt.alpha(root.tone, 0) }
         }
