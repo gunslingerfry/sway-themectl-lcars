@@ -93,6 +93,22 @@ note = "screen recording: the record button, bin/lcars-record, and the mark roun
 hint = "install wf-recorder"
 
 [[optional]]
+name = "cliphist"
+note = "the clipboard page lists what it has stored"
+hint = "install cliphist, and start its watcher from your sway configuration: exec wl-paste --watch cliphist store"
+
+[[optional]]
+name = "wl-copy"
+note = "the clipboard page and the emoji page copy with it"
+hint = "install wl-clipboard"
+
+[[optional]]
+name = "font-emoji"
+test = ["sh", "-c", "fc-list ':charset=1f600' | grep -q ."]
+note = "the emoji page draws each emoji with it"
+hint = "install a colour emoji font, such as Noto Color Emoji"
+
+[[optional]]
 name = "notify-send"
 note = "bin/lcars-record says where each recording was saved"
 hint = "install libnotify"

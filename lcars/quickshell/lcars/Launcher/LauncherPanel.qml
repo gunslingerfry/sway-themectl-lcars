@@ -6,9 +6,9 @@ import ".."
 // or the notice when there is nothing to list.
 // Its height is fixed to the content so the owner can centre the card for the full list and let it grow downward.
 // In a conduit theme the card is a bare screen like the sidebar's: knocked a little askew, struck
-// and cracked near its top right corner, with scanlines, and hung by flex ducts on a spine of its own. The spine runs the height of the
-// card's parent between the header's ductwork and the footer's, so the card is plumbed in
-// wherever it sits.
+// and cracked (near its top right corner, unless `strike` says otherwise), with scanlines, and
+// hung by flex ducts on a spine of its own. The spine runs the height of the card's parent between
+// the header's ductwork and the footer's, so the card is plumbed in wherever it sits.
 Rectangle {
     id: root
 
@@ -29,6 +29,13 @@ Rectangle {
     readonly property int spine: Theme.geometry("h")
     readonly property int hang: 20              // gap between the spine and the screen, bridged by the flex ducts
     readonly property int barHeight: Theme.geometry("h")
+    // Moves and changes the break, so each page that uses the card can be broken differently:
+    // { x, y, seed, size, calmFrom, calmTo }, each optional. x and y are px from the left and top,
+    // or from the right and bottom when negative; the rest are Frame/ImpactCrack's. Keep the point
+    // off the names.
+    property var strike: ({})
+    readonly property real strikeX: strike.x ?? -120
+    readonly property real strikeY: strike.y ?? 40
 
     // Card height with `rows` result rows.
     function heightFor(rows) {
@@ -169,14 +176,17 @@ Rectangle {
             active: root.bare
             z: 4
 
-            // Struck by the end of the entry line: a break of its own, unlike the sidebar screens' corners.
+            // By default struck by the end of the entry line, with nothing long down the right-hand
+            // side. A point given from the top stays in the top third of a short card, and one
+            // given from the bottom in its bottom third.
             sourceComponent: ImpactCrack {
                 tone: root.tone
-                seed: 0.52
-                impactX: width - 120
-                impactY: Math.min(height * 0.3, 40)
-                calmFrom: 0.5       // nothing long down the right-hand side
-                calmTo: 1.7
+                seed: root.strike.seed ?? 0.52
+                size: root.strike.size ?? 1
+                impactX: root.strikeX >= 0 ? root.strikeX : width + root.strikeX
+                impactY: root.strikeY >= 0 ? Math.min(root.strikeY, height * 0.3) : Math.max(height + root.strikeY, height * 0.7)
+                calmFrom: root.strike.calmFrom ?? (root.strike.seed === undefined ? 0.5 : 0)
+                calmTo: root.strike.calmTo ?? (root.strike.seed === undefined ? 1.7 : 0)
             }
         }
     }

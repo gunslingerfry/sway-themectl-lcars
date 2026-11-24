@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Turn Unicode's emoji-test.txt into the list the emoji page reads.
+
+Usage: tools/make-emoji-list EMOJI_TEST_TXT > lcars/emoji/emoji.tsv
+
+emoji-test.txt is Unicode's list of every emoji a keyboard should offer, from
+https://unicode.org/Public/emoji/latest/emoji-test.txt. It is under the Unicode License V3, a copy
+of which sits beside the list as lcars/emoji/LICENSE-UNICODE.txt.
+
+The output has one emoji per line: the emoji, its name, and its group, separated by tabs, in
+Unicode's order. A line that starts with "# ", a hash and a space, is a comment; a hash alone does
+not make one, since the keycap # emoji's own line starts with a hash. Only "fully-qualified" emoji
+are kept: the other forms in the file are the same emoji spelt in ways a keyboard should not
+produce.
+"""
+
+import re
+import sys
+
+ENTRY = re.compile(r"^(?P<points>[0-9A-F ]+?)\s*;\s*fully-qualified\s*#\s*(?P<emoji>\S+)\s+E\d+\.\d+\s+(?P<name>.+?)\s*$")
+GROUP = re.compile(r"^# group:\s*(?P<group>.+?)\s*$")
+VERSION = re.compile(r"^# Version:\s*(?P<version>\S+)")
+DATE = re.compile(r"^# Date:\s*(?P<date>\d{4}-\d{2}-\d{2})")
+
+
+def convert(lines):
+    """Yield the output's lines for the lines of an emoji-test.txt."""
+    version = date = None
+    group = ""
+    rows = []
+    for line in lines:
+        line = line.rstrip("\n")
+        if match := VERSION.match(line):
+            version = match["version"]
+        elif match := DATE.match(line):
+            date = match["date"]
+        elif match := GROUP.match(line):
+            group = match["group"]
+        elif match := ENTRY.match(line):
+            emoji = "".join(chr(int(point, 16)) for point in match["points"].split())
+            rows.append(f"{emoji}\t{match['name']}\t{group}")
+    yield f"# Emoji {version or 'of an unknown version'}, from Unicode's emoji-test.txt" + (f" of {date}." if date else ".")
+    yield "# Copyright Unicode, Inc. Under the Unicode License V3: see LICENSE-UNICODE.txt beside this file."
+    yield "# Made by tools/make-emoji-list. Each line: the emoji, its name, its group, separated by tabs."
+    yield from rows
+
+
+def main(argv):
+    if len(argv) != 2:
+        print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
+        return 2
+    with open(argv[1], encoding="utf-8") as source:
+        for line in convert(source):
+            print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

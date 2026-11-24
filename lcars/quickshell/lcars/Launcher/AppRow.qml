@@ -3,7 +3,10 @@ import Quickshell.Widgets
 import QtQuick
 import ".."
 
-// One launcher row: icon, uppercase name, and the generic name at the right.
+// One launcher row: icon, uppercase name, and the generic name at the right. An entry with no
+// icon of its own gets the generic one. `glyph` is a character drawn where the icon goes, as for
+// an emoji. `plain` is for text from the clipboard: no icon at all, and the name as it is
+// written, in the body face.
 // Selected rows are a butterscotch pill with black text. In a conduit theme the selected row is a
 // plate instead, dark, outlined, and lettered in its colour, and the others let the screen show.
 Rectangle {
@@ -12,6 +15,8 @@ Rectangle {
     required property string name
     required property string genericName
     required property string icon
+    property string glyph
+    property bool plain: false
     property bool selected: false
     readonly property int padding: Theme.geometry("h") / 2
     readonly property int iconSize: 32
@@ -36,7 +41,7 @@ Rectangle {
     border.width: plate && selected ? 1 : 0
     border.color: tint
 
-    IconImage {
+    Item {
         id: image
 
         anchors {
@@ -44,9 +49,22 @@ Rectangle {
             leftMargin: root.padding
             verticalCenter: parent.verticalCenter
         }
-        implicitSize: root.iconSize
-        asynchronous: true
-        source: root.iconSource(root.icon)
+        width: root.glyph !== "" || !root.plain ? root.iconSize : 0
+        height: root.iconSize
+
+        IconImage {
+            visible: root.glyph === "" && !root.plain
+            implicitSize: root.iconSize
+            asynchronous: true
+            source: visible ? root.iconSource(root.icon) : ""
+        }
+
+        Text {
+            visible: root.glyph !== ""
+            anchors.centerIn: parent
+            text: root.glyph
+            font.pixelSize: 26
+        }
     }
 
     Text {
@@ -54,7 +72,7 @@ Rectangle {
 
         anchors {
             left: image.right
-            leftMargin: root.padding / 2
+            leftMargin: image.width > 0 ? root.padding / 2 : 0
             right: detail.left
             rightMargin: root.padding / 2
             verticalCenter: parent.verticalCenter
@@ -62,10 +80,10 @@ Rectangle {
         text: root.name
         color: root.textColor
         elide: Text.ElideRight
-        font.family: Theme.displayFamily
+        font.family: root.plain ? Theme.font("body") : Theme.displayFamily
         font.hintingPreference: Font.PreferFullHinting
-        font.pixelSize: root.nameSize
-        font.capitalization: Font.AllUppercase
+        font.pixelSize: root.plain ? 18 : root.nameSize
+        font.capitalization: root.plain ? Font.MixedCase : Font.AllUppercase
     }
 
     Text {

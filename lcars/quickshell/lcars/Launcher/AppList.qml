@@ -2,7 +2,8 @@ import QtQuick
 import ".."
 
 // Scrolling list of launcher results with black grout between rows.
-// `results` is [{ name, genericName, icon, ... }]; the view is `visibleRows` tall at most.
+// `results` is [{ name, genericName, icon, entry, ... }]; the view is `visibleRows` tall at most.
+// An entry's `glyph` and `plain`, where it has them, reach its row.
 ListView {
     id: root
 
@@ -41,6 +42,8 @@ ListView {
         name: modelData.name
         genericName: modelData.genericName
         icon: modelData.icon
+        glyph: modelData.entry?.glyph ?? ""
+        plain: modelData.entry?.plain === true
         selected: index === root.currentIndex
         onHovered: root.currentIndex = index
         onClicked: root.activated(modelData)

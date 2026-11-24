@@ -271,6 +271,38 @@ ShellRoot {
         }
     }
 
+    IpcHandler {
+        target: "clipboard"
+
+        function open(): void {
+            root.openMenu("clipboard");
+        }
+
+        function close(): void {
+            Menus.close("clipboard");
+        }
+
+        function toggle(): void {
+            root.toggleMenu("clipboard");
+        }
+    }
+
+    IpcHandler {
+        target: "emoji"
+
+        function open(): void {
+            root.openMenu("emoji");
+        }
+
+        function close(): void {
+            Menus.close("emoji");
+        }
+
+        function toggle(): void {
+            root.toggleMenu("emoji");
+        }
+    }
+
     // Every call returns the effective settings as JSON, or an "error: ..." line when refused.
     IpcHandler {
         target: "fx"

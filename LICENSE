@@ -8,6 +8,10 @@ This theme set is under the MIT License below, except for these paths:
       Creative Commons Attribution 2.0 Generic (CC BY 2.0), a photograph by Beth Madison, cropped
       and resized. Its credit and source are in lcars/assets/tribute-attribution.txt.
 
+  lcars/emoji/emoji.tsv
+      The Unicode License V3, whose text is LICENSE-UNICODE.txt in that directory. The list is made
+      from Unicode's emoji-test.txt, copyright Unicode, Inc., by tools/make-emoji-list.
+
   templates/tray/discord.svg.tmpl, templates/tray/slack.svg.tmpl, templates/tray/teams.svg.tmpl
       The logo glyphs are from Simple Icons (simpleicons.org), under CC0 1.0. The Discord, Slack,
       and Microsoft Teams logos are trademarks of their owners, used only to mark those

@@ -63,6 +63,7 @@ Shape {
             if (nx > width) { keep = Math.min(keep, (width - x) / (nx - x)); }
             if (ny < 0) { keep = Math.min(keep, y / (y - ny)); }
             if (ny > height) { keep = Math.min(keep, (height - y) / (ny - y)); }
+            keep = Math.max(0, keep);
             nx = x + (nx - x) * keep;
             ny = y + (ny - y) * keep;
             gone += piece * keep;
@@ -119,8 +120,9 @@ Shape {
             const far = long && !calm;
             const length = scale * (long ? 142 + 195 * noise(i + 40) : 38 + 70 * noise(i + 60));
             const start = scale * (6 + 7 * noise(i + 80));
-            const sx = cx + Math.cos(angle) * start;
-            const sy = cy + Math.sin(angle) * start;
+            // Held inside the glass: a point of impact at an edge or corner would start some outside.
+            const sx = Math.max(0, Math.min(w, cx + Math.cos(angle) * start));
+            const sy = Math.max(0, Math.min(h, cy + Math.sin(angle) * start));
             let line = run(sx, sy, angle, length, long ? 3 : 2, long ? 0.16 : 0.22, 100 + i * 13);
             const forkAt = line[line.length - 1].d * (0.35 + 0.3 * noise(i + 140));
             if (long && calm) {

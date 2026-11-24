@@ -5,9 +5,17 @@ import Quickshell.Io
 import QtQuick
 
 // The frame's command menus, and which one is open on which screen. One menu is open at a time.
-// A menu is { prompt, needs, entries }; an entry is { id, name, genericName, icon, command }, the
-// shape the launcher's list shows. A menu whose `needs` program is not on PATH offers no entries;
-// the check runs when the shell starts and again each time a menu opens.
+// A menu is { prompt, needs, ... } and gets its entries in one of three ways:
+//   entries  a fixed list
+//   lists    a command; each line it prints becomes an entry, read afresh every time the menu opens
+//   reads    a file; each line of it becomes an entry, read the first time the menu opens
+// and those two name, in `line`, the function here that makes an entry of a line.
+// An entry is { id, name, genericName, icon, command }, the shape the launcher's list shows, and may
+// add `glyph`, a character drawn in place of an icon, and `plain`, which shows the name as written
+// and not in capitals. `needs` is a program, or a list of them: a menu that lacks one offers no
+// entries, and says which. The check runs when the shell starts and again each time a menu opens.
+// A menu may also carry `width` for its card, `empty` to say when it has no entries, and `strike`,
+// where and how a conduit theme breaks its screen (see Launcher/LauncherPanel).
 // A chosen command runs a moment after the menu has closed, so a screenshot never shows the menu.
 Singleton {
     id: root
@@ -15,8 +23,13 @@ Singleton {
     property string shown: ""        // the open menu's name, or ""
     property var screen: null        // the screen it is open on
     property var pending: []         // the chosen command, waiting for the menu to leave the screen
+    property var fetched: ({})       // entries read for the menus that list or read theirs, by menu name
+    property string listing: ""      // the menu whose `lists` command is running
+    property string relist: ""       // the menu to list next, asked for while that command ran
+    property string filing: ""       // the menu whose `reads` file is being read
 
-    readonly property string bin: Quickshell.env("HOME") + "/.config/themes/active/bin/"
+    readonly property string themeDir: Quickshell.env("HOME") + "/.config/themes/active/"
+    readonly property string bin: themeDir + "bin/"
     readonly property var menus: ({
         "power": {
             "prompt": "POWER",
@@ -27,7 +40,9 @@ Singleton {
                 entry("SUSPEND", "Sleep", "system-suspend", ["systemctl", "suspend"]),
                 entry("REBOOT", "Restart", "system-reboot", ["systemctl", "reboot"]),
                 entry("SHUTDOWN", "Power off", "system-shutdown", ["systemctl", "poweroff", "-i"])
-            ]
+            ],
+            // The bottom right corner itself, small, under the last row's text.
+            "strike": { "x": -6, "y": -4, "seed": 0.11, "size": 0.7 }
         },
         "screenshot": {
             "prompt": "SHOT",
@@ -38,10 +53,42 @@ Singleton {
                 shot("OUTPUT", "The focused output", "video-display"),
                 shot("AREA", "An area you drag out", "image-crop"),
                 shot("WINDOW", "A window you click", "focus-windows")
-            ]
+            ],
+            // The top edge, over the empty middle of the entry line.
+            "strike": { "x": -210, "y": 6, "seed": 0.83, "size": 0.75 }
+        },
+        "clipboard": {
+            "prompt": "CLIP",
+            "needs": ["cliphist", "wl-copy"],
+            "lists": ["cliphist", "list"],
+            "line": "clip",
+            "empty": "NOTHING COPIED YET",
+            "width": 760,
+            // The top right corner itself, clear of the text, which fills these rows.
+            "strike": { "x": -16, "y": 10, "seed": 0.37, "size": 0.7, "calmFrom": 1.2, "calmTo": 3.4 }
+        },
+        "emoji": {
+            "prompt": "EMOJI",
+            "needs": "wl-copy",
+            "reads": themeDir + "emoji/emoji.tsv",
+            "line": "emoji",
+            "empty": "THE EMOJI LIST IS MISSING",
+            // The bottom edge, in the gap between the names and the group names.
+            "strike": { "x": -235, "y": -6, "seed": 0.94, "size": 0.85 }
         }
     })
-    readonly property var programs: Object.keys(menus).map(name => menus[name].needs).filter(p => p !== "")
+    // Every program some menu needs, each once.
+    readonly property var programs: {
+        const all = [];
+        for (const name of Object.keys(menus)) {
+            for (const program of [].concat(menus[name].needs)) {
+                if (program !== "" && !all.includes(program)) {
+                    all.push(program);
+                }
+            }
+        }
+        return all;
+    }
 
     function entry(name, genericName, icon, command) {
         return {
@@ -58,16 +105,82 @@ Singleton {
         return entry(name, genericName, icon, ["grimshot", "--notify", "save", name.toLowerCase()]);
     }
 
-    // Whether `menu` can offer its entries.
-    function ready(menu) {
-        return checker.has(menu.needs);
+    // One line of `cliphist list`, "<id><tab><preview>": the entry copies that item back.
+    function clip(line) {
+        const tab = line.indexOf("\t");
+        return {
+            "id": tab < 0 ? line : line.slice(0, tab),
+            "name": (tab < 0 ? line : line.slice(tab + 1)).replace(/\s+/g, " ").trim(),
+            "genericName": "",
+            "icon": "",
+            "plain": true,
+            "command": ["sh", "-c", 'printf "%s" "$1" | cliphist decode | wl-copy', "sh", line]
+        };
+    }
+
+    // One line of the emoji list, "<emoji><tab><name><tab><group>": the entry copies the emoji.
+    function emoji(line) {
+        const parts = line.split("\t");
+        return {
+            "id": parts[0],
+            "name": parts[1] ?? "",
+            "genericName": parts[2] ?? "",
+            "icon": "",
+            "glyph": parts[0],
+            "command": ["wl-copy", "--", parts[0]]
+        };
+    }
+
+    // The entries `name` has to offer now.
+    function entriesOf(name) {
+        return menus[name]?.entries ?? fetched[name] ?? [];
+    }
+
+    // The first program `menu` needs and lacks, or "" when it can offer its entries.
+    function lacking(menu) {
+        return [].concat(menu.needs).find(program => program !== "" && !checker.has(program)) ?? "";
+    }
+
+    function keep(name, entries) {
+        const next = Object.assign({}, fetched);
+        next[name] = entries;
+        fetched = next;
+    }
+
+    // Whether `name`'s entries are being read just now.
+    function busy(name) {
+        return name !== "" && (listing === name || relist === name || filing === name);
+    }
+
+    // The lines of `text` that hold an entry of `name`, each made into one. A line that starts
+    // with "# " is a comment; one that starts with "#" alone may be an emoji, the keycap #.
+    function entriesFrom(name, text) {
+        const make = root[menus[name]?.line];
+        return make ? text.split("\n").filter(line => line.trim() !== "" && !line.startsWith("# ")).map(make) : [];
+    }
+
+    function list(name) {
+        if (lister.running) {
+            relist = name;      // one command at a time: this menu is listed when that one ends
+            return;
+        }
+        listing = name;
+        lister.command = menus[name].lists;
+        lister.running = true;
     }
 
     function open(name, onScreen) {
-        if (!menus[name] || !onScreen) {
+        const menu = menus[name];
+        if (!menu || !onScreen) {
             return;
         }
         checker.check();
+        if (menu.lists) {
+            list(name);
+        } else if (menu.reads && fetched[name] === undefined && filing === "") {
+            filing = name;
+            listFile.path = menu.reads;
+        }
         screen = onScreen;
         shown = name;
     }
@@ -97,5 +210,38 @@ Singleton {
 
         programs: root.programs
         Component.onCompleted: check()
+    }
+
+    // What a menu's `lists` command prints. A command that fails lists nothing.
+    Process {
+        id: lister
+
+        stdout: StdioCollector {
+            onStreamFinished: root.keep(root.listing, root.entriesFrom(root.listing, text))
+        }
+        onExited: {
+            root.listing = "";
+            if (root.relist !== "") {
+                const next = root.relist;
+                root.relist = "";
+                root.list(next);
+            }
+        }
+    }
+
+    // A menu's `reads` file: the emoji list. A file that cannot be read leaves the menu empty,
+    // and it is tried again the next time the menu opens.
+    FileView {
+        id: listFile
+
+        printErrors: false
+        onLoaded: {
+            root.keep(root.filing, root.entriesFrom(root.filing, text()));
+            root.filing = "";
+        }
+        onLoadFailed: {
+            root.filing = "";
+            path = "";
+        }
     }
 }

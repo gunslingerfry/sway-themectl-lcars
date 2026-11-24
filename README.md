@@ -72,6 +72,9 @@ The set is a theme set for **sway-themectl**, a separate program that builds, sw
 | `konsole` | A colour scheme and a profile named LCARS. |
 | `rofi` | An LCARS theme for rofi. The set no longer uses rofi for its own menus. |
 | `grimshot` | The screenshot buttons and the screenshot menu. |
+| `cliphist` | The clipboard page, which lists what it has stored. Start its watcher from your sway configuration: `exec wl-paste --watch cliphist store`. |
+| `wl-copy` (wl-clipboard) | The clipboard page and the emoji page copy with it. |
+| A colour emoji font | The emoji page draws each emoji with it. Noto Color Emoji is one. |
 | `slurp` | Picks the area for a screen recording, and the area or window for grimshot's screenshots. |
 | `wf-recorder` | Screen recording: the record button, `bin/lcars-record`, and a mark round the recorded area. |
 | `notify-send` | `bin/lcars-record` uses it to say where a recording was saved. |
@@ -142,6 +145,8 @@ Write the paths with `~` or `$HOME`, as above. `exec sway-themectl start` starts
 | `$powermenu` | The power menu: `bin/power-menu.sh`. |
 | `$lockman` | Locks the screen now: `bin/lcars-lockman.sh`. |
 | `$shotmenu` | The screenshot menu: `bin/screenshot-menu.sh`. |
+| `$clipmenu` | The clipboard page: `bin/clipboard-menu.sh`. |
+| `$emojimenu` | The emoji page: `bin/emoji-menu.sh`. |
 | `$recorder` | Starts recording an area, or stops the recording in progress: `bin/lcars-record`. |
 | `$notifcenter` | Opens or closes the notification centre. |
 | `$my_cursor`, `$my_cursor_size` | From the `cursor` token. Use them in `seat * xcursor_theme $my_cursor $my_cursor_size`. |
@@ -464,6 +469,8 @@ With `shift`, the sidebars' colour order walks down the column: every `shift_per
 - **Launcher.** `$menu` opens an overlay of your applications. Type to filter, Up, Down, Tab, and Shift+Tab move, Enter starts the application, Escape or a click outside closes. Applications you use most come first. The history is `~/.local/state/lcars/launcher.json`; delete it to forget it. Icons come from Papirus-Dark. A rofi window that is already open in this sway session, such as an emoji picker, is closed first.
 - **Power menu.** `$powermenu`, or a click on the PWR block. LOCK, LOGOUT, SUSPEND, REBOOT, and SHUTDOWN. The last three run `systemctl`.
 - **Screenshot menu.** `$shotmenu`. ACTIVE, SCREEN, OUTPUT, AREA, and WINDOW, each run with `grimshot --notify save`. It shows "GRIMSHOT IS NOT INSTALLED" and no entries without grimshot.
+- **Clipboard page.** `$clipmenu` lists what `cliphist` has stored, the newest first. Type to filter, and Enter copies that item back. A picture shows as cliphist's one-line note about it, and copies back as the picture. The page shows "NOTHING COPIED YET" while cliphist has stored nothing, which is also what you see if its watcher is not running.
+- **Emoji page.** `$emojimenu` lists every emoji with its name and group, in Unicode's order. Type part of a name to filter, and Enter copies the emoji. The list is `lcars/emoji/emoji.tsv`, made from Unicode's own list by `tools/make-emoji-list`.
 - **Screenshot buttons.** The Actions block has four, each of which saves to `~/Pictures` and copies.
 - **Recording.** `$recorder`, or the record button, lets you drag out an area with slurp, then records it with wf-recorder into `~/Videos/Recordings/` as `YYYY-MM-DD_HH-MM-SS.mp4`. Run it again to stop. Escape in slurp records nothing. `LCARS_RECORD_DIR` names another folder, `LCARS_RECORD_NAME` another pattern for the file names in date(1)'s format, and any extra arguments go to wf-recorder, such as `--audio`. While it records, the button shows a red stop square, a red outline marks the area, and a clock pill under it counts the time. `notify-send` says where the file went. `record-screend` follows the recording to draw the mark. It follows only the recordings `bin/lcars-record` makes in this sway session, never a wf-recorder you start yourself. A recording covers one output.
 
@@ -473,9 +480,13 @@ These can be driven from a shell as well:
 qs ipc -c lcars call launcher toggle       # also open, close, and query <text>
 qs ipc -c lcars call power toggle          # also open and close
 qs ipc -c lcars call screenshot toggle
+qs ipc -c lcars call clipboard toggle
+qs ipc -c lcars call emoji toggle
 ```
 
 The menus close one another and the launcher. Opening one closes whichever is open.
+
+In `lcars-borg` each of these pages is a screen that has been struck, and each in a different place: the launcher by the end of its entry line, the power menu in its bottom right corner, the screenshot menu on its top edge, the clipboard page in its top right corner, and the emoji page on its bottom edge. Each break is kept off the names.
 
 ## Lock screen
 
@@ -544,6 +555,9 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `swayidle` | No idle lock and no idle screen-off. `$lockman` still locks. |
 | `swaylock` | No fallback lock. Check the PAM service as [above](#lock-screen). |
 | `grimshot` | The four screenshot buttons are left out. The screenshot menu shows "GRIMSHOT IS NOT INSTALLED". |
+| `cliphist` | The clipboard page shows "CLIPHIST IS NOT INSTALLED". |
+| `wl-copy` | The clipboard page and the emoji page show "WL-COPY IS NOT INSTALLED". |
+| A colour emoji font | The emoji page lists the names, with an empty box or nothing where each emoji should be. |
 | `slurp` or `wf-recorder` | The record button is left out. Without `wf-recorder`, the mark's config and `record-screend` are not installed either. |
 | `notify-send` | Recordings still work, with no message of where the file went. |
 | `cava` | The spectrum block is hidden. It also hides while cava cannot run, and comes back when cava plays again. |
@@ -627,6 +641,8 @@ Not built yet:
 - **Programmable meters.** A readout that draws a bar from a number its command prints.
 - **Blocks of other sizes.** A readout is one large line and two small ones. Other shapes, such as a single line or a taller block, are not there yet.
 - **A block that raises its own alarm.** A way for a readout's command to turn the block's border to the theme's warning or alert colour. i3blocks does the like with a third output line that holds a colour. A colour of the block's own, in place of the theme's, could follow.
+- **Emoji you use most, first.** The emoji page lists every emoji in Unicode's order each time. The launcher already remembers what you start; the emoji page could do the same.
+- **Pictures in the clipboard page.** A copied picture shows as one line of text about it. A thumbnail would say more.
 - **An order of your own for the todo list.** Items stay in the order they were added. Dragging a row, or keys to move one, would let you sort them.
 - **Blocks of your own making.** A block is a QML file that the frame names in a table of its own, so an overlay cannot add a new kind of block yet. Letting a name in `modules.json` load a file from the overlay would allow it.
 
@@ -638,6 +654,7 @@ The set is under the MIT licence, in `LICENSE`, except for the paths below. `LIC
 |---|---|
 | `lcars/Kvantum/LCARS-Kvantum/` | The GNU General Public License, version 3. Its text is `LICENSE` in that directory. Both files in it are a colour retune of LCARS-Kvantum by DrGordBord, from the KDE Store (store.kde.org), and each says what was changed. |
 | `lcars/assets/tribute.jpg` | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/). A cropped and resized photograph by Beth Madison. Its credit and source are in `lcars/assets/tribute-attribution.txt`, and the tribute card shows the credit. Keep that file beside the image. |
+| `lcars/emoji/emoji.tsv` | The Unicode License V3, in `lcars/emoji/LICENSE-UNICODE.txt`. The list is made from Unicode's `emoji-test.txt`, copyright Unicode, Inc. |
 | `templates/tray/discord.svg.tmpl`, `slack.svg.tmpl`, `teams.svg.tmpl` | The logo glyphs are from Simple Icons (simpleicons.org), under CC0 1.0. The Discord, Slack, and Microsoft Teams logos are trademarks of their owners, used only to mark those applications' tray icons. |
 
 The colour values of the variants come from other people's palettes, under their own terms, which the MIT licence of this set does not change:
