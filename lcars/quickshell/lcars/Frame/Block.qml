@@ -106,7 +106,7 @@ Rectangle {
         tone: Theme.role("frame_primary")
     }
 
-    Rectangle {
+    BareScreen {
         id: panel
 
         rotation: root.tilt
@@ -119,49 +119,12 @@ Rectangle {
         x: root.mirrored ? 0 : root.spine + root.hang
         width: parent.width - root.spine - root.hang
         height: parent.height
-        readonly property real glow: 0.1 + 0.15 * root.lit + 0.6 * root.flare
         // A browned-out screen is nearly dark, outline and all.
         opacity: root.brownedOut ? 0.22 + 0.78 * root.picture : 1
-        color: Qt.rgba(root.tone.r * glow, root.tone.g * glow, root.tone.b * glow, 1)
-        border.width: Theme.geometry("border")
-        border.color: Qt.lighter(root.tone, 1 + 0.6 * root.lit)
-        clip: true
-
-        // Scanlines, painted once per size, and a faint band rolling down the tube.
-        Canvas {
-            anchors.fill: parent
-            anchors.margins: parent.border.width
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.clearRect(0, 0, width, height);
-                ctx.fillStyle = Qt.rgba(0, 0, 0, 0.28);
-                for (let y = 0; y < height; y += 3) {
-                    ctx.fillRect(0, y, width, 1);
-                }
-            }
-        }
-
-        Rectangle {
-            id: sweep
-
-            readonly property real seed: (root.y * 0.37 + root.height * 0.011) % 1
-
-            // It rolls down the tube at a fixed speed, read off the shared clock: about 5 px a
-            // step. After leaving the bottom it stays away for a stretch.
-            readonly property real speed: 46 + 8 * seed            // px per second
-            readonly property real lap: panel.height + height + 260 + 400 * seed
-
-            width: parent.width
-            height: 34
-            y: -height + (Surge.beat * speed + seed * 900) % lap
-            visible: y < panel.height
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.alpha(root.tone, 0) }
-                // It flares when the outer sweep's light is on this screen at the same moment.
-                GradientStop { position: 0.8; color: Qt.alpha(root.tone, 0.09 + 0.14 * root.lit) }
-                GradientStop { position: 1; color: Qt.alpha(root.tone, 0) }
-            }
-        }
+        tone: root.tone
+        lit: root.lit
+        flare: root.flare
+        seed: (root.y * 0.37 + root.height * 0.011) % 1
     }
 
     // Flex ducts from the spine's large duct to the screen. Every screen has one sound duct; a
@@ -409,73 +372,19 @@ Rectangle {
         height: Math.ceil(implicitHeight)
     }
 
-    // About one bare screen in four is cracked: a fracture runs in from one corner, with a small
-    // dead patch in the corner itself, drawn over whatever the screen shows.
-    Shape {
-        id: crack
-
+    // About one bare screen in four is cracked (Frame/CornerCrack), drawn over whatever it shows.
+    CornerCrack {
         readonly property real mix: Math.sin(root.where * 12.9898 + root.height * 4.1414) * 43758.5453
-        readonly property real pick: mix - Math.floor(mix)
-        readonly property bool fromRight: pick * 10 % 1 < 0.5        // which top corner it starts from
-        readonly property real pw: panel.width
-        readonly property real ph: panel.height
-        readonly property real reach: Math.min(pw * 0.55, 30 + 70 * (pick * 37 % 1))
-        readonly property real fall: Math.min(ph * 0.8, 18 + 60 * (pick * 53 % 1))
-        // Mirror x for a crack from the right corner.
-        function px(d) { return fromRight ? pw - d : d; }
 
+        pick: mix - Math.floor(mix)
+        tone: root.tone
         visible: panel.visible && root.height > 44 && (pick < 0.3 || root.cracked)
         x: panel.x
         y: panel.y
-        width: pw
-        height: ph
+        width: panel.width
+        height: panel.height
         rotation: root.tilt
         z: 4
-        preferredRendererType: Shape.CurveRenderer
-
-        ShapePath {      // the dead corner, border included: unlit, its edge only faintly there
-            strokeWidth: 1
-            strokeColor: Qt.alpha(root.tone, 0.2)
-            fillColor: Qt.rgba(0.01, 0.02, 0.01, 1)
-            startX: crack.px(0)
-            startY: 0
-
-            PathLine { x: crack.px(crack.reach * 0.5); y: 0 }
-            PathLine { x: crack.px(crack.reach * 0.32); y: crack.fall * 0.2 }
-            PathLine { x: crack.px(crack.reach * 0.18); y: crack.fall * 0.16 }
-            PathLine { x: crack.px(0); y: crack.fall * 0.42 }
-            PathLine { x: crack.px(0); y: 0 }
-        }
-
-        ShapePath {      // the main fracture, corner patch to the far end
-            fillColor: "transparent"
-            strokeColor: Qt.alpha(Qt.lighter(root.tone, 1.4), 0.75)
-            strokeWidth: 1
-            startX: crack.px(crack.reach * 0.5)
-            startY: 0
-
-            PathLine { x: crack.px(crack.reach * 0.32); y: crack.fall * 0.2 }
-            PathLine { x: crack.px(crack.reach * 0.52); y: crack.fall * 0.38 }
-            PathLine { x: crack.px(crack.reach * 0.44); y: crack.fall * 0.6 }
-            PathLine { x: crack.px(crack.reach * 0.78); y: crack.fall * 0.8 }
-            PathLine { x: crack.px(crack.reach); y: crack.fall }
-            PathMove { x: crack.px(crack.reach * 0.32); y: crack.fall * 0.2 }
-            PathLine { x: crack.px(crack.reach * 0.18); y: crack.fall * 0.16 }
-            PathLine { x: crack.px(0); y: crack.fall * 0.42 }
-        }
-
-        ShapePath {      // finer branches
-            fillColor: "transparent"
-            strokeColor: Qt.alpha(Qt.lighter(root.tone, 1.2), 0.4)
-            strokeWidth: 1
-            startX: crack.px(crack.reach * 0.52)
-            startY: crack.fall * 0.38
-
-            PathLine { x: crack.px(crack.reach * 0.82); y: crack.fall * 0.3 }
-            PathLine { x: crack.px(crack.reach * 0.96); y: crack.fall * 0.42 }
-            PathMove { x: crack.px(crack.reach * 0.44); y: crack.fall * 0.6 }
-            PathLine { x: crack.px(crack.reach * 0.2); y: crack.fall * 0.74 }
-        }
     }
 
     // Any bare screen may stutter: every several seconds each one rolls, and now and then its

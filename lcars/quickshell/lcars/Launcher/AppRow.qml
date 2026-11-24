@@ -4,7 +4,8 @@ import QtQuick
 import ".."
 
 // One launcher row: icon, uppercase name, and the generic name at the right.
-// Selected rows are a butterscotch pill with black text.
+// Selected rows are a butterscotch pill with black text. In a conduit theme the selected row is a
+// plate instead, dark, outlined, and lettered in its colour, and the others let the screen show.
 Rectangle {
     id: root
 
@@ -15,7 +16,9 @@ Rectangle {
     readonly property int padding: Theme.geometry("h") / 2
     readonly property int iconSize: 32
     readonly property int nameSize: 22
-    readonly property color textColor: selected ? Theme.role("text_on_color") : Theme.role("text_label")
+    readonly property bool plate: Theme.conduit
+    readonly property color tint: Theme.role("focus")
+    readonly property color textColor: !selected ? Theme.role("text_label") : plate ? Qt.lighter(tint, 1.2) : Theme.role("text_on_color")
 
     signal clicked()
     signal hovered()
@@ -28,8 +31,10 @@ Rectangle {
         return Quickshell.iconPath(name, "application-x-executable");
     }
 
-    radius: height / 2
-    color: selected ? Theme.role("focus") : Theme.color("black")
+    radius: plate ? 2 : height / 2
+    color: plate ? (selected ? Qt.rgba(tint.r * 0.14, tint.g * 0.14, tint.b * 0.14, 1) : "transparent") : selected ? tint : Theme.color("black")
+    border.width: plate && selected ? 1 : 0
+    border.color: tint
 
     IconImage {
         id: image
@@ -74,7 +79,7 @@ Rectangle {
         width: Math.min(implicitWidth, root.width / 3)
         text: root.genericName
         horizontalAlignment: Text.AlignRight
-        color: root.selected ? Theme.role("text_on_color") : Theme.role("text_dim")
+        color: root.selected ? root.textColor : Theme.role("text_dim")
         elide: Text.ElideRight
         font.family: Theme.displayFamily
         font.hintingPreference: Font.PreferFullHinting
