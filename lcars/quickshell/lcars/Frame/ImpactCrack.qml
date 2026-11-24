@@ -9,8 +9,9 @@ import QtQuick.Shapes
 // `impactX` and `impactY` place the point. `size` scales the whole break. Every length, angle,
 // and choice comes from `seed`, so screens with different seeds break differently.
 // No fracture runs far in the directions from `calmFrom` to `calmTo`, in radians clockwise from
-// pointing right (so a quarter turn is straight down): one that would is cut off where it would
-// have forked, and does not fork.
+// pointing right (so a quarter turn is straight down): one that would is cut off a little past
+// its fork, and the fork is nearly as long as what is left, so it ends in two short legs of
+// unequal but similar length.
 Shape {
     id: root
 
@@ -106,12 +107,22 @@ Shape {
             const sy = cy + Math.sin(angle) * start;
             let line = run(sx, sy, angle, length, long ? 3 : 2, long ? 0.16 : 0.22, 100 + i * 13);
             const forkAt = line[line.length - 1].d * (0.35 + 0.3 * noise(i + 140));
+            const leg = scale * (38 + 22 * noise(i + 260));     // what a calmed fracture keeps past its fork
             if (long && calm) {
-                line = cut(line, forkAt);
+                line = cut(line, forkAt + leg);
             }
             lines.push(line);
             rim.push(Qt.point(sx, sy));
             (long ? main : minor).push(points(line));
+            if (long && calm) {
+                const from = along(line, forkAt);
+                if (from) {
+                    // One straight piece of exactly this length: run() would make it uneven.
+                    const turn = angle + (noise(i + 160) < 0.5 ? -1 : 1) * (0.5 + 0.3 * noise(i + 180));
+                    const other = leg * (0.62 + 0.25 * noise(i + 280));
+                    main.push([from, Qt.point(Math.max(0, Math.min(w, from.x + Math.cos(turn) * other)), Math.max(0, Math.min(h, from.y + Math.sin(turn) * other)))]);
+                }
+            }
             if (far) {
                 // A fork partway out.
                 const from = along(line, forkAt);
