@@ -91,6 +91,8 @@ ColumnLayout {
 
             Loader {
                 active: entry.branch && entry.open
+                // A Loader keeps its last size once switched off; hidden, it gives the layout the room back.
+                visible: active
                 Layout.fillWidth: true
                 source: "TrayMenuList.qml"
                 onLoaded: {
