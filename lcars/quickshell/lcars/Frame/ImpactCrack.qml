@@ -5,7 +5,9 @@ import QtQuick.Shapes
 // the point of impact, a few of them far across the screen and forking on the way; rings of short
 // breaks join neighbouring fractures close in, as struck glass does; and the glass at the point
 // itself is dead. Away from the point there are only the long fractures and their forks: loose
-// short breaks out there read as stray lines. Nothing is drawn past the item's edges.
+// short breaks out there read as stray lines. Round the point the screen is bruised: a ragged
+// dark blotch, then a stain that thins out through a band of the wrong colour, `stain`, which
+// by default sits across the colour wheel from `tone`. Nothing is drawn past the item's edges.
 // `impactX` and `impactY` place the point. `size` scales the whole break. Every length, angle,
 // and choice comes from `seed`, so screens with different seeds break differently.
 // No fracture runs far in the directions from `calmFrom` to `calmTo`, in radians clockwise from
@@ -21,6 +23,8 @@ Shape {
     property real size: 1
     property real calmFrom: 0
     property real calmTo: 0
+    property color stain: Qt.hsla((tone.hslHue + 0.45) % 1, 0.7, 0.4, 1)
+    readonly property real bruise: 92 * size      // how far the stain reaches
     readonly property int spokes: 11
     readonly property var breaks: build(width, height, impactX, impactY, size, seed, calmFrom, calmTo)
 
@@ -86,6 +90,18 @@ Shape {
         return line.map(p => Qt.point(p.x, p.y));
     }
 
+    // A ragged closed outline round the point, between `near` and `far` px from it.
+    function blot(cx, cy, near, far, corners, key) {
+        const outline = [];
+        for (let i = 0; i < corners; i++) {
+            const angle = (i + 0.6 * noise(key + i * 3.7)) * 2 * Math.PI / corners;
+            const reach = near + (far - near) * noise(key + i * 9.1 + 5);
+            outline.push(Qt.point(Math.max(0, Math.min(width, cx + Math.cos(angle) * reach)), Math.max(0, Math.min(height, cy + Math.sin(angle) * reach))));
+        }
+        outline.push(outline[0]);
+        return outline;
+    }
+
     // {patch, main, minor}: the dead glass, the fractures that run far, and the rest.
     function build(w, h, cx, cy, scale, pick, quietFrom, quietTo) {
         const main = [];
@@ -140,6 +156,37 @@ Shape {
     }
 
     preferredRendererType: Shape.CurveRenderer
+
+    ShapePath {      // the stain: dark at the point, thinning out through the wrong colour to nothing
+        strokeColor: "transparent"
+        fillGradient: RadialGradient {
+            centerX: root.impactX
+            centerY: root.impactY
+            // Off centre by the seed, so the stain is denser to one side and no neat ring.
+            focalX: centerX + (root.noise(31) - 0.5) * 0.7 * root.bruise
+            focalY: centerY + (root.noise(32) - 0.5) * 0.7 * root.bruise
+            centerRadius: root.bruise
+
+            GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.8) }
+            GradientStop { position: 0.3; color: Qt.rgba(0, 0, 0, 0.55) }
+            GradientStop { position: 0.55; color: Qt.alpha(root.stain, 0.26) }
+            GradientStop { position: 0.8; color: Qt.alpha(Qt.lighter(root.tone, 1.3), 0.07) }
+            GradientStop { position: 1; color: Qt.alpha(root.tone, 0) }
+        }
+
+        PathPolyline {
+            path: root.width > 0 ? root.blot(root.impactX, root.impactY, root.bruise, root.bruise, 28, 40) : []
+        }
+    }
+
+    ShapePath {      // the blotch: glass gone dark in a ragged patch round the point
+        strokeColor: "transparent"
+        fillColor: Qt.rgba(0.01, 0.02, 0.01, 0.72)
+
+        PathPolyline {
+            path: root.width > 0 ? root.blot(root.impactX, root.impactY, 15 * root.size, 34 * root.size, 13, 60) : []
+        }
+    }
 
     ShapePath {      // the dead glass at the point of impact
         strokeWidth: 1
