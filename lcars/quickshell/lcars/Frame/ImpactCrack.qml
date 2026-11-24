@@ -185,7 +185,8 @@ Shape {
         fillColor: Qt.rgba(0.01, 0.02, 0.01, 1)
 
         PathPolyline {
-            path: root.width > 0 ? root.blot(root.impactX, root.impactY, 15 * root.size, 34 * root.size, 13, 60) : []
+            // Many corners, none far out from the next: ragged, with no one corner jutting.
+            path: root.width > 0 ? root.blot(root.impactX, root.impactY, 19 * root.size, 27 * root.size, 19, 60) : []
         }
     }
 
