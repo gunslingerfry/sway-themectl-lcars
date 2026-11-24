@@ -9,6 +9,9 @@ Text {
 
     property bool mirrored: false
 
+    // What it shows comes from outside the frame, a window's title for one, and is never markup.
+    textFormat: Text.PlainText
+
     // Where it lies round the sweep's loop, and how lit it is as the light passes (conduit themes).
     property real place: 0
     readonly property real lit: Theme.conduit ? Surge.near(place) : 0

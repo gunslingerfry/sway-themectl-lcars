@@ -25,6 +25,7 @@ Block {
 
     component Line: Text {
         width: parent.width
+        textFormat: Text.PlainText      // values may be what a command printed: never markup
         horizontalAlignment: root.mirrored ? Text.AlignLeft : Text.AlignRight
         color: Theme.blockInk
         elide: Text.ElideRight

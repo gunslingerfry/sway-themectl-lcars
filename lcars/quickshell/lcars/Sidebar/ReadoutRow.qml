@@ -32,6 +32,7 @@ Item {
 
         Text {
             text: root.label
+            textFormat: Text.PlainText      // a label may be a process's name
             color: root.labelColor
             // One line that breaks anywhere: a clean cut at the last whole character, no ellipsis.
             wrapMode: Text.WrapAnywhere
@@ -51,6 +52,7 @@ Item {
                 required property int index
 
                 text: modelData
+                textFormat: Text.PlainText
                 color: index < root.valueColors.length ? root.valueColors[index] : root.valueColor
                 horizontalAlignment: Text.AlignRight
                 font.family: Theme.font("mono")

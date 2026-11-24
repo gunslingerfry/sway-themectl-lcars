@@ -107,6 +107,7 @@ Block {
             Layout.fillWidth: true
             Layout.alignment: Theme.conduit ? Qt.AlignVCenter : Qt.AlignBottom
             text: root.track
+            textFormat: Text.PlainText      // a track's name comes from its player, and is never markup
             horizontalAlignment: Theme.conduit || !root.mirrored ? Text.AlignRight : Text.AlignLeft
             elide: Theme.conduit || !root.mirrored ? Text.ElideLeft : Text.ElideRight
             color: Theme.blockInk

@@ -154,6 +154,7 @@ CardOverlay {
                     verticalCenter: parent.verticalCenter
                 }
                 wrapMode: Text.Wrap
+                textFormat: Text.PlainText      // an item is shown as it was typed, markup and all
                 text: row.words
                 color: row.hot ? Theme.role("text_on_color") : Theme.role("text_label")
             }

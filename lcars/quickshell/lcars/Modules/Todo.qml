@@ -46,6 +46,7 @@ Block {
         }
         horizontalAlignment: root.mirrored ? Text.AlignLeft : Text.AlignRight
         text: TodoList.shown !== "" ? TodoList.shown : " "
+        textFormat: Text.PlainText
         color: Theme.blockInk
         wrapMode: Text.Wrap
         maximumLineCount: 2

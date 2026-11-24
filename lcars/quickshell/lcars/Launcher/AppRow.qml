@@ -63,6 +63,7 @@ Rectangle {
             visible: root.glyph !== ""
             anchors.centerIn: parent
             text: root.glyph
+            textFormat: Text.PlainText
             font.pixelSize: 26
         }
     }
@@ -78,6 +79,7 @@ Rectangle {
             verticalCenter: parent.verticalCenter
         }
         text: root.name
+        textFormat: Text.PlainText      // a name is shown as it is written: copied text may hold markup
         color: root.textColor
         elide: Text.ElideRight
         font.family: root.plain ? Theme.font("body") : Theme.displayFamily
@@ -96,6 +98,7 @@ Rectangle {
         }
         width: Math.min(implicitWidth, root.width / 3)
         text: root.genericName
+        textFormat: Text.PlainText
         horizontalAlignment: Text.AlignRight
         color: root.selected ? root.textColor : Theme.role("text_dim")
         elide: Text.ElideRight

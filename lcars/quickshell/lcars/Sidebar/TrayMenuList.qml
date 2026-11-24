@@ -85,6 +85,7 @@ ColumnLayout {
                         verticalCenter: parent.verticalCenter
                     }
                     elide: Text.ElideRight      // a row longer than the owner's widest card
+                    textFormat: Text.PlainText  // an entry's text comes from its application
                     text: (entry.branch ? (entry.open ? "▾ " : "▸ ") : parent.checked ? "● " : "") + entry.modelData.text
                     color: parent.live && mouse.containsMouse ? Theme.role("text_on_color") : !parent.live ? Theme.role("text_dim") : entry.branch ? Theme.role("focus") : Theme.role("text_label")
                     font.family: Theme.displayFamily
