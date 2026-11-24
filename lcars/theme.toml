@@ -119,13 +119,18 @@ note = "the audio spectrum block"
 hint = "install cava"
 
 [[optional]]
+name = "pw-link"
+note = "a recording with both the input and what is playing, as for both sides of a call"
+hint = "install PipeWire's tools (pipewire, or pipewire-bin on Debian)"
+
+[[optional]]
 name = "wpctl"
 note = "the audio block's click makes the next output the default"
 hint = "install wireplumber"
 
 [[optional]]
 name = "pactl"
-note = "the audio block's click also moves streams that were sent to another output"
+note = "the audio block's click also moves streams that were sent to another output; a recording with the sound of what is playing needs it too"
 hint = "install pactl (libpulse, or pipewire-pulse's tools)"
 
 [[optional]]

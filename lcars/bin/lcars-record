@@ -6,9 +6,20 @@
 # Run once, it lets you drag out an area with slurp, then records that area with wf-recorder into
 # ~/Videos/Recordings/, named after the date and time it began, such as 2026-05-04_21-30-00.mp4.
 # Escape in slurp records nothing. Run again while the recording goes on, it stops it, and
-# wf-recorder finishes the file. Any options are passed on to wf-recorder, such as --audio.
+# wf-recorder finishes the file. Any options are passed on to wf-recorder.
 # LCARS_RECORD_DIR names another folder for the files, and LCARS_RECORD_NAME another pattern for
 # their names, in date(1)'s format: the default is %Y-%m-%d_%H-%M-%S.
+# LCARS_RECORD_AREA gives the area as slurp would print it, "X,Y WxH", and slurp is not asked.
+#
+# LCARS_RECORD_AUDIO chooses the sound:
+#   mic      the default input
+#   playing  what the default output is playing (needs pactl)
+#   both     the two mixed, as for both sides of a call (needs PipeWire's pactl and pw-link)
+#   none     no sound, which is also what you get with it unset
+# For `both`, an input that mixes the two is made for the length of the recording and removed when
+# it ends; it never appears as an output. It is fed by the input and the output that were the
+# defaults when the recording began. One left behind by a run that was killed is removed by the
+# next recording that mixes.
 #
 # The theme's record-screend hears of each recording: this writes the id of its wf-recorder to
 # `recorder` in the session's directory, $XDG_RUNTIME_DIR/lcars-record/<WAYLAND_DISPLAY>/, then
@@ -23,6 +34,8 @@ display=${WAYLAND_DISPLAY:-none}
 runtime=${XDG_RUNTIME_DIR:-/tmp}/lcars-record/${display##*/}
 pidfile=$runtime/recorder
 log=$runtime/wf-recorder.log
+mix=lcars-record-mix-${display##*/}     # the mixing input's name, one per session
+mixing=                                 # set once this run may have made it
 
 notify() {
     command -v notify-send > /dev/null && notify-send -a "Screen recording" "$@"
@@ -31,6 +44,68 @@ notify() {
 # Tells this session's record-screend, if one runs, with signal $1.
 tell() {
     pkill "-$1" -F "$runtime/daemon" -x record-screend 2> /dev/null
+}
+
+# Says why there will be no recording, in the terminal and in a notification, and stops.
+refuse() {
+    echo "lcars-record: $1" >&2
+    notify "Cannot record" "$1"
+    exit 1
+}
+
+# Removes this session's mixing input, and with it the links that feed it: this run's, or one a
+# killed run left behind. It is found by name, since a run that dies while making it never learns
+# the number it was given.
+unmix() {
+    local id rest
+    [[ -n $mixing ]] || return 0
+    while read -r id rest; do
+        [[ $rest == *"sink_name=$mix "* || $rest == *"sink_name=$mix" ]] && pactl unload-module "$id" 2> /dev/null
+    done < <(pactl list short modules 2> /dev/null)
+    return 0
+}
+
+# Links into the mix every port of node $1 whose name starts with $2: left to left, right to
+# right, and any other (a mono microphone, a centre speaker) to both. Fails if it links none.
+feed() {
+    local port fed=1
+    while IFS= read -r port; do
+        [[ $port == "$1:$2"* ]] || continue
+        case ${port##*_} in
+            FL) pw-link "$port" "$mix:input_FL" ;;
+            FR) pw-link "$port" "$mix:input_FR" ;;
+            *) pw-link "$port" "$mix:input_FL" && pw-link "$port" "$mix:input_FR" ;;
+        esac && fed=0
+    done < <(pw-link -o 2> /dev/null)
+    return "$fed"
+}
+
+# Makes the mixing input and feeds it the default input and what the default output plays.
+# Fails, having removed what it made, if either cannot be fed.
+mix_both() {
+    local source sink n
+    mixing=1
+    unmix       # one a killed run left behind would take the name
+    source=$(pactl get-default-source 2> /dev/null) && sink=$(pactl get-default-sink 2> /dev/null) || return 1
+    [[ -n $source && -n $sink ]] || return 1
+    pactl load-module module-null-sink media.class=Audio/Source/Virtual "sink_name=$mix" channel_map=front-left,front-right > /dev/null 2>&1 || return 1
+    # Its ports take a moment to appear.
+    for (( n = 0; n < 40; n++ )); do
+        pw-link -i 2> /dev/null | grep -q -x -F "$mix:input_FL" && break
+        sleep 0.05
+    done
+    # With no microphone the default input is an output's monitor, whose ports are on that
+    # output; when it is this very output's, the one feed covers both.
+    if [[ $source == "$sink.monitor" ]]; then
+        feed "$sink" monitor_
+    elif [[ $source == *.monitor ]]; then
+        feed "${source%.monitor}" monitor_ && feed "$sink" monitor_
+    else
+        feed "$source" capture_ && feed "$sink" monitor_
+    fi || { unmix; return 1; }
+    # The mix must never become the input that other programs take: a call would hear itself.
+    [[ $(pactl get-default-source 2> /dev/null) != "$mix" ]] || pactl set-default-source "$source" 2> /dev/null
+    return 0
 }
 
 mkdir -p "$runtime"
@@ -45,16 +120,40 @@ fi
 exec 8> "$runtime/start.lock"
 flock -n 8 || exit 0
 
-for program in wf-recorder slurp; do
-    if ! command -v "$program" > /dev/null; then
-        echo "lcars-record: $program is not installed" >&2
-        notify "Cannot record" "$program is not installed"
-        exit 1
-    fi
+sound=${LCARS_RECORD_AUDIO:-none}
+needed=(wf-recorder)
+[[ -n ${LCARS_RECORD_AREA:-} ]] || needed+=(slurp)
+case $sound in
+    none | mic) ;;
+    playing) needed+=(pactl) ;;
+    both) needed+=(pactl pw-link) ;;
+    *) refuse "LCARS_RECORD_AUDIO is '$sound': it can be mic, playing, both, or none" ;;
+esac
+for program in "${needed[@]}"; do
+    command -v "$program" > /dev/null || refuse "$program is not installed"
 done
 
-area=$(slurp 8>&-) || exit 0
-[[ -n $area ]] || exit 0
+area=${LCARS_RECORD_AREA:-}
+if [[ -z $area ]]; then
+    area=$(slurp 8>&-) || exit 0
+    [[ -n $area ]] || exit 0
+fi
+
+# The sound, set up only now that there is an area to record.
+audio=()
+trap unmix EXIT
+case $sound in
+    mic) audio=(--audio) ;;
+    playing)
+        sink=$(pactl get-default-sink 2> /dev/null)
+        [[ -n $sink ]] || refuse "there is no default output to record the sound of"
+        audio=("--audio=$sink.monitor")
+        ;;
+    both)
+        mix_both 8>&- || refuse "could not mix the input with what is playing: is this PipeWire, with an input and an output?"
+        audio=("--audio=$mix")
+        ;;
+esac
 
 folder=${LCARS_RECORD_DIR:-$HOME/Videos/Recordings}
 mkdir -p "$folder" || exit 1
@@ -65,17 +164,21 @@ for (( n = 2; ; n++ )); do
     file=$folder/$name-$n.mp4
 done
 
+# Told to stop (a logout, say): let wf-recorder finish the file, then report the end as usual.
+# A signal that comes before the recorder's id is known is remembered, and acted on once it is.
+recorder=
+stop=
+trap 'stop=1; [[ -n $recorder ]] && kill -INT "$recorder" 2> /dev/null' TERM INT HUP
+
 # Job control gives wf-recorder a process group of its own; without it, a script's background job
 # ignores SIGINT, which is what makes wf-recorder finish the file.
 set -m
-wf-recorder "$@" -g "$area" -f "$file" < /dev/null > "$log" 2>&1 8>&- &
+wf-recorder "${audio[@]}" "$@" -g "$area" -f "$file" < /dev/null > "$log" 2>&1 8>&- &
 recorder=$!
 set +m
 echo "$recorder" > "$pidfile"
+[[ -z $stop ]] || kill -INT "$recorder" 2> /dev/null
 tell USR1
-
-# Told to stop (a logout, say): let wf-recorder finish the file, then report the end as usual.
-trap 'kill -INT "$recorder" 2> /dev/null' TERM INT HUP
 
 # A trapped signal ends `wait` early, so wait again until the recorder has really gone.
 while kill -0 "$recorder" 2> /dev/null; do
@@ -83,6 +186,7 @@ while kill -0 "$recorder" 2> /dev/null; do
 done
 
 rm -f "$pidfile"
+unmix
 tell USR2
 
 if [[ -s $file ]]; then

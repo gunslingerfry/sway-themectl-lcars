@@ -80,7 +80,8 @@ The set is a theme set for **sway-themectl**, a separate program that builds, sw
 | `notify-send` | `bin/lcars-record` uses it to say where a recording was saved. |
 | `cava` | The audio spectrum block. |
 | `wpctl` | The audio block's click makes the next output the default. |
-| `pactl` | The same click also moves streams that were sent to one output on purpose. |
+| `pactl` | The same click also moves streams that were sent to one output on purpose. A recording of what is playing, or of both sides of a call, also needs it. |
+| `pw-link` (PipeWire) | A recording with both the input and what is playing mixed. |
 | `curl` | The weather block fetches its forecast from Open-Meteo. |
 | `blueman-manager` | A click on the Bluetooth block, which you can add to a sidebar, opens it. |
 | `fastfetch` | `bin/lcars-fetch`, a system facts panel for a terminal. |
@@ -472,7 +473,10 @@ With `shift`, the sidebars' colour order walks down the column: every `shift_per
 - **Clipboard page.** `$clipmenu` lists what `cliphist` has stored, the newest first. Type to filter, and Enter copies that item back. A picture shows as cliphist's one-line note about it, and copies back as the picture. The page shows "NOTHING COPIED YET" while cliphist has stored nothing, which is also what you see if its watcher is not running.
 - **Emoji page.** `$emojimenu` lists every emoji with its name and group, in Unicode's order. Type part of a name to filter, and Enter copies the emoji. The list is `lcars/emoji/emoji.tsv`, made from Unicode's own list by `tools/make-emoji-list`.
 - **Screenshot buttons.** The Actions block has four, each of which saves to `~/Pictures` and copies.
-- **Recording.** `$recorder`, or the record button, lets you drag out an area with slurp, then records it with wf-recorder into `~/Videos/Recordings/` as `YYYY-MM-DD_HH-MM-SS.mp4`. Run it again to stop. Escape in slurp records nothing. `LCARS_RECORD_DIR` names another folder, `LCARS_RECORD_NAME` another pattern for the file names in date(1)'s format, and any extra arguments go to wf-recorder, such as `--audio`. While it records, the button shows a red stop square, a red outline marks the area, and a clock pill under it counts the time. `notify-send` says where the file went. `record-screend` follows the recording to draw the mark. It follows only the recordings `bin/lcars-record` makes in this sway session, never a wf-recorder you start yourself. A recording covers one output.
+- **Recording.** `$recorder`, or the record button, lets you drag out an area with slurp, then records it with wf-recorder into `~/Videos/Recordings/` as `YYYY-MM-DD_HH-MM-SS.mp4`. Run it again to stop. Escape in slurp records nothing. `LCARS_RECORD_DIR` names another folder, `LCARS_RECORD_NAME` another pattern for the file names in date(1)'s format, and any extra arguments go to wf-recorder. `LCARS_RECORD_AREA` gives the area as slurp would print it, such as `100,100 640x480`, and slurp is not asked. While it records, the button shows a red stop square, a red outline marks the area, and a clock pill under it counts the time. `notify-send` says where the file went. `record-screend` follows the recording to draw the mark. It follows only the recordings `bin/lcars-record` makes in this sway session, never a wf-recorder you start yourself. A recording covers one output.
+- **Sound in a recording.** A recording has no sound unless `LCARS_RECORD_AUDIO` says which: `mic` is the default input, `playing` is what the default output is playing, and `both` is the two mixed, which is what recording both sides of a call needs. For `both`, the recorder makes an input that mixes the two for the length of the recording and removes it when the recording ends. It shows among your inputs meanwhile, never among your outputs, and it is fed by the input and the output that were the defaults when the recording began. Change a default mid-recording and the recording keeps the old device; unplug that device and its half of the recording goes silent. `playing` needs `pactl`; `both` needs PipeWire, with `pactl` and `pw-link`.
+
+  The record button and `$recorder` set no sound. For a key, put the variable in the binding: `bindsym $mod+r exec env LCARS_RECORD_AUDIO=both $recorder`. For the button, give the Actions block a record button of your own, as [Your own directives buttons](#your-own-directives-buttons) describes, whose command sets it: `["sh", "-c", "exec env LCARS_RECORD_AUDIO=both \"$HOME/.config/themes/active/bin/lcars-record\""]`.
 
 These can be driven from a shell as well:
 
@@ -562,7 +566,8 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `notify-send` | Recordings still work, with no message of where the file went. |
 | `cava` | The spectrum block is hidden. It also hides while cava cannot run, and comes back when cava plays again. |
 | `wpctl` | A click on the audio block does nothing. |
-| `pactl` | The click changes the default output, and only the streams that follow the default move. |
+| `pactl` | The click changes the default output, and only the streams that follow the default move. A recording asked for `playing` or `both` sound is refused, with a notification that says pactl is not installed. |
+| `pw-link` | A recording asked for `both` sound is refused, with a notification that says pw-link is not installed. |
 | `curl` | The weather block is hidden. |
 | `blueman-manager` | A click on the Bluetooth block does nothing. |
 | `fastfetch` | `bin/lcars-fetch` stops with an error. |
@@ -641,6 +646,7 @@ Not built yet:
 - **Programmable meters.** A readout that draws a bar from a number its command prints.
 - **Blocks of other sizes.** A readout is one large line and two small ones. Other shapes, such as a single line or a taller block, are not there yet.
 - **A block that raises its own alarm.** A way for a readout's command to turn the block's border to the theme's warning or alert colour. i3blocks does the like with a third output line that holds a colour. A colour of the block's own, in place of the theme's, could follow.
+- **A token for the recorder's sound.** `LCARS_RECORD_AUDIO` has to be set where the recorder is started. A token would let the built-in record button and `$recorder` take it from the overlay.
 - **Emoji you use most, first.** The emoji page lists every emoji in Unicode's order each time. The launcher already remembers what you start; the emoji page could do the same.
 - **Pictures in the clipboard page.** A copied picture shows as one line of text about it. A thumbnail would say more.
 - **An order of your own for the todo list.** Items stay in the order they were added. Dragging a row, or keys to move one, would let you sort them.
