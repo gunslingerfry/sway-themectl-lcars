@@ -6,8 +6,9 @@ import QtQuick.Shapes
 // breaks join neighbouring fractures close in, as struck glass does; and the glass at the point
 // itself is dead. Away from the point there are only the long fractures and their forks: loose
 // short breaks out there read as stray lines. Round the point the screen is bruised: a ragged
-// dark blotch, then a stain that thins out through a band of the wrong colour, `stain`, which
-// by default sits across the colour wheel from `tone`. Nothing is drawn past the item's edges.
+// blotch where it shows nothing at all, whatever lies under it, then a stain that thins out
+// through a band of the wrong colour, `stain`, which by default sits across the colour wheel
+// from `tone`. Nothing is drawn past the item's edges.
 // `impactX` and `impactY` place the point. `size` scales the whole break. Every length, angle,
 // and choice comes from `seed`, so screens with different seeds break differently.
 // No fracture runs far in the directions from `calmFrom` to `calmTo`, in radians clockwise from
@@ -24,7 +25,7 @@ Shape {
     property real calmFrom: 0
     property real calmTo: 0
     property color stain: Qt.hsla((tone.hslHue + 0.45) % 1, 0.7, 0.4, 1)
-    readonly property real bruise: 92 * size      // how far the stain reaches
+    readonly property real bruise: 72 * size      // how far the stain reaches
     readonly property int spokes: 11
     readonly property var breaks: build(width, height, impactX, impactY, size, seed, calmFrom, calmTo)
 
@@ -167,8 +168,8 @@ Shape {
             focalY: centerY + (root.noise(32) - 0.5) * 0.7 * root.bruise
             centerRadius: root.bruise
 
-            GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.8) }
-            GradientStop { position: 0.3; color: Qt.rgba(0, 0, 0, 0.55) }
+            GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.9) }
+            GradientStop { position: 0.3; color: Qt.rgba(0, 0, 0, 0.6) }
             GradientStop { position: 0.55; color: Qt.alpha(root.stain, 0.26) }
             GradientStop { position: 0.8; color: Qt.alpha(Qt.lighter(root.tone, 1.3), 0.07) }
             GradientStop { position: 1; color: Qt.alpha(root.tone, 0) }
@@ -179,9 +180,9 @@ Shape {
         }
     }
 
-    ShapePath {      // the blotch: glass gone dark in a ragged patch round the point
+    ShapePath {      // the blotch: a ragged patch round the point that shows nothing
         strokeColor: "transparent"
-        fillColor: Qt.rgba(0.01, 0.02, 0.01, 0.72)
+        fillColor: Qt.rgba(0.01, 0.02, 0.01, 1)
 
         PathPolyline {
             path: root.width > 0 ? root.blot(root.impactX, root.impactY, 15 * root.size, 34 * root.size, 13, 60) : []
