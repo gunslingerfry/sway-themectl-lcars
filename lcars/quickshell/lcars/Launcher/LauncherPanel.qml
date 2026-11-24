@@ -175,6 +175,8 @@ Rectangle {
                 seed: 0.52
                 impactX: width - 120
                 impactY: Math.min(height * 0.3, 40)
+                calmFrom: 0.5       // nothing long down the right-hand side
+                calmTo: 1.7
             }
         }
     }

@@ -8,6 +8,9 @@ import QtQuick.Shapes
 // short breaks out there read as stray lines. Nothing is drawn past the item's edges.
 // `impactX` and `impactY` place the point. `size` scales the whole break. Every length, angle,
 // and choice comes from `seed`, so screens with different seeds break differently.
+// No fracture runs far in the directions from `calmFrom` to `calmTo`, in radians clockwise from
+// pointing right (so a quarter turn is straight down): one that would is cut off where it would
+// have forked, and does not fork.
 Shape {
     id: root
 
@@ -16,8 +19,10 @@ Shape {
     property real impactX: width * 0.8
     property real impactY: height * 0.2
     property real size: 1
+    property real calmFrom: 0
+    property real calmTo: 0
     readonly property int spokes: 11
-    readonly property var breaks: build(width, height, impactX, impactY, size, seed)
+    readonly property var breaks: build(width, height, impactX, impactY, size, seed, calmFrom, calmTo)
 
     function noise(n) {
         const v = Math.sin(n * 12.9898 + seed * 78.233) * 43758.5453;
@@ -66,12 +71,23 @@ Shape {
         return line;
     }
 
+    // The polyline as far as `distance` along it.
+    function cut(line, distance) {
+        const end = along(line, distance);
+        if (!end) {
+            return line;
+        }
+        const kept = line.filter(p => p.d < distance);
+        kept.push({ "x": end.x, "y": end.y, "d": distance });
+        return kept;
+    }
+
     function points(line) {
         return line.map(p => Qt.point(p.x, p.y));
     }
 
     // {patch, main, minor}: the dead glass, the fractures that run far, and the rest.
-    function build(w, h, cx, cy, scale, pick) {
+    function build(w, h, cx, cy, scale, pick, quietFrom, quietTo) {
         const main = [];
         const minor = [];
         const rim = [];
@@ -81,19 +97,24 @@ Shape {
         }
         for (let i = 0; i < spokes; i++) {
             const angle = (i + 0.15 + 0.7 * noise(i + 1)) * 2 * Math.PI / spokes;
-            const far = noise(i + 20) > 0.62;
-            const length = scale * (far ? 142 + 195 * noise(i + 40) : 38 + 70 * noise(i + 60));
+            const long = noise(i + 20) > 0.62;
+            const calm = angle >= quietFrom && angle <= quietTo;
+            const far = long && !calm;
+            const length = scale * (long ? 142 + 195 * noise(i + 40) : 38 + 70 * noise(i + 60));
             const start = scale * (6 + 7 * noise(i + 80));
             const sx = cx + Math.cos(angle) * start;
             const sy = cy + Math.sin(angle) * start;
-            const line = run(sx, sy, angle, length, far ? 3 : 2, far ? 0.16 : 0.22, 100 + i * 13);
+            let line = run(sx, sy, angle, length, long ? 3 : 2, long ? 0.16 : 0.22, 100 + i * 13);
+            const forkAt = line[line.length - 1].d * (0.35 + 0.3 * noise(i + 140));
+            if (long && calm) {
+                line = cut(line, forkAt);
+            }
             lines.push(line);
             rim.push(Qt.point(sx, sy));
-            (far ? main : minor).push(points(line));
+            (long ? main : minor).push(points(line));
             if (far) {
                 // A fork partway out.
-                const reach = line[line.length - 1].d;
-                const from = along(line, reach * (0.35 + 0.3 * noise(i + 140)));
+                const from = along(line, forkAt);
                 if (from) {
                     const side = noise(i + 160) < 0.5 ? -1 : 1;
                     minor.push(points(run(from.x, from.y, angle + side * (0.45 + 0.4 * noise(i + 180)), scale * (38 + 68 * noise(i + 200)), 2, 0.2, 300 + i * 17)));
