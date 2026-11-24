@@ -4,7 +4,9 @@ import ".."
 import "History.js" as History
 
 // Time-series plot of one metric: area-filled trace, warning and critical rules, y labels and a
-// 2-minute time axis. Redraws only when refresh() is called. Hovering the plot marks the nearest
+// 2-minute time axis. `values` is a history that grows in place, which sends no signal: the owner
+// calls refresh() after each new sample. The plot redraws by itself when it is handed a different
+// history, or when its capacity, range, or size changes. Hovering the plot marks the nearest
 // sample and reads out its value (with `unit`) and how long ago it was taken.
 Item {
     id: root
@@ -51,6 +53,8 @@ Item {
         areaPoints = History.area(linePoints, plotHeight);
     }
 
+    onValuesChanged: refresh()
+    onCapacityChanged: refresh()
     onPlotWidthChanged: refresh()
     onPlotHeightChanged: refresh()
     onLoChanged: refresh()
