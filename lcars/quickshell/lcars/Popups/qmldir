@@ -1,5 +1,6 @@
 singleton PopupState 1.0 PopupState.qml
 CardOverlay 1.0 CardOverlay.qml
+PopupCard 1.0 PopupCard.qml
 PopupText 1.0 PopupText.qml
 TitlePill 1.0 TitlePill.qml
 CalendarPopup 1.0 CalendarPopup.qml

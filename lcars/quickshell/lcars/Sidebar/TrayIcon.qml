@@ -13,6 +13,7 @@ MouseArea {
 
     required property var modelData
     property bool mirrored: false
+    property Item host                  // the block this icon sits in, which its menu opens beside
     property var rules: []              // the user's own rules, tried before the built-in ones
     property color ink: Theme.blockInk
     readonly property int size: 24
@@ -84,6 +85,7 @@ MouseArea {
 
         screen: root.QsWindow.window?.screen ?? null
         anchorItem: root
+        hostItem: root.host
         handle: root.modelData.menu
         mirrored: root.mirrored
     }

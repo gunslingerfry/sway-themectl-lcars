@@ -2,6 +2,7 @@ import Quickshell
 import Quickshell.Wayland
 import QtQuick
 import "../Frame"
+import "../Popups"
 import ".."
 import "History.js" as History
 
@@ -50,7 +51,8 @@ PanelWindow {
         : withSensors ? sensorsY + sensorList.implicitHeight - bodyY
         : graphHeight
     readonly property int cardHeight: 4 * grout + bodyY + bodyHeight
-    readonly property int bracketWidth: 20
+    readonly property int bracketWidth: card.bracketWidth
+    readonly property int reach: 18      // conduit themes: the length of the duct from the meter to the card's pipe
     readonly property int pillHeight: Theme.geometry("h") - grout
     readonly property int textSize: 16
     readonly property int readoutWidth: 96
@@ -70,14 +72,18 @@ PanelWindow {
         }
     }
 
-    // Puts the card just right of anchorItem, level with its top, kept on screen.
+    // Puts the card just right of anchorItem, level with its top, kept on screen. In a conduit
+    // theme it stands off by the length of the duct that joins it to the meter, and is told where
+    // the meter is.
     function place() {
         if (!anchorItem) {
             return;
         }
-        const origin = anchorItem.mapToItem(null, anchorItem.width + grout, 0);
-        card.x = origin.x;
-        card.y = Math.max(0, Math.min(origin.y, (screen?.height ?? height) - cardHeight));
+        const edge = anchorItem.mapToItem(null, anchorItem.width, 0);
+        card.x = edge.x + (card.piped ? reach + card.standoff : grout);
+        card.y = Math.max(0, Math.min(edge.y, (screen?.height ?? height) - cardHeight));
+        card.reach = card.x - card.standoff - edge.x;
+        card.joinAt = edge.y + anchorItem.height / 2 - card.y;
     }
 
     anchors {
@@ -112,6 +118,15 @@ PanelWindow {
     }
     onAnchorItemChanged: place()
     onCardHeightChanged: place()
+
+    // The meter can move under an open card with no signal to say so, as when a theme switch
+    // lays the sidebar out again. So an open card is put back against it a few times a second.
+    Timer {
+        interval: 250
+        repeat: true
+        running: root.visible
+        onTriggered: root.place()
+    }
     onMetricChanged: {
         closeTimer.restart();
         refresh();
@@ -144,44 +159,14 @@ PanelWindow {
             onClicked: root.dismissed()
         }
 
-        Rectangle {
+        PopupCard {
             id: card
 
             width: root.cardWidth
             height: root.cardHeight
-            // Conduit themes: a large bare screen, dark and outlined, hung on a length of duct.
-            color: Theme.conduit ? Qt.rgba(Theme.role("frame_primary").r * 0.08, Theme.role("frame_primary").g * 0.08, Theme.role("frame_primary").b * 0.08, 1) : Theme.color("black")
-            border.width: Theme.conduit ? Theme.geometry("border") : 0
-            border.color: Theme.role("frame_primary")
-
-            MouseArea {
-                anchors.fill: parent
-            }
-
-            Rectangle {
-                visible: !Theme.conduit
-                width: root.bracketWidth
-                height: parent.height
-                color: Theme.color("orange")
-                topLeftRadius: width / 2
-                bottomLeftRadius: width / 2
-            }
-
-            Conduit {
-                visible: Theme.conduit
-                x: 2
-                y: 2
-                width: root.bracketWidth
-                height: parent.height - 4
-                vertical: true
-            }
 
             Item {
-                anchors {
-                    fill: parent
-                    leftMargin: root.bracketWidth + 2 * root.grout
-                    margins: 2 * root.grout
-                }
+                anchors.fill: parent
 
                 Rectangle {
                     id: title

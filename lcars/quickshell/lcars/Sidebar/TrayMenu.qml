@@ -4,7 +4,7 @@ import "../Popups"
 import ".."
 
 // Status-notifier menu in the LCARS style on the shared card overlay (platform menus need
-// QApplication). It sits beside its anchor, away from the sidebar, and closes on a click outside,
+// QApplication). It sits beside its icon's block, level with the icon, away from the sidebar, and closes on a click outside,
 // Escape, an activated entry, or the overlay's timer. No popup grab: an xdg_popup grab from the
 // sidebar leaves sway's pointer stuck on that surface after the menu closes.
 // Tall menus (nm-applet lists every network) are capped at half the screen and scroll; a fade with

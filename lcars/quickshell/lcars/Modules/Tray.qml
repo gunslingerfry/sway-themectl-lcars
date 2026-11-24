@@ -78,6 +78,7 @@ Block {
             TrayIcon {
                 mirrored: root.mirrored
                 rules: root.rules
+                host: root
             }
         }
     }
