@@ -2,6 +2,8 @@
 
 Ten LCARS desktop themes for sway-themectl, with a Quickshell frame, a lock screen, a notification server, a launcher, and a login screen.
 
+![The lcars theme on one screen: the frame, its sidebar blocks, and the ship in the wallpaper](pictures/lcars.jpg)
+
 This is a fan work. It is not affiliated with or endorsed by the owners of Star Trek.
 
 The set draws a flat-colour LCARS frame round your screens: bars along the top and bottom, a sidebar of live blocks (CPU, memory, temperatures, network, weather, disks, audio, a notification count, tray icons, and buttons), and a wallpaper of drifting stars with a ship. It also themes the title bars and borders of sway, GTK, Qt through Kvantum, konsole, rofi, and the login screen, and offers colours for wezterm, nvim, and a zsh prompt.
@@ -29,6 +31,8 @@ The set draws a flat-colour LCARS frame round your screens: bars along the top a
 
 ## The themes
 
+![All ten themes, each on one screen](pictures/themes.jpg)
+
 | Theme | What it looks like | Ship on the wallpaper |
 |---|---|---|
 | `lcars` | The base: pure black, butterscotch and orange blocks, violet accents, Antonio capitals. | Enterprise-D |
@@ -43,6 +47,10 @@ The set draws a flat-colour LCARS frame round your screens: bars along the top a
 | `lcars-borg` | Display green on black, red laser alerts. The frame is exposed ductwork with bare screens, the block titles are relabelled in Borg terms, and the recording clock says ASSIMILATING. | Borg cube |
 
 Each variant directory holds a `VARIANT-NOTES.md` with its palette, the contrast of each colour, and where the colours came from.
+
+![The lcars-borg theme: exposed ductwork, bare screens, and the cube in the wallpaper](pictures/lcars-borg.jpg)
+
+The pictures on this page were taken on one 1920×1080 screen, with a made-up host name, Greenwich for the weather, and one readout block added.
 
 ## What it needs
 
@@ -396,6 +404,8 @@ A block whose file is missing, or does not load, is left out, and the frame's lo
 
 ### The todo block
 
+![The todo block in lcars-borg with its window open beside it](pictures/borg-todo.jpg)
+
 `todo` is a list of things to do. The block shows how many items are open. An item you mark in its window shows above the count, on up to two lines. A click opens the window:
 
 - Type on the `ADD` line and press Enter to add an item at the end. The window has the keyboard while it is open, and Escape closes it.
@@ -547,6 +557,8 @@ qs ipc -c lcars call emoji toggle
 ```
 
 The menus close one another and the launcher. Opening one closes whichever is open.
+
+![The emoji page in lcars-borg: a cracked screen hung on a pipe, listing emoji](pictures/borg-emoji-page.jpg)
 
 In `lcars-borg` each of these pages is a screen that has been struck, and each in a different place: the launcher by the end of its entry line, the power menu in its bottom right corner, the screenshot menu on its top edge, the clipboard page in its top right corner, and the emoji page on its bottom edge. Each break is kept off the names.
 
