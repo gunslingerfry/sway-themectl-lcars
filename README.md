@@ -142,7 +142,7 @@ include ~/.config/themes/active/sway/theme.conf
 exec sway-themectl start
 ```
 
-Write the paths with `~` or `$HOME`, as above. `exec sway-themectl start` starts the theme's programs, the frame and the notification server among them, each time sway starts.
+Write the paths with `~` or `$HOME`, as above. `exec sway-themectl start` starts the theme's programs, the frame and the notification server among them, each time sway starts. sway runs that line with the `PATH` your session began with, which may lack `~/.local/bin` even when your shell has it: if nothing starts at login, write the full path, `exec ~/.local/bin/sway-themectl start`.
 
 If you have no `~/.config/sway/config` yet, sway is running from `/etc/sway/config`. Copy that file first and add the lines to the copy, since a file with only these lines in it would leave you no key bindings:
 
@@ -680,7 +680,7 @@ Then read what the programs said. Each Quickshell process keeps a log, and sway-
 | What a program printed when it was started | `~/.local/state/sway-themectl/process-logs/<name>.log` |
 | What `apply` and `rollback` did, line by line | `~/.local/state/sway-themectl/journal.log` |
 
-A frame that never appears is most often Quickshell failing to start, and the reason is in `process-logs/`. A block that is missing from the sidebar is most often hidden on purpose: [When a program is missing](#when-a-program-is-missing) lists why.
+Nothing at all after you log in, though `sway-themectl apply` from a terminal works: sway did not find `sway-themectl` on its own `PATH`. Give the `exec` line in your sway configuration the full path, as [Hook it into sway](#hook-it-into-sway) says. A frame that never appears otherwise is most often Quickshell failing to start, and the reason is in `process-logs/`. A block that is missing from the sidebar is most often hidden on purpose: [When a program is missing](#when-a-program-is-missing) lists why.
 
 ## Colours for other programs
 
