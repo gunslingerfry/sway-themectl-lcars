@@ -8,6 +8,8 @@ import ".."
 // height with its width intact, so the measurements the decision reads never depend on it. It is
 // hidden, so whatever it polls only while visible stops. A module that cannot work here says so
 // with its `available` property (Frame/Block.qml), and the column leaves it out.
+// A name the catalog lacks is a block of the user's own, a file in Modules/ that an overlay lays
+// over the theme: see describe(). One whose file is missing or does not load is left out.
 Item {
     id: root
 
@@ -33,14 +35,33 @@ Item {
         "cascade": { "source": "../Modules/Cascade.qml", "fills": true, "argProperty": "mode" }
     })
     readonly property var entries: Slots.entries(layout).filter(entry => {
-        if (catalog[entry.name]) {
+        if (describe(entry.name)) {
             return true;
         }
-        console.warn("SideStack: unknown module '" + entry.name + "' in " + layout);
+        console.warn("SideStack: '" + entry.name + "' in " + layout + " is not a block's name");
         return false;
     })
     property var shown: []    // per entry, the fit's verdict
     property var slotOf: []   // per entry, its visible index for the colour rotation, -1 when off
+
+    // What the column needs to know of the module called `name`: the catalog's entry, or for any
+    // other name the user's own block of that name. Its file is Modules/<Name>.qml, the name with
+    // each dash-separated word capitalised and the dashes dropped: "disk-io" is Modules/DiskIo.qml.
+    // What follows the colon in the list reaches it as `arg`, if it has such a property.
+    // Null for a name that could not be a file's: anything but lower-case letters, digits, and
+    // single dashes, starting with a letter.
+    function describe(name) {
+        if (catalog[name]) {
+            return catalog[name];
+        }
+        if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name)) {
+            return null;
+        }
+        return {
+            "source": "../Modules/" + name.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join("") + ".qml",
+            "own": true
+        };
+    }
 
     onHeightChanged: schedule()
     onEntriesChanged: schedule()
@@ -65,7 +86,7 @@ Item {
             const slot = repeater.itemAt(i);
             needs.push(slot ? slot.need : 0);
             present.push(slot ? slot.present : true);
-            if (!entries[i].hidden && !entries[i].optional && catalog[entries[i].name].fills) {
+            if (!entries[i].hidden && !entries[i].optional && describe(entries[i].name).fills) {
                 reserve += cascadeMinRows * cascadeRowHeight;
             }
         }
@@ -75,7 +96,7 @@ Item {
             const entry = entries[i];
             if (entry.hidden || !present[i]) {
                 flags.push(false);
-            } else if (catalog[entry.name].fills) {
+            } else if (describe(entry.name).fills) {
                 flags.push(true);
             } else if (!entry.optional) {
                 flags.push(true);
@@ -93,7 +114,7 @@ Item {
             }
         }
         for (let i = 0; i < count; i++) {
-            if (flags[i] === true && entries[i].optional && catalog[entries[i].name].fills) {
+            if (flags[i] === true && entries[i].optional && describe(entries[i].name).fills) {
                 flags[i] = height - used - grout >= cascadeLeastRows * cascadeRowHeight;
             }
         }
@@ -128,10 +149,10 @@ Item {
 
                 required property int index
                 required property var modelData
-                readonly property var meta: root.catalog[modelData.name]
+                readonly property var meta: root.describe(modelData.name)
                 readonly property bool on: root.shown[index] ?? !modelData.hidden
                 readonly property bool first: root.slotOf[index] === 0
-                readonly property bool present: loader.item?.available ?? true
+                readonly property bool present: loader.status !== Loader.Error && (loader.item?.available ?? true)
                 readonly property real need: loader.item ? loader.item.implicitHeight : 0
                 readonly property int lead: first ? 0 : root.grout
 
@@ -161,8 +182,22 @@ Item {
                         setSource(slot.meta.source, props);
                     }
                     onLoaded: {
-                        item[slot.meta.color ?? "fill"] = Qt.binding(() => Surge.sideColor(Math.max(0, root.slotOf[slot.index] ?? slot.index)));
+                        // A block of the user's own takes its colour and its argument only if it
+                        // has the properties for them.
+                        const tint = slot.meta.color ?? "fill";
+                        if (!slot.meta.own || tint in item) {
+                            item[tint] = Qt.binding(() => Surge.sideColor(Math.max(0, root.slotOf[slot.index] ?? slot.index)));
+                        }
+                        if (slot.meta.own && slot.modelData.arg && "arg" in item) {
+                            item.arg = slot.modelData.arg;      // with no colon, the block keeps its own
+                        }
                         refit.restart();
+                    }
+                    onStatusChanged: {
+                        if (status === Loader.Error) {
+                            console.warn("SideStack: no block '" + slot.modelData.name + "' in " + root.layout + ": " + slot.meta.source.slice(3) + " did not load");
+                            refit.restart();
+                        }
                     }
                 }
             }

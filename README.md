@@ -287,7 +287,7 @@ The defaults are:
 | `right` | `notify`, `tray`, `actions`, `disks`, `audio`, `spectrum?`, `cascade:counters` |
 | `away` | `battery`, `notify`, `audio`, `meters`, `net`, `tray?`, `actions?`, `weather?`, `disks?`, `todo?`, `cascade:procs?` |
 
-The notation: a leading `-` hides a block but keeps its place, a trailing `?` lets the frame drop the block when the screen is too short, and `:name` passes an argument. `cascade:procs` and `cascade:counters` fill the height that is left with a process list or with counters. `readout:<name>` is your own block.
+The notation: a leading `-` hides a block but keeps its place, a trailing `?` lets the frame drop the block when the screen is too short, and `:name` passes an argument. `cascade:procs` and `cascade:counters` fill the height that is left with a process list or with counters. `readout:<name>` is your own block, and a name the set does not know is a block you wrote yourself.
 
 The frame reads the file when it changes. You can also change the layout from a shell, and the change is saved to your overlay:
 
@@ -336,6 +336,63 @@ A timed run has neither variable. Every run has the readout's name as `BLOCK_NAM
 ```
 
 The output differs from i3blocks in one way: here the second and third lines are detail lines, where i3blocks reads them as a short text and a colour.
+
+### A block of your own
+
+A readout shows what a command prints. For anything more, such as a graph or a layout of your own, write the block: a QML file that gets its own data and draws it. The frame gives it its place in the column, its colour, and in `lcars-borg` its ducts.
+
+Put the file in your overlay, in `~/.config/sway-themectl/lcars/quickshell/lcars/Modules/`, and list it in `modules.json` by its name in lower case. A dash starts a new capital: `uptime` is `Uptime.qml`, and `disk-io` is `DiskIo.qml`. A name may hold lower-case letters, digits, and single dashes, and starts with a letter. Run `sway-themectl apply` once after adding the file, which is when the overlay is laid over the theme. After that the frame reloads by itself when the file is written in place. Many editors save by replacing the file, which the frame does not notice: then restart it with `~/.config/themes/active/bin/lcars-restart.sh`.
+
+This one shows how long the machine has been up:
+
+```qml
+import QtQuick
+import Quickshell.Io
+import "../Sidebar"
+import ".."
+
+// How long the machine has been up. List it as "uptime", or as "uptime:days" to count in days.
+ValueBlock {
+    id: root
+
+    property string arg              // what follows the colon in modules.json
+    property real seconds: 0
+
+    label: "Uptime"
+    value: arg === "days" ? Math.floor(seconds / 86400) + " D" : Math.floor(seconds / 3600) + " H"
+    detail: "Since boot"
+
+    FileView {
+        id: file
+
+        path: "/proc/uptime"
+        onLoaded: root.seconds = parseFloat(text())
+    }
+
+    // Read again each minute, and only while the block is on screen.
+    Timer {
+        interval: 60000
+        running: root.visible
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: file.reload()
+    }
+}
+```
+
+```json
+{ "left": ["meters", "net", "weather", "uptime", "todo", "cascade:procs"] }
+```
+
+What a block can rely on:
+
+- **Its root.** Build on `ValueBlock`, as here, for a large value over one or two small lines, or on `Block` from `../Frame` for anything else. Either gives it the title, the colour, the ducts, and `clicked`, `rightClicked`, `middleClicked`, and `wheel` signals. Give it an `implicitHeight`, which is how the column knows what it needs; `ValueBlock` works its own out.
+- **`arg`.** Whatever follows a colon in the list, as in `uptime:days`, reaches a property called `arg`, if the block has one. List a block twice with different arguments for two of it.
+- **`available`.** Set it to false while the block has nothing to show, and the column gives its place to the blocks after it.
+- **`visible`.** It is false while the block is hidden or dropped for want of room. Poll only while it is true, as the timer here does.
+- **Data.** `Process` runs a command, and `FileView` reads a file, both from `Quickshell.Io`. `SystemStats` has the processor, memory, temperature, fan, and load readings the frame already takes. `Theme.tokens` holds your tokens, for settings of the block's own. Quickshell's services cover sound, the battery, and what is playing.
+
+A block whose file is missing, or does not load, is left out, and the frame's log says so: `qs log -c lcars`. The set's own blocks, in `lcars/quickshell/lcars/Modules/`, are the fuller examples. A file of the same name as one of them replaces it.
 
 ### The todo block
 
@@ -425,6 +482,7 @@ The blocks you can list in `modules.json`:
 | `battery` | The battery. It is part of the `away` layout. Hidden without a laptop battery. |
 | `bluetooth` | The Bluetooth adapter and its connected devices. A click opens `blueman-manager`. Hidden without an adapter. In no layout by default. |
 | `readout:<name>` | Your own block. A click or the wheel runs its command again, with the button in its environment. |
+| Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
 | `todo` | The count of open items on your to-do list, and the item you marked to show. Click it for the list. See [The todo block](#the-todo-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
 
@@ -650,7 +708,6 @@ Not built yet:
 - **Emoji you use most, first.** The emoji page lists every emoji in Unicode's order each time. The launcher already remembers what you start; the emoji page could do the same.
 - **Pictures in the clipboard page.** A copied picture shows as one line of text about it. A thumbnail would say more.
 - **An order of your own for the todo list.** Items stay in the order they were added. Dragging a row, or keys to move one, would let you sort them.
-- **Blocks of your own making.** A block is a QML file that the frame names in a table of its own, so an overlay cannot add a new kind of block yet. Letting a name in `modules.json` load a file from the overlay would allow it.
 
 ## Licence
 
