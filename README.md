@@ -725,8 +725,8 @@ The colour values of the variants come from other people's palettes, under their
 | Source | Terms | Used by |
 |---|---|---|
 | trekcolors, https://github.com/leonawicz/trekcolors | MIT | `lcars-farpoint`, `lcars-first-contact`, `lcars-terok-nor` |
-| thelcars.com Color Guide by Jim Robertus, https://www.thelcars.com/colors.php | The site's own licence, https://www.thelcars.com/license/ | `lcars-lowerdecks`, `lcars-nemesis`, `lcars-padd`, `lcars-picard`, `lcars-voyager`, and one colour of `lcars-borg` |
-| The `borg` example theme of https://github.com/janos97/lcars | Not established | `lcars-borg` |
+| thelcars.com Color Guide by Jim Robertus, https://www.thelcars.com/colors.php | The site's own licence, https://www.thelcars.com/license/ | `lcars-lowerdecks`, `lcars-nemesis`, `lcars-padd`, `lcars-picard`, and `lcars-voyager` |
+| Stills of Borg displays in *The Next Generation*, *Voyager*, and *Picard*, from TrekCore's screencap galleries | Colour values only, measured from the stills. No still is included. | `lcars-borg` |
 
 The set takes only colour values from them, no code. Each `VARIANT-NOTES.md` says which value came from where.
 
