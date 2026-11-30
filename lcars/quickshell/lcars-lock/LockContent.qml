@@ -94,6 +94,7 @@ Item {
         sideW: Theme.geometry("W")
         outerR: Theme.geometry("R")
         innerR: Theme.geometry("r")
+        chamfer: Theme.geometry("chamfer") > 0
         grout: Theme.geometry("g")
         fontFamily: Theme.displayFamily
         labelSize: Theme.font("size_label")

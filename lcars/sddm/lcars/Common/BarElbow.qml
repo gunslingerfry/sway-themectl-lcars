@@ -3,7 +3,8 @@ import QtQuick.Shapes
 
 // Corner piece of a lock bar: a quarter-round outer corner, a concave inner corner, and a short
 // stub of width sideW. Drawn for topLeft and mirrored for the other corners. An optional label
-// widens the arm so the text fits.
+// widens the arm so the text fits. With `chamfer` set, both corners are straight 45-degree cuts
+// of the same reach as the radii, as the frame's elbows are under the `chamfer` geometry token.
 Item {
     id: root
 
@@ -17,6 +18,7 @@ Item {
     property int sideW: 192
     property int outerR: 128
     property int innerR: 64
+    property bool chamfer: false
     property int labelPadding: 6
 
     readonly property bool flipX: corner.endsWith("Right")
@@ -43,7 +45,20 @@ Item {
             preferredRendererType: Shape.CurveRenderer
 
             ShapePath {
-                fillColor: root.fill
+                fillColor: root.chamfer ? root.fill : "transparent"
+                strokeWidth: -1
+
+                PathPolyline {
+                    path: [
+                        Qt.point(0, root.outerR), Qt.point(root.outerR, 0), Qt.point(root.sideW + root.innerR, 0),
+                        Qt.point(root.sideW + root.innerR, root.barH), Qt.point(root.sideW, root.barH + root.innerR),
+                        Qt.point(root.sideW, root.height), Qt.point(0, root.height), Qt.point(0, root.outerR)
+                    ]
+                }
+            }
+
+            ShapePath {
+                fillColor: root.chamfer ? "transparent" : root.fill
                 strokeWidth: -1
                 startX: 0
                 startY: root.outerR

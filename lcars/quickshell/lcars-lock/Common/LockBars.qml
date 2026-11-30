@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 
 // Top and bottom LCARS bars with elbows at the four outer corners. The geometry tokens (bar height
-// h, side width W, outer radius R, inner radius r, grout g) arrive as properties, so the component
-// needs no theme. The top-left elbow carries the registry text; the top bar ends in a slate pill.
+// h, side width W, outer radius R, inner radius r, grout g, and chamfer for straight-cut corners)
+// arrive as properties, so the component needs no theme. The top-left elbow carries the registry text; the top bar ends in a slate pill.
 Item {
     id: root
 
@@ -11,6 +11,7 @@ Item {
     property int sideW: 192
     property int outerR: 128
     property int innerR: 64
+    property bool chamfer: false
     property int grout: 6
     property string fontFamily: "Antonio"
     property int labelSize: 26
@@ -31,6 +32,7 @@ Item {
         sideW: root.sideW
         outerR: root.outerR
         innerR: root.innerR
+        chamfer: root.chamfer
         fontFamily: root.fontFamily
         labelSize: root.labelSize
         labelColor: root.onColor

@@ -143,6 +143,7 @@ Rectangle {
         sideW: root.px(tokens.sideW)
         outerR: root.px(tokens.outerR)
         innerR: root.px(tokens.innerR)
+        chamfer: tokens.chamfer > 0
         grout: tokens.grout
         fontFamily: tokens.displayFamily
         labelSize: tokens.sizeLabel
