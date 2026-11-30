@@ -33,7 +33,7 @@ hint = "install python 3"
 [[optional]]
 name = "qsb"
 test = ["sh", "-c", "command -v qsb >/dev/null || test -x \"${QSB:-/usr/lib/qt6/bin/qsb}\""]
-note = "the build compiles the frame's shaders again for your Qt; without it the frame uses the compiled copies the set ships"
+note = "the build compiles a shader again when its source has changed or your Qt cannot read the shipped copy; without it the frame uses the compiled copies the set ships"
 hint = "install the Qt 6 shader tools, or set QSB to the qsb program"
 
 [[optional]]

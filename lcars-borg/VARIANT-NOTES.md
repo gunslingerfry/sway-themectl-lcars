@@ -1,6 +1,6 @@
 # lcars-borg
 
-The greens here are measured from stills of Borg displays as they appear on screen. Each was taken from a screencap by reducing the lit part of the display to its nine commonest colours and reading off the one that plays the part named. Nothing of the stills is included in the set: only the colour values. Stills are compressed and graded, so each value is true to that frame and no closer. `color`, `role`, `palette`, and part of `geometry` are overridden; fonts and effects come from `lcars`.
+The greens here are measured from stills of Borg displays as they appear on screen. Each was taken from a screencap by reducing the lit part of the display to its nine commonest colours and reading off the one that plays the part named. Nothing of the stills is included in the set: only the colour values. Stills are compressed and graded, so each value is true to that frame and no closer. `color`, `role`, `labels`, `relabel`, the ship in `wallpaper`, part of `geometry`, and the `shift` effect are overridden; fonts and the other effects come from `lcars`.
 Key names are the parent's: a colour key is a *slot* (`orange` = primary frame, `butterscotch` = secondary, `violet` = tertiary, `lilac` = quaternary, `almond` = label text, `barley` = sidebar warm block, `mauve` = decorative block, `periwinkle` = link, `slate` = dim/inactive, `red` = error, `mars` = urgent, `sunflower` = warning, `white` = body).
 Contrast is against black, which is what these colours are drawn on in this theme. Text should reach 4.5:1.
 

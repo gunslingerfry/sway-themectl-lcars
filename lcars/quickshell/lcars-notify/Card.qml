@@ -136,6 +136,7 @@ Item {
                 width: parent.width
                 visible: text !== ""
                 text: root.entry.summary
+                textFormat: Text.PlainText      // the sender's words, shown as written
                 color: Theme.color("almond")
                 font.family: Theme.displayFamily
                 font.hintingPreference: Font.PreferFullHinting
@@ -159,7 +160,12 @@ Item {
                 wrapMode: Text.WordWrap
                 maximumLineCount: 4
                 elide: Text.ElideRight
-                onLinkActivated: link => Qt.openUrlExternally(link)
+                // A sender chooses the address: only web links are opened.
+                onLinkActivated: link => {
+                    if (/^https?:\/\//i.test(link)) {
+                        Qt.openUrlExternally(link);
+                    }
+                }
             }
 
             Meter {

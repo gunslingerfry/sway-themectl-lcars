@@ -40,6 +40,7 @@ PanelWindow {
                 verticalCenter: parent.verticalCenter
             }
             text: root.muted ? "Muted" : root.label
+            textFormat: Text.PlainText
             color: root.muted ? Theme.role("warning") : Theme.color("almond")
             font.family: Theme.displayFamily
             font.hintingPreference: Font.PreferFullHinting

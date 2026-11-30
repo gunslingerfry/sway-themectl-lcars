@@ -10,7 +10,7 @@ import QtQuick
 //
 // Two halves, keep both when editing this file:
 //   READ  (wallpaper builder): preset, wallpaper, fps, warp, sweep, drift, driftDepth, driftPeriod,
-//                              grain, redalert, lockfx, batteryLow.
+//                              redalert, lockfx, batteryLow.
 //   READ  (Surge):             shift, shiftPeriod, shiftFade. No preset touches these: only a
 //                              theme's tokens or `fx set` turn the sidebar's colour walk on.
 //   WRITE (frame-fx builder):  setPreset(), toggle(), setValue(), snapshot(); persists overrides to
@@ -36,11 +36,10 @@ Singleton {
             "sweep": false,
             "drift": false,
             "redalert": true,
-            "lockfx": false,
-            "grain": false
+            "lockfx": false
         }
     })
-    readonly property var flagKeys: ["warp", "sweep", "drift", "grain", "redalert", "lockfx", "battery_low", "strain", "shift"]
+    readonly property var flagKeys: ["warp", "sweep", "drift", "redalert", "lockfx", "battery_low", "strain", "shift"]
     readonly property var numberKeys: ["fps", "drift_depth", "drift_period", "strain_gain", "shift_period", "shift_fade"]
     property var overrides: ({})
     property bool pending: false
@@ -57,7 +56,6 @@ Singleton {
     readonly property real driftPeriod: number("drift_period", 4, 1, 120)
     readonly property bool strain: flag("strain", true)                    // drift deepens with sustained CPU load
     readonly property real strainGain: number("strain_gain", 1, 0, 3)     // depth multiplier reached at full load
-    readonly property bool grain: flag("grain", false)
     readonly property bool redalert: flag("redalert", true)
     readonly property bool lockfx: flag("lockfx", true)
     readonly property bool batteryLow: flag("battery_low", true)   // low preset while on battery
@@ -108,7 +106,6 @@ Singleton {
             "drift_period": driftPeriod,
             "strain": strain,
             "strain_gain": strainGain,
-            "grain": grain,
             "redalert": redalert,
             "lockfx": lockfx,
             "battery_low": batteryLow,

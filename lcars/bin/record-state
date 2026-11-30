@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Prints the screen recording state now and again each time it changes, one line each: the lines
 # record-screend keeps for this sway session in $XDG_RUNTIME_DIR/lcars-record/<WAYLAND_DISPLAY>/state
 # (0, or 1 SINCE [X Y WIDTH HEIGHT]).

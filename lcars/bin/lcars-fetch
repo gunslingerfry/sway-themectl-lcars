@@ -128,6 +128,8 @@ def main() -> int:
     variant = theme.get("name", "").removeprefix("lcars").removeprefix("-").upper()
     title = f" LCARS{' ' + variant if variant else ''} · {host} "
 
+    data = rows(gather())       # before anything is printed: without fastfetch this stops here
+
     # Header: elbow corner, three bar segments, the title on the last one.
     segments = [(primary, width - SIDE - 30), (cycle[1], 8), (cycle[0], 20)]
     line = f"{fg(primary)}{top_outer}{bg(primary)}{' ' * (SIDE - 1)}"
@@ -137,7 +139,6 @@ def main() -> int:
     print("\n " + line)
     print(f" {bg(primary)}{' ' * SIDE}{RESET}{fg(primary)}{top_inner}{RESET}")
 
-    data = rows(gather())
     metered = max((len(value) for _, value, usage in data if usage is not None), default=0)
     for index, (label, value, usage) in enumerate(data):
         tone = cycle[index % len(cycle)]

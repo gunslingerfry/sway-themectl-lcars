@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Manual lock (keybinding, power menu): locks the screen, switches outputs off after 300 s of
 # inactivity while locked, and stops that timer once the session is unlocked.
 set -euo pipefail

@@ -16,7 +16,9 @@ QtObject {
     readonly property string appIcon: source ? source.appIcon : (fake.appIcon ?? "")
     readonly property string image: source ? source.image : (fake.image ?? "")
     readonly property string summary: source ? source.summary : (fake.summary ?? "")
-    readonly property string body: source ? source.body : (fake.body ?? "")
+    // The sender's text with its img tags taken out. The card shows a body as styled text, which
+    // could otherwise load whatever address such a tag names.
+    readonly property string body: withoutImages(source ? source.body : (fake.body ?? ""))
     readonly property int urgency: source ? source.urgency : (fake.urgency ?? NotificationUrgency.Normal)
     readonly property bool resident: source ? source.resident : (fake.resident ?? false)
     readonly property bool ephemeral: source ? source.transient : (fake.transient ?? false)
@@ -96,5 +98,17 @@ QtObject {
                 root.dismiss();
             }
         }
+    }
+
+    // `text` with every img tag removed, closed or not. It goes round until nothing changes,
+    // since taking one tag out can join the text either side of it into another.
+    function withoutImages(text) {
+        let out = String(text);
+        let before;
+        do {
+            before = out;
+            out = out.replace(/<img\b[^>]*>?/gi, "");
+        } while (out !== before);
+        return out;
     }
 }

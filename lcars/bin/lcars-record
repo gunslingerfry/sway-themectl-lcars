@@ -11,11 +11,12 @@
 # their names, in date(1)'s format: the default is %Y-%m-%d_%H-%M-%S.
 # LCARS_RECORD_AREA gives the area as slurp would print it, "X,Y WxH", and slurp is not asked.
 #
-# LCARS_RECORD_AUDIO chooses the sound:
+# LCARS_RECORD_AUDIO chooses the sound. Unset, the active theme's `recording.audio` token does
+# (generated/lcars-record.conf), and that is `none` unless your overlay says otherwise:
 #   mic      the default input
 #   playing  what the default output is playing (needs pactl)
 #   both     the two mixed, as for both sides of a call (needs PipeWire's pactl and pw-link)
-#   none     no sound, which is also what you get with it unset
+#   none     no sound
 # For `both`, an input that mixes the two is made for the length of the recording and removed when
 # it ends; it never appears as an output. It is fed by the input and the output that were the
 # defaults when the recording began. One left behind by a run that was killed is removed by the
@@ -120,14 +121,22 @@ fi
 exec 8> "$runtime/start.lock"
 flock -n 8 || exit 0
 
-sound=${LCARS_RECORD_AUDIO:-none}
+# The sound: what the environment says, else the active theme's token, else none.
+sound=none
+settings=$HOME/.config/themes/active/generated/lcars-record.conf
+if [[ -r $settings ]]; then
+    while IFS='=' read -r key value; do
+        [[ $key == audio && -n $value ]] && sound=$value
+    done < "$settings"
+fi
+sound=${LCARS_RECORD_AUDIO:-$sound}
 needed=(wf-recorder)
 [[ -n ${LCARS_RECORD_AREA:-} ]] || needed+=(slurp)
 case $sound in
     none | mic) ;;
     playing) needed+=(pactl) ;;
     both) needed+=(pactl pw-link) ;;
-    *) refuse "LCARS_RECORD_AUDIO is '$sound': it can be mic, playing, both, or none" ;;
+    *) refuse "the sound to record is '$sound': LCARS_RECORD_AUDIO, or the recording.audio token, can be mic, playing, both, or none" ;;
 esac
 for program in "${needed[@]}"; do
     command -v "$program" > /dev/null || refuse "$program is not installed"

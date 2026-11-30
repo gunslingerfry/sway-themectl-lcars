@@ -7,7 +7,7 @@ import ".."
 // A thin bar of icon buttons, each running a command. The block's title names the button under
 // the pointer.
 //
-// The built-in buttons take screenshots with grimshot (saved to ~/Pictures and copied), and start
+// The built-in buttons take screenshots with grimshot (saved where grimshot saves, and copied), and start
 // and stop a screen recording of an area (bin/lcars-record, with wf-recorder and slurp).
 // A button whose program is missing is left out, and with no button left the block is hidden.
 //
@@ -63,7 +63,8 @@ Block {
             "icon": icon,
             "label": label,
             "command": ["grimshot", "--notify", "savecopy", target],
-            "needs": "grimshot"
+            // grimshot picks an area or a window with slurp
+            "needs": target === "area" || target === "window" ? ["grimshot", "slurp"] : "grimshot"
         };
     }
 

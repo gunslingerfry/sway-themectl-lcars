@@ -21,6 +21,7 @@ Rectangle {
 
         anchors.centerIn: parent
         text: root.text
+        textFormat: Text.PlainText      // a pill may hold a sender's words: an app name, an action
         color: Theme.role("text_on_color")
         font.family: Theme.displayFamily
         font.hintingPreference: Font.PreferFullHinting

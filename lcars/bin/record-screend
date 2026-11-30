@@ -10,6 +10,9 @@
 # The file is replaced whole on every change. record-state, beside this script, prints it now and
 # on each change. The same lines go to this script's standard output.
 # Usage: record-screend   (runs until killed; exits at once if the session has one already)
+#
+# The first line names bash by its path on purpose. bin/lcars-record signals this daemon by its
+# process name, and a script started through `env` runs under the name `bash`.
 # The theme starts it as a process when wf-recorder is installed.
 # lcars-record writes the id of its wf-recorder to `recorder` in the session's directory, and
 # signals the id this daemon writes to `daemon` there: SIGUSR1 once wf-recorder has started and

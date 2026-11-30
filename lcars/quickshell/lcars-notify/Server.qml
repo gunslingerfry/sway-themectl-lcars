@@ -136,7 +136,7 @@ Scope {
         bodySupported: true
         bodyMarkupSupported: true
         bodyHyperlinksSupported: true
-        bodyImagesSupported: true
+        bodyImagesSupported: false      // a body's img tags are dropped (Entry.qml), and all else a sender writes is plain text
         actionsSupported: true
         actionIconsSupported: true
         imageSupported: true
@@ -178,11 +178,14 @@ Scope {
     Process {
         id: busOwner
 
-        command: ["sh", "-c", "busctl --user status org.freedesktop.Notifications 2>&1 | grep -E '^(PID|Comm)='"]
+        command: ["sh", "-c", "command -v busctl > /dev/null || { echo unknown; exit 0; }; busctl --user status org.freedesktop.Notifications 2>&1 | grep -E '^(PID|Comm)='"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const pid = (text.match(/^PID=(\d+)/m) ?? [])[1];
                 const comm = (text.match(/^Comm=(.*)$/m) ?? [])[1];
+                if (text.trim() === "unknown") {
+                    return;     // no busctl here to ask who holds the name
+                }
                 if (!pid) {
                     console.warn("lcars-notify: org.freedesktop.Notifications has no owner; this server could not register it");
                 } else if (Number(pid) === Quickshell.processId) {

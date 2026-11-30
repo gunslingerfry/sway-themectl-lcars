@@ -19,6 +19,8 @@ Item {
     property real alpha: 0.3
 
     // 32x32 white streak, 2 px core with a soft edge, transparent tail on the left and bright head on the right.
+    // Drawn for this set, by:
+    //   magick -size 32x32 xc:white -alpha set -channel A -fx 'i/(w-1)*exp(-pow((j-15.5)/0.9,2))' +channel -strip PNG32:streak.png
     readonly property url streak: Qt.resolvedUrl("streak.png")
 
     visible: running

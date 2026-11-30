@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Toggles the LCARS launcher in the running shell.
-# A rofi menu already up in this sway session, such as an emoji or clipboard picker, is closed
-# first, so nothing stacks over the apps list.
+# A rofi menu of your own that is up in this sway session is closed first, so nothing stacks over
+# the apps list. The set's own pages are not rofi's, and close one another.
 set -euo pipefail
 
 here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")

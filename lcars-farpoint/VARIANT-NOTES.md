@@ -1,6 +1,6 @@
 # lcars-farpoint
 
-Source: trekcolors `lcars_2357` (https://github.com/leonawicz/trekcolors, under the MIT licence); body white, red, and mars from the `lcars` theme, see the table. Only `color`, `role`, and `palette` are overridden; geometry, fonts and effects come from `lcars`.
+Source: trekcolors `lcars_2357` (https://github.com/leonawicz/trekcolors, under the MIT licence); body white, red, and mars from the `lcars` theme, see the table. Only `color`, `role`, and the ship in `wallpaper` are overridden; geometry, fonts and effects come from `lcars`.
 Key names are the parent's: a colour key is a *slot* (`orange` = primary frame, `butterscotch` = secondary, `violet` = tertiary, `lilac` = quaternary, `almond` = label text, `barley` = sidebar warm block, `mauve` = decorative block, `periwinkle` = link, `slate` = dim/inactive, `red` = error, `mars` = urgent, `sunflower` = warning, `white` = body).
 Black-on-fill contrast: a block fill carries black labels, so it should be at least 4.5:1 unless noted. Ratios below are black text on the fill.
 

@@ -45,6 +45,7 @@ Item {
                 visible: !input.text && !input.activeFocus
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.placeholder
+                textFormat: Text.PlainText
                 color: Theme.role("text_dim")
                 font: input.font
             }
