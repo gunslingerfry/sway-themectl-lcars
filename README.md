@@ -209,6 +209,8 @@ systemctl --user mask mako.service swaync.service
 busctl --user status org.freedesktop.Notifications | grep Comm    # qs is the set's server
 ```
 
+The notification centre survives a restart of the server. It saves its entries, with their text, to `~/.local/state/lcars/notify-history.json`, which only you can read, as the server makes both the file and its directory private at each start, and the next start brings them back, read or unread as they were. An entry that comes back has no action buttons, since its sender is no longer listening for them, and a very long body is cut at 2000 characters. A notification that its sender marked transient is never saved. The `notifications.history` token sets how many entries the file keeps: the default is 100, and 0 keeps none.
+
 ## Apply a theme
 
 ```sh
@@ -280,6 +282,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
   "cursor": { "theme": "Adwaita", "size": 32 },
   "terminal": { "float": "foot --app-id floating" },
   "recording": { "audio": "both" },
+  "notifications": { "history": 20 },
   "labels": { "host": "WORKSTATION" }
 }
 ```
@@ -293,6 +296,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `cursor` | `theme` and `size` of the mouse cursor. They reach your sway configuration as `$my_cursor` and `$my_cursor_size`, and the GTK settings files. The defaults are `default` and 24. |
 | `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
 | `recording.audio` | The sound a screen recording takes: `none` (the default), `mic`, `playing`, or `both`. See [Sound in a recording](#launcher-menus-screenshots-and-recording). |
+| `notifications.history` | How many notifications the server saves, with their text, to bring back after a restart. The default is 100, and 0 saves none. See [Notifications](#notifications). |
 | `labels` | Replaces frame text: `host` (the host name wherever it is shown; empty keeps the real one), `top_left`, `top_right`, `registry`, `locked`, and `recording` (the word on the recording clock). `"time": "unix"` shows seconds since the epoch in the clock corner. |
 | `relabel` | Renames a block's title, in capitals: `{ "CPU": "PROCESSING POWER" }`. `lcars-borg` uses this. |
 | `effects` | Starting values for the [effects](#effects). |
