@@ -17,10 +17,19 @@ Item {
     readonly property int faceRadius: 2 * Theme.geometry("radius")
     readonly property int summarySize: Theme.font("size_label")
     readonly property int bodySize: 16
-    readonly property string iconSource: entry.image || appIconSource()
+    // The card's picture: the notification's own image, else its sender's icon.
+    readonly property string iconSource: installed(entry.image) || appIconSource()
     readonly property var visibleActions: entry.actions.filter(a => a.identifier !== "default")
 
     implicitHeight: face.implicitHeight
+
+    // `source`, or "" when it names an icon that no installed icon theme has. Quickshell hands
+    // an image given by icon name over as image://icon/<name> without looking, and draws a
+    // magenta stand-in for one that is not there.
+    function installed(source) {
+        const themed = "image://icon/";
+        return source.startsWith(themed) ? Quickshell.iconPath(source.slice(themed.length), true) : source;
+    }
 
     function appIconSource() {
         if (!entry.appIcon) {
