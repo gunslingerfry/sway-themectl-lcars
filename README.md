@@ -202,6 +202,13 @@ The frame draws its own wallpaper, so you need no wallpaper program. The set pai
 
 The set's notification server takes the `org.freedesktop.Notifications` name. Stop mako, dunst, or any other daemon first. While another daemon holds the name, the set's server waits and takes it over when it is released.
 
+A daemon that is only installed can take the name too. mako and swaync each install a D-Bus service for it, so a notification that arrives while the set's server is not up, at login or during a restart, starts one of them, and it keeps the name. Mask the unit of each one you have installed, then check who holds the name:
+
+```sh
+systemctl --user mask mako.service swaync.service
+busctl --user status org.freedesktop.Notifications | grep Comm    # qs is the set's server
+```
+
 ## Apply a theme
 
 ```sh
@@ -680,7 +687,7 @@ Then read what the programs said. Each Quickshell process keeps a log, and sway-
 | What a program printed when it was started | `~/.local/state/sway-themectl/process-logs/<name>.log` |
 | What `apply` and `rollback` did, line by line | `~/.local/state/sway-themectl/journal.log` |
 
-Nothing at all after you log in, though `sway-themectl apply` from a terminal works: sway did not find `sway-themectl` on its own `PATH`. Give the `exec` line in your sway configuration the full path, as [Hook it into sway](#hook-it-into-sway) says. A frame that never appears otherwise is most often Quickshell failing to start, and the reason is in `process-logs/`. A block that is missing from the sidebar is most often hidden on purpose: [When a program is missing](#when-a-program-is-missing) lists why.
+Nothing at all after you log in, though `sway-themectl apply` from a terminal works: sway did not find `sway-themectl` on its own `PATH`. Give the `exec` line in your sway configuration the full path, as [Hook it into sway](#hook-it-into-sway) says. A frame that never appears otherwise is most often Quickshell failing to start, and the reason is in `process-logs/`. Notifications that look like another program's, or a notification centre that stays empty, mean another daemon holds the name: see [Notifications](#notifications). A block that is missing from the sidebar is most often hidden on purpose: [When a program is missing](#when-a-program-is-missing) lists why.
 
 ## Colours for other programs
 
