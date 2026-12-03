@@ -10,27 +10,46 @@ session, <dir>/<session id>.json, that bin/lcars-agents reads:
     doing    the tool it is running now, with the command, file, or pattern it runs on
     wants    the tool call it is asking your permission for: the command itself, never the
              session's own description of it
+    asks     the question it is waiting for you to answer, or the plan it wants approved
     last     the first line of the message its last turn ended with
     title    the session's title, if you gave it one
     mode     its permission mode, in Claude Code's word ("default", "plan", "auto", ...)
     model    the model it started with, when Claude Code said
-    began    when its turn began, in milliseconds since the epoch
-    tools    how many tool calls that turn has made
+    began    when its turn began                                  \
+    waited   when it began to wait for you, 0 when it is not       } milliseconds since the epoch
+    rested   when its last turn ended                              }
+    compacting  when a compaction began, 0 when none is running   /
+    took     how long its last turn took, in milliseconds
+    woken    true when a background task reporting back began the turn, not a prompt of yours
+    tools    how many tool calls the turn has made, its subagents' included
+    failed   how many of them failed
+    subs     the subagents it has running: their ids, each with its kind
     tasks    how many background tasks it had running when its last turn ended
-    at       when a hook event last changed anything above, in milliseconds since the epoch;
-             an event that changes nothing leaves it alone
+    kinds    what kind each of those was ("shell", "subagent", "workflow", ...)
+    at       when the file was last written, in milliseconds since the epoch
 By event:
     SessionStart         sets title and model. A new or cleared session forgets everything else;
-                         a resumed one forgets doing and wants; a compaction changes nothing more
-    UserPromptSubmit     sets title, asked, and began; clears doing, wants, last, tools, and tasks
-    PreToolUse           sets doing, counts the call, and clears another call's wants
+                         a resumed one forgets what it was in the middle of; one that follows a
+                         compaction only ends the compaction
+    UserPromptSubmit     begins a turn: sets title, asked, began, and woken, and clears what the
+                         turn before left. A background task's report is not taken for a prompt
+                         of yours: asked stays
+    PreToolUse           counts the call. From the session itself, not a subagent: sets doing,
+                         and asks when the call is a question or a plan for you
     PermissionRequest    sets wants
     PostToolUse, PostToolUseFailure, PermissionDenied
-                         clear doing and wants where they are this call's own
-    Stop, StopFailure    set last and tasks; clear doing and wants
+                         clear doing, wants, and asks where they are this call's own; a failure
+                         is counted
+    SubagentStart, SubagentStop
+                         add a subagent to subs, and take it out
+    PreCompact, PostCompact
+                         set compacting, and clear it
+    Stop, StopFailure    end a turn: set last, rested, took, tasks, and kinds, and clear doing,
+                         wants, asks, and compacting
     SessionEnd           empties the file and marks it ended, so that an event which arrives
                          late cannot bring the session's words back
-Every one of them but SessionEnd also sets mode. Any other event changes nothing.
+Every one of them but SessionEnd also sets mode, unless it comes from a subagent. Any other event
+changes nothing, and an event that changes nothing is not written.
 
 It only observes: it prints nothing, and it exits 0 whatever happens, so it can never hold up or
 change a session. It reads nothing but the event it is handed.
@@ -55,6 +74,8 @@ from pathlib import Path
 LIMIT = 200                 # characters kept of any one line
 STALE = 2 * 24 * 3600       # seconds after which an untouched file is dropped
 ENDED = 60                  # seconds an ended session's file is kept, to turn late events away
+ASKING = ("AskUserQuestion", "ExitPlanMode")       # the tools that put something to you
+REPORT = "<task-notification"                      # how a background task's report to its session begins
 
 
 def home_dir() -> Path:
@@ -147,13 +168,34 @@ def locked(given, change) -> None:
         os.close(lock)
 
 
+def question(event: dict) -> str:
+    """What a call of one of the ASKING tools puts to you, in one line."""
+    given = event.get("tool_input")
+    given = given if isinstance(given, dict) else {}
+    if event.get("tool_name") == "ExitPlanMode":
+        plan = line(given.get("plan")).lstrip("# ")
+        return f"Approve the plan: {plan}" if plan else "Approve the plan"
+    asked = given.get("questions")
+    asked = [item.get("question") for item in asked if isinstance(item, dict)] if isinstance(asked, list) else []
+    asked = [line(text) for text in asked if line(text)]
+    return (asked[0] + (f" (and {len(asked) - 1} more)" if len(asked) > 1 else "")) if asked else "A question"
+
+
+def count(note: dict, key: str) -> int:
+    return note[key] if isinstance(note.get(key), int) and not isinstance(note.get(key), bool) else 0
+
+
 def note_event(event: dict, directory: Path, path: Path) -> None:
     """Bring the session's file at path up to date with one hook event. The caller holds the lock."""
     kind = event.get("hook_event_name")
     note = read(path)
-    before = dict(note)
+    before = dict(note, subs=dict(note["subs"])) if isinstance(note.get("subs"), dict) else dict(note)
     if note.get("ended") and kind not in ("SessionStart", "UserPromptSubmit"):
         return                                  # a late event from a session that has ended
+    now = int(time.time() * 1000)
+    inner = event.get("agent_id") if isinstance(event.get("agent_id"), str) else ""   # the subagent it is from
+    asking = not inner and event.get("tool_name") in ASKING
+    subs = note["subs"] if isinstance(note.get("subs"), dict) else {}
     if kind == "SessionEnd":
         if not path.exists():
             return
@@ -162,43 +204,72 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
         note.pop("ended", None)
         source = event.get("source")
         if source == "resume":
-            note.update(doing="", wants="", tools=0, tasks=0, began=0)
-        elif source != "compact":               # a compaction comes in the middle of a session
+            note.update(doing="", wants="", asks="", waited=0, tools=0, failed=0, tasks=0, kinds=[], began=0,
+                        compacting=0, subs={})
+        elif source == "compact":               # a compaction comes in the middle of a session
+            note["compacting"] = 0
+        else:
             note = {}
         if isinstance(event.get("model"), str):
             note["model"] = line(event["model"])
     elif kind == "UserPromptSubmit":
         note.pop("ended", None)
-        note.update(asked=line(event.get("prompt")), doing="", wants="", last="", tools=0, tasks=0,
-                    began=int(time.time() * 1000))
+        woken = line(event.get("prompt")).startswith(REPORT)
+        note.update(doing="", wants="", asks="", waited=0, last="", tools=0, failed=0, tasks=0, kinds=[], began=now,
+                    compacting=0, woken=woken)
+        if not woken:
+            note["asked"] = line(event.get("prompt"))
     elif kind == "PreToolUse":
-        note["doing"] = tool(event)
-        count = note.get("tools")
-        note["tools"] = (count if isinstance(count, int) else 0) + 1
-        if note.get("wants") and note["wants"] != tool(event, exact=True):
-            note["wants"] = ""                  # an earlier call's request, answered with a no
+        note["tools"] = count(note, "tools") + 1
+        if not inner:
+            note["doing"] = tool(event)
+        if asking:
+            note.update(asks=question(event), waited=now)
+        if note.get("wants") and note.get("wants_by", "") == inner and note["wants"] != tool(event, exact=True):
+            note["wants"] = ""                  # its own earlier request, answered with a no
     elif kind == "PermissionRequest":
-        note["wants"] = tool(event, exact=True)
+        note.update(wants=tool(event, exact=True), wants_by=inner, waited=now)
     elif kind in ("PostToolUse", "PostToolUseFailure", "PermissionDenied"):
-        if note.get("doing") == tool(event):
+        if not inner and note.get("doing") == tool(event):
             note["doing"] = ""
         if note.get("wants") == tool(event, exact=True):
             note["wants"] = ""
+        if asking:
+            note["asks"] = ""
+        if kind == "PostToolUseFailure":
+            note["failed"] = count(note, "failed") + 1
+    elif kind == "SubagentStart":
+        if inner and len(subs) < 200:
+            note["subs"] = dict(subs, **{inner: line(event.get("agent_type")) or "subagent"})
+    elif kind == "SubagentStop":
+        note["subs"] = {name: sort for name, sort in subs.items() if name != inner}
+    elif kind == "PreCompact":
+        note["compacting"] = now
+    elif kind == "PostCompact":
+        note["compacting"] = 0
     elif kind in ("Stop", "StopFailure"):
         running = event.get("background_tasks")
-        note.update(doing="", wants="", tasks=len(running) if isinstance(running, list) else 0,
+        running = [item for item in running if isinstance(item, dict)] if isinstance(running, list) else []
+        kinds = [line(item.get("type")) or "task" for item in running][:50]
+        if not set(kinds) & {"subagent", "workflow", "teammate"}:
+            note["subs"] = {}                   # none can still be running
+        began = count(note, "began")
+        note.update(doing="", wants="", asks="", compacting=0, tasks=len(running), kinds=kinds, rested=now,
+                    took=now - began if began else 0,
                     last=line(event.get("last_assistant_message")) or line(event.get("error")))
     else:
         return
+    if not note.get("wants") and not note.get("asks") and kind != "SessionEnd":
+        note["waited"] = 0
     if kind in ("SessionStart", "UserPromptSubmit") and line(event.get("session_title")):
         note["title"] = line(event["session_title"])
-    if kind != "SessionEnd" and isinstance(event.get("permission_mode"), str):
+    if kind != "SessionEnd" and not inner and isinstance(event.get("permission_mode"), str):
         note["mode"] = line(event["permission_mode"])
     if kind in ("SessionStart", "SessionEnd"):
         sweep(directory, path)
     if note == before and path.exists():
-        return                                  # nothing changed; `at` keeps the time of the last change
-    note["at"] = int(time.time() * 1000)
+        return                                  # nothing changed
+    note["at"] = now
     write(path, note)
 
 

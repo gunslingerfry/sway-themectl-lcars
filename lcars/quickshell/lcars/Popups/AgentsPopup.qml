@@ -9,11 +9,12 @@ import ".."
 // session is tinted in its state's colour, the block's own (Agents.stateTone); an idle one has
 // no tint and the card's usual colours.
 // Where bin/lcars-agent-hook is set up in Claude Code, a session also shows what that script
-// has noted: its title, what it wants your permission for while it waits, the tool it is running
-// while it works, your last prompt to it, and how its last turn ended once it is no longer
-// working. Each of those takes one line, cut short where it is longer; a click on a session
-// opens its entry to show them, and its directory, in full, with a last line for how long it
-// has run and its process id. A second click shuts it.
+// has noted: its title, what it wants your permission for or asks you while it waits, the tool
+// it is running while it works, your last prompt to it, and how its last turn ended once it is
+// no longer working. Each of those takes one line, cut short where it is longer; a click on a
+// session opens its entry to show them, and its directory, in full, with the kinds of its
+// subagents and background tasks and a last line for how long it has run and its process id.
+// A second click shuts it. Beside the directory stands its git branch.
 // Everything comes from the anchored Agents block (lines, sessions, waiting, word()); a list
 // taller than half the screen scrolls.
 CardOverlay {
@@ -32,16 +33,29 @@ CardOverlay {
     readonly property int maxListHeight: Math.round((screen?.height ?? 1080) / 2)
     readonly property int listHeight: Math.max(lineHeight, Math.min(column.implicitHeight, maxListHeight))
 
-    // How long ago `started` (ms since the epoch) was, as 3D 04H, 5H 12M, or 9M.
-    function age(started) {
-        if (!(started > 0)) {
-            return "--";
-        }
-        const minutes = Math.max(0, Math.floor((Date.now() - started) / 60000));
+    // A length of time in milliseconds as 3D 04H, 5H 12M, or 9M; with `fine`, under an hour as
+    // 1M 20S or 45S.
+    function lasted(ms, fine) {
+        const seconds = Math.max(0, Math.floor(ms / 1000));
+        const minutes = Math.floor(seconds / 60);
         const days = Math.floor(minutes / 1440);
         const hours = Math.floor(minutes % 1440 / 60);
         const two = n => (n < 10 ? "0" : "") + n;
-        return days > 0 ? days + "D " + two(hours) + "H" : hours > 0 ? hours + "H " + two(minutes % 60) + "M" : minutes + "M";
+        if (days > 0) {
+            return days + "D " + two(hours) + "H";
+        }
+        if (hours > 0) {
+            return hours + "H " + two(minutes % 60) + "M";
+        }
+        if (fine) {
+            return minutes > 0 ? minutes + "M " + two(seconds % 60) + "S" : seconds + "S";
+        }
+        return minutes + "M";
+    }
+
+    // How long ago `started` (ms since the epoch) was.
+    function age(started, fine) {
+        return started > 0 ? lasted(Date.now() - started, fine) : "--";
     }
 
     // A permission mode, from Claude Code's name for it.
@@ -56,16 +70,23 @@ CardOverlay {
         })[mode] ?? "";
     }
 
-    // A session's line of status: how long it has been in its state, its permission mode, the
-    // tool calls of its turn, the background tasks it left running, and its model, each only
-    // where the hook has noted it. With none of them, how long the session has run.
+    // A session's line of status, each part only where the hook has noted it: how long it has
+    // been compacting, working, waiting for you, or at rest; its subagents; the tool calls of its
+    // turn and how many failed; the background tasks it left running; whether a task's report
+    // and not a prompt began the turn; its permission mode; how long its last turn took; and its
+    // model. With none of them, how long the session has run.
     function detail(s) {
-        const since = s.state === "working" ? s.began : s.at;
         const parts = [
-            since > 0 ? (s.state || "") + " " + age(since) : "",
-            modeWord(s.mode),
-            s.tools > 0 ? s.tools + (s.tools === 1 ? " tool call" : " tool calls") : "",
+            s.compacting > 0 ? "compacting " + age(s.compacting, true)
+                : s.state === "working" ? (s.began > 0 ? "working " + age(s.began) : "")
+                : s.state === "waiting" ? (s.waited > 0 ? "waiting " + age(s.waited) : "")
+                : s.rested > 0 ? (s.state || "idle") + " " + age(s.rested) : "",
+            s.agents > 0 ? s.agents + (s.agents === 1 ? " subagent" : " subagents") : "",
+            s.tools > 0 ? s.tools + (s.tools === 1 ? " tool call" : " tool calls") + (s.failed > 0 ? ", " + s.failed + " failed" : "") : "",
             s.state !== "working" && s.tasks > 0 ? s.tasks + " in background" : "",
+            s.woken ? "woken by a task" : "",
+            modeWord(s.mode),
+            s.state !== "working" && s.took > 0 ? "last turn " + lasted(s.took, true) : "",
             s.model ? s.model.replace(/^claude-/, "") : ""
         ].filter(part => part !== "");
         if (parts.length === 0) {
@@ -184,6 +205,9 @@ CardOverlay {
                         if (s.state === "waiting" && s.waits === "permission prompt" && s.wants) {
                             out.push({ "label": "Wants", "text": s.wants, "lit": true });
                         }
+                        if (s.state === "waiting" && s.asks) {
+                            out.push({ "label": "Asks", "text": s.asks, "lit": true });
+                        }
                         if (s.state === "working" && s.doing) {
                             out.push({ "label": "Now", "text": s.doing, "lit": true });
                         }
@@ -192,6 +216,12 @@ CardOverlay {
                         }
                         if (s.state !== "working" && s.last) {
                             out.push({ "label": "Last", "text": s.last, "lit": false });
+                        }
+                        if (open && s.agent_types) {
+                            out.push({ "label": "Agents", "text": s.agent_types, "lit": false });
+                        }
+                        if (open && s.task_types && s.state !== "working") {
+                            out.push({ "label": "Tasks", "text": s.task_types, "lit": false });
                         }
                         return out;
                     }
@@ -325,20 +355,48 @@ CardOverlay {
                             }
                         }
 
-                        // Where it works: shown as written, since a path's capitals matter.
-                        Text {
+                        // Where it works, and on which branch: shown as written, since their capitals matter.
+                        Item {
                             width: parent.width
-                            height: line.open ? Math.max(root.lineHeight, contentHeight + 5) : root.lineHeight
-                            verticalAlignment: Text.AlignVCenter
-                            text: line.session ? (line.session.cwd || "--") : ""
-                            textFormat: Text.PlainText
-                            color: Theme.role("text_body")
-                            opacity: 0.85
-                            wrapMode: line.open ? Text.WrapAnywhere : Text.NoWrap
-                            elide: line.open ? Text.ElideNone : Text.ElideLeft
-                            font.family: Theme.font("mono")
-                            font.hintingPreference: Font.PreferFullHinting
-                            font.pixelSize: 13
+                            height: line.open ? Math.max(root.lineHeight, where.contentHeight + 5) : root.lineHeight
+
+                            Text {
+                                id: where
+
+                                anchors {
+                                    left: parent.left
+                                    right: twig.left
+                                    rightMargin: twig.visible ? root.grout : 0
+                                }
+                                height: parent.height
+                                verticalAlignment: Text.AlignVCenter
+                                text: line.session ? (line.session.cwd || "--") : ""
+                                textFormat: Text.PlainText
+                                color: Theme.role("text_body")
+                                opacity: 0.85
+                                wrapMode: line.open ? Text.WrapAnywhere : Text.NoWrap
+                                elide: line.open ? Text.ElideNone : Text.ElideLeft
+                                font.family: Theme.font("mono")
+                                font.hintingPreference: Font.PreferFullHinting
+                                font.pixelSize: 13
+                            }
+
+                            Text {
+                                id: twig
+
+                                anchors.right: parent.right
+                                visible: text !== ""
+                                width: visible ? Math.min(implicitWidth, parent.width / 2) : 0
+                                height: root.lineHeight
+                                verticalAlignment: Text.AlignVCenter
+                                text: line.session?.branch ?? ""
+                                textFormat: Text.PlainText
+                                color: Theme.role("text_dim")
+                                elide: Text.ElideMiddle
+                                font.family: Theme.font("mono")
+                                font.hintingPreference: Font.PreferFullHinting
+                                font.pixelSize: 13
+                            }
                         }
 
                         Item {

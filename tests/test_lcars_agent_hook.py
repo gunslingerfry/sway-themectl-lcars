@@ -104,14 +104,15 @@ class AgentHook(unittest.TestCase):
         self.event("PreToolUse", **BASH_RM)                  # the same call again leaves it
         self.assertEqual(self.note()["wants"], "Bash: rm -rf build")
         self.event("PreToolUse", **READ_HOSTS)
-        self.assertEqual(self.note()["wants"], "")
+        self.assertEqual((self.note()["wants"], self.note()["waited"]), ("", 0))
 
     def test_the_end_of_a_turn_notes_its_last_message_and_what_it_left_running(self):
         self.event("PreToolUse", **READ_HOSTS)
         self.event("Stop", last_assistant_message="The build is fixed.\n\nDetails follow.",
                    background_tasks=[{"id": "a", "type": "shell"}, {"id": "b", "type": "workflow"}])
         note = self.note()
-        self.assertEqual((note["doing"], note["wants"], note["last"], note["tasks"]), ("", "", "The build is fixed.", 2))
+        self.assertEqual((note["doing"], note["wants"], note["last"], note["tasks"], note["kinds"]),
+                         ("", "", "The build is fixed.", 2, ["shell", "workflow"]))
         self.event("StopFailure", error="rate_limit")
         self.assertEqual((self.note()["last"], self.note()["tasks"]), ("rate_limit", 0))
 
@@ -125,6 +126,112 @@ class AgentHook(unittest.TestCase):
         self.event("UserPromptSubmit", prompt="x" * 1000)
         self.assertEqual(len(self.note()["asked"]), 200)
         self.assertTrue(self.note()["asked"].endswith("…"))
+
+    # --- who began the turn, and how it went
+
+    def test_a_background_tasks_report_begins_a_turn_without_replacing_your_prompt(self):
+        self.event("UserPromptSubmit", prompt="fix the build")
+        self.event("Stop", last_assistant_message="Started it in the background.")
+        self.event("UserPromptSubmit", prompt="<task-notification>\n<task-id>w1</task-id>\n</task-notification>")
+        note = self.note()
+        self.assertEqual((note["asked"], note["woken"], note["last"]), ("fix the build", True, ""))
+        self.event("UserPromptSubmit", prompt="and now the tests")
+        self.assertEqual((self.note()["asked"], self.note()["woken"]), ("and now the tests", False))
+
+    def test_the_end_of_a_turn_notes_when_it_ended_and_how_long_it_took(self):
+        self.event("UserPromptSubmit", prompt="go")
+        time.sleep(0.05)
+        self.event("Stop", last_assistant_message="Done.")
+        note = self.note()
+        self.assertAlmostEqual(note["rested"], time.time() * 1000, delta=20000)
+        self.assertTrue(40 <= note["took"] < 20000, note["took"])
+
+    def test_a_failed_tool_call_is_counted(self):
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PreToolUse", **BASH_RM)
+        self.event("PostToolUseFailure", **BASH_RM)
+        self.event("PreToolUse", **READ_HOSTS)
+        self.event("PostToolUse", **READ_HOSTS)
+        self.assertEqual((self.note()["tools"], self.note()["failed"]), (2, 1))
+        self.event("UserPromptSubmit", prompt="again")
+        self.assertEqual(self.note()["failed"], 0)
+
+    # --- waiting for you
+
+    def test_a_question_is_noted_until_it_is_answered(self):
+        ask = {"tool_name": "AskUserQuestion",
+               "tool_input": {"questions": [{"question": "Which library?"}, {"question": "And which version?"}]}}
+        self.event("PreToolUse", **ask)
+        note = self.note()
+        self.assertEqual(note["asks"], "Which library? (and 1 more)")
+        self.assertAlmostEqual(note["waited"], time.time() * 1000, delta=20000)
+        self.event("PostToolUse", **ask)
+        self.assertEqual((self.note()["asks"], self.note()["waited"]), ("", 0))
+
+    def test_a_plan_put_up_for_approval_is_noted(self):
+        self.event("PreToolUse", tool_name="ExitPlanMode", tool_input={"plan": "## Refactor auth\n1. Extract"})
+        self.assertEqual(self.note()["asks"], "Approve the plan: Refactor auth")
+        self.event("PreToolUse", tool_name="ExitPlanMode", tool_input={})
+        self.assertEqual(self.note()["asks"], "Approve the plan")
+        self.event("Stop")
+        self.assertEqual((self.note()["asks"], self.note()["waited"]), ("", 0))
+
+    def test_the_wait_is_timed_from_the_permission_request_to_its_answer(self):
+        self.event("PreToolUse", **BASH_RM)
+        self.assertEqual(self.note()["waited"], 0)
+        self.event("PermissionRequest", **BASH_RM)
+        self.assertGreater(self.note()["waited"], 0)
+        self.event("PostToolUse", **BASH_RM)
+        self.assertEqual(self.note()["waited"], 0)
+
+    # --- subagents and compaction
+
+    def test_a_subagent_is_listed_while_it_runs(self):
+        self.event("SubagentStart", agent_id="a1", agent_type="Explore")
+        self.event("SubagentStart", agent_id="a2", agent_type="reviewer")
+        self.event("SubagentStart", agent_id="a1", agent_type="Explore")       # resumed: still one
+        self.assertEqual(self.note()["subs"], {"a1": "Explore", "a2": "reviewer"})
+        self.event("SubagentStop", agent_id="a1", agent_type="Explore")
+        self.assertEqual(self.note()["subs"], {"a2": "reviewer"})
+
+    def test_a_subagents_tool_call_is_counted_but_is_not_what_the_session_is_doing(self):
+        self.event("PreToolUse", tool_name="Agent", tool_input={"description": "Review the hook"}, permission_mode="auto")
+        self.event("PreToolUse", agent_id="a1", permission_mode="plan", **READ_HOSTS)
+        self.event("PostToolUse", agent_id="a1", tool_name="Agent", tool_input={"description": "Review the hook"})
+        note = self.note()
+        self.assertEqual((note["doing"], note["tools"], note["mode"]), ("Agent: Review the hook", 2, "auto"))
+
+    def test_a_subagents_other_call_leaves_a_permission_request_standing(self):
+        self.event("PermissionRequest", **BASH_RM)
+        self.event("PreToolUse", agent_id="a1", **READ_HOSTS)
+        self.assertEqual(self.note()["wants"], "Bash: rm -rf build")
+        self.event("PermissionRequest", agent_id="a1", **BASH_RM)
+        self.event("PreToolUse", **READ_HOSTS)                                    # the session's own, not a1's
+        self.assertEqual(self.note()["wants"], "Bash: rm -rf build")
+        self.event("PreToolUse", agent_id="a1", **READ_HOSTS)
+        self.assertEqual(self.note()["wants"], "")
+
+    def test_the_end_of_a_turn_drops_subagents_unless_one_runs_in_the_background(self):
+        self.event("SubagentStart", agent_id="a1", agent_type="Explore")
+        self.event("Stop", background_tasks=[{"id": "t", "type": "subagent"}, {"id": "u", "type": "shell"}])
+        self.assertEqual((self.note()["subs"], self.note()["kinds"]), ({"a1": "Explore"}, ["subagent", "shell"]))
+        self.event("Stop", background_tasks=[{"id": "u", "type": "shell"}])
+        self.assertEqual(self.note()["subs"], {})
+
+    def test_a_compaction_is_noted_while_it_runs(self):
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PreCompact", trigger="auto")
+        self.assertAlmostEqual(self.note()["compacting"], time.time() * 1000, delta=20000)
+        self.event("PostCompact", trigger="auto")
+        self.assertEqual(self.note()["compacting"], 0)
+        for ender in ({"hook_event_name": "Stop"}, {"hook_event_name": "SessionStart", "source": "compact"},
+                      {"hook_event_name": "UserPromptSubmit", "prompt": "next"}):
+            with self.subTest(ended_by=ender["hook_event_name"]):
+                self.event("PreCompact", trigger="manual")
+                self.assertGreater(self.note()["compacting"], 0)
+                self.send(ender)
+                self.assertEqual(self.note()["compacting"], 0)
+        self.assertEqual(self.note()["asked"], "next")
 
     # --- a session's start and end
 
@@ -166,20 +273,18 @@ class AgentHook(unittest.TestCase):
         self.event("SessionStart", source="resume")
         self.assertNotIn("ended", self.note())
 
-    def test_an_event_that_changes_nothing_leaves_the_time_of_the_last_change(self):
+    def test_an_event_that_changes_nothing_is_not_written(self):
         self.event("UserPromptSubmit", prompt="go", permission_mode="auto")
         self.event("Stop", last_assistant_message="Done.", permission_mode="auto")
-        at = self.note()["at"]
+        before = self.note()
         time.sleep(0.02)
         self.event("SessionStart", source="compact", permission_mode="auto")
-        self.event("Stop", last_assistant_message="Done.", permission_mode="auto")
-        self.assertEqual(self.note()["at"], at)
-        self.event("Stop", last_assistant_message="Done.", permission_mode="plan")
-        self.assertGreater(self.note()["at"], at)
+        self.event("PostToolUse", **READ_HOSTS)
+        self.assertEqual(self.note(), before)
 
     def test_a_first_event_that_notes_nothing_still_starts_the_file(self):
         self.event("SessionStart", source="startup")
-        self.assertEqual(sorted(self.note()), ["at"])
+        self.assertEqual(sorted(self.note()), ["at", "waited"])
 
     def test_the_end_of_a_session_that_was_never_noted_writes_nothing(self):
         self.event("SessionEnd", reason="other")
@@ -239,6 +344,9 @@ class AgentHook(unittest.TestCase):
                     json.dumps({"session_id": "../escape", "hook_event_name": "Stop"}),
                     json.dumps({"session_id": "s1", "hook_event_name": "PreToolUse", "tool_input": "odd", "tool_name": 5}),
                     json.dumps({"session_id": "s1", "hook_event_name": "Stop", "background_tasks": "odd", "permission_mode": 7}),
+                    json.dumps({"session_id": "s1", "hook_event_name": "SubagentStart", "agent_id": 5, "agent_type": []}),
+                    json.dumps({"session_id": "s1", "hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion",
+                                "tool_input": {"questions": "odd"}}),
                     json.dumps({"session_id": "s1", "hook_event_name": "SomethingNew"})):
             with self.subTest(given=raw[:30]):
                 run = self.send(raw=raw)

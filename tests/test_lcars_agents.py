@@ -84,27 +84,47 @@ class LcarsAgents(unittest.TestCase):
         self.assertEqual([item["name"] for item in listed], ["charlie job", "bravo-1", "alpha-1"])
         self.assertEqual([item["state"] for item in listed], ["waiting", "working", "idle"])
         self.assertEqual(listed[1], {"name": "bravo-1", "project": "bravo", "cwd": "/work/bravo", "kind": "interactive",
-                                     "state": "working", "waits": "", "dir": "~/.claude", "started": 200, "pid": 12,
-                                     "asked": "", "doing": "", "wants": "", "last": "", "title": "", "mode": "",
-                                     "model": "", "at": 0, "began": 0, "tools": 0, "tasks": 0})
+                                     "branch": "", "state": "working", "waits": "", "dir": "~/.claude", "started": 200,
+                                     "pid": 12, "asked": "", "doing": "", "wants": "", "asks": "", "last": "",
+                                     "title": "", "mode": "", "model": "", "began": 0, "waited": 0, "rested": 0,
+                                     "compacting": 0, "took": 0, "tools": 0, "failed": 0, "tasks": 0, "woken": 0,
+                                     "agents": 0, "agent_types": "", "task_types": ""})
 
     def test_what_the_hook_noted_of_a_session_is_added_to_it(self):
         notes = self.tmp / "notes"
         notes.mkdir()
-        (notes / "b.json").write_text(json.dumps({"asked": "fix the build", "doing": "Bash: make", "wants": 7, "at": 1,
-                                                  "tools": 3, "tasks": "odd", "mode": "plan", "extra": "x"}))
+        (notes / "b.json").write_text(json.dumps({
+            "asked": "fix the build", "doing": "Bash: make", "wants": 7, "at": 1, "began": 9, "tools": 3, "tasks": "odd",
+            "mode": "plan", "extra": "x", "woken": True, "subs": {"a1": "Explore", "a2": "reviewer", "a3": "Explore", "a4": 5},
+            "kinds": ["shell", "workflow", "shell", None]}))
         (notes / "a.json").write_text("not json")
         (notes / "c.json").write_text(json.dumps({"ended": True, "at": 5, "asked": "left over"}))
         _, listed, _, _ = self.run_script(LCARS_AGENTS_DIR=str(notes))
         bravo = next(item for item in listed if item["name"] == "bravo-1")
         self.assertEqual((bravo["asked"], bravo["doing"], bravo["wants"], bravo["last"], bravo["mode"]),
                          ("fix the build", "Bash: make", "", "", "plan"))
-        self.assertEqual((bravo["at"], bravo["tools"], bravo["tasks"], bravo["began"]), (1, 3, 0, 0))
+        self.assertEqual((bravo["began"], bravo["tools"], bravo["tasks"], bravo["rested"], bravo["woken"]), (9, 3, 0, 0, 1))
+        self.assertEqual((bravo["agents"], bravo["agent_types"], bravo["task_types"]),
+                         (4, "Explore ×2, reviewer", "shell ×2, workflow"))
         self.assertNotIn("extra", bravo)
+        self.assertNotIn("at", bravo)
         alpha = next(item for item in listed if item["name"] == "alpha-1")
-        self.assertEqual((alpha["asked"], alpha["doing"], alpha["at"]), ("", "", 0))
+        self.assertEqual((alpha["asked"], alpha["doing"], alpha["began"], alpha["agents"]), ("", "", 0, 0))
         charlie = next(item for item in listed if item["name"] == "charlie job")
-        self.assertEqual((charlie["asked"], charlie["at"]), ("", 0))        # an ended session's file says nothing
+        self.assertEqual((charlie["asked"], charlie["began"]), ("", 0))     # an ended session's file says nothing
+
+    def test_the_branch_of_a_sessions_directory_is_told(self):
+        repo = self.tmp / "repo"
+        repo.mkdir()
+        git = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+        subprocess.run(["git", "init", "-q", "-b", "feature/x", str(repo)], check=True, env=git)
+        (self.fixtures / "default.json").write_text(json.dumps([
+            {"pid": 1, "cwd": str(repo), "kind": "interactive", "startedAt": 2, "name": "in a repo", "status": "idle"},
+            {"pid": 2, "cwd": str(self.tmp), "kind": "interactive", "startedAt": 1, "name": "outside one", "status": "idle"},
+            {"pid": 3, "cwd": "relative/path", "kind": "interactive", "startedAt": 0, "name": "odd", "status": "idle"},
+        ]))
+        _, listed, _, _ = self.run_script(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null", GIT_CEILING_DIRECTORIES=str(self.tmp))
+        self.assertEqual({item["name"]: item["branch"] for item in listed}, {"in a repo": "feature/x", "outside one": "", "odd": ""})
 
     def test_it_asks_with_the_documented_command(self):
         self.run_script()

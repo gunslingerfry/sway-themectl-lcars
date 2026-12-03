@@ -8,7 +8,8 @@ import ".."
 // Claude Code's sessions on this machine and what each is doing: a line per live session with
 // its name and WORKING, IDLE, or what it waits for, the whole line in its state's colour: the
 // `ok` role while it works, `urgent` while it waits for a permission, `warning` while it waits
-// for anything else, `error` when it failed, and the block's own ink when it is idle. The count at the label's
+// for anything else, `error` when it failed, and the block's own ink when it is idle. One that is compacting
+// says COMPACTING. The line of a session that waits for you blinks. The count at the label's
 // other end is how many sessions there are. A click opens a card with more about each one
 // (Popups/AgentsPopup).
 //
@@ -19,6 +20,7 @@ import ".."
 //                the last line says how many sessions are left out
 //   config_dirs  other configuration directories to ask besides the default one, for someone
 //                who runs Claude Code under more than one CLAUDE_CONFIG_DIR
+//   blink        false keeps a waiting session's line steady (default true)
 // With config_dirs set, the sessions are listed directory by directory, each under its
 // directory's path. Hidden without claude on PATH.
 Block {
@@ -30,6 +32,8 @@ Block {
     readonly property var dirs: (Array.isArray(config.config_dirs) ? config.config_dirs : []).map(String).filter(dir => dir.trim() !== "")
     readonly property int maxRows: Math.max(2, Math.floor(Number(config.rows) || 6))
     readonly property int waiting: sessions.filter(s => s.state === "waiting").length
+    readonly property bool blinks: config.blink !== false
+    property bool beat: true                 // false for the dim half of a waiting line's blink
     readonly property int rowHeight: 22
     // Every line of the list: the sessions, and with more than one directory asked, a heading
     // before each directory's own. The card shows them all.
@@ -62,7 +66,7 @@ Block {
 
     // The colour of a session's state, or "" for a state that has none.
     function stateTone(session) {
-        if (session.state === "working") {
+        if (session.state === "working" || session.compacting > 0) {
             return Theme.lookup("role", "ok", "#7ec97e");
         }
         if (session.state === "waiting") {
@@ -73,6 +77,9 @@ Block {
 
     // What a line says of a session's state.
     function word(session) {
+        if (session.compacting > 0) {
+            return "COMPACTING";
+        }
         if (session.state === "waiting") {
             return ({
                 "permission prompt": "PERMISSION",
@@ -107,6 +114,18 @@ Block {
         repeat: true
         triggeredOnStart: true
         onTriggered: poll.running = true
+    }
+
+    Timer {
+        interval: 900
+        repeat: true
+        running: root.visible && root.blinks && root.waiting > 0
+        onTriggered: root.beat = !root.beat
+        onRunningChanged: {
+            if (!running) {
+                root.beat = true;
+            }
+        }
     }
 
     Process {
@@ -172,6 +191,7 @@ Block {
                         bottomMargin: 1
                     }
                     radius: Theme.conduit ? 2 : height / 2
+                    opacity: row.session !== null && row.session.state === "waiting" && !root.beat ? 0.4 : 1
                     color: !row.toned ? "transparent" : Theme.conduit ? Qt.rgba(Qt.lighter(row.tone, 1).r * 0.16, Qt.lighter(row.tone, 1).g * 0.16, Qt.lighter(row.tone, 1).b * 0.16, 1) : row.tone
                     border.width: Theme.conduit ? 1 : 0
                     border.color: row.toned ? row.tone : "transparent"

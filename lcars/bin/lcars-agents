@@ -25,17 +25,25 @@ Each item of the list:
   dir       the configuration directory it belongs to, with the home directory written ~
   started   when it began, in milliseconds since the epoch, or 0
   pid       its process id, or 0
-  asked, doing, wants, last, title, mode, model
+  branch    the git branch checked out in that directory, a commit's short id when none is,
+            or "" outside a repository
+  asked, doing, wants, asks, last, title, mode, model
             what bin/lcars-agent-hook has noted of the session, each "" when it has noted
             nothing: your last prompt, the tool it is running, the tool call it wants your
-            permission for, how its last turn ended, its title, its permission mode, and its
-            model
-  at, began, tools, tasks
-            numbers from the same notes, each 0 when there is none: when the session's state
-            last changed and when its turn began (milliseconds since the epoch), the tool
-            calls that turn has made, and the background tasks running when it ended
-            Both groups are there only if that script is set up in Claude Code's settings;
-            see its own header.
+            permission for, the question it waits for you to answer, how its last turn ended,
+            its title, its permission mode, and its model
+  began, waited, rested, compacting, took, tools, failed, tasks, woken
+            numbers from the same notes, each 0 when there is none: when its turn began, when
+            it began to wait for you, when its last turn ended, and when a compaction that is
+            still running began (milliseconds since the epoch); how long the last turn took
+            (milliseconds); the tool calls the turn has made and how many failed; the
+            background tasks running when the last turn ended; and 1 when a background task's
+            report began the turn
+  agents, agent_types, task_types
+            its running subagents: how many, and their kinds as "Explore ×2, reviewer"; and
+            the kinds of those background tasks, written the same way
+            All of these but branch are there only if that hook is set up in Claude Code's
+            settings; see its own header.
 The sessions come one configuration directory after another, the default one first and the rest
 in the order named; within a directory the waiting ones first, then the working ones, then the
 rest, each group oldest first.
@@ -51,8 +59,8 @@ import sys
 from pathlib import Path
 
 TIMEOUT = 10        # seconds for one `claude agents`
-NOTED = ("asked", "doing", "wants", "last", "title", "mode", "model")    # text from the hook's notes
-COUNTED = ("at", "began", "tools", "tasks")                               # and numbers
+NOTED = ("asked", "doing", "wants", "asks", "last", "title", "mode", "model")    # text from the hook's notes
+COUNTED = ("began", "waited", "rested", "compacting", "took", "tools", "failed", "tasks", "woken")  # and numbers
 ORDER = {"waiting": 0, "working": 1}
 # Claude Code's words for a state, in this script's. A background session's `state` says what it
 # is doing and is preferred; `status` says only whether its process is busy this moment, and is
@@ -89,8 +97,39 @@ def noted(session_id) -> dict:
     if note.get("ended"):       # the session is over; a later one with its id starts the file anew
         note = {}
     fields = {key: note[key][:240] if isinstance(note.get(key), str) else "" for key in NOTED}
-    fields.update({key: number(note.get(key)) for key in COUNTED})
+    fields.update({key: int(note[key]) if isinstance(note.get(key), bool) else number(note.get(key)) for key in COUNTED})
+    subs = note["subs"] if isinstance(note.get("subs"), dict) else {}
+    kinds = note["kinds"] if isinstance(note.get("kinds"), list) else []
+    fields.update(agents=len(subs), agent_types=tally(subs.values()), task_types=tally(kinds))
     return fields
+
+
+def tally(kinds) -> str:
+    """The kinds with how many of each, the commonest first: "shell ×2, workflow"."""
+    counted = {}
+    for kind in kinds:
+        if isinstance(kind, str) and kind:
+            counted[kind] = counted.get(kind, 0) + 1
+    ranked = sorted(counted.items(), key=lambda item: (-item[1], item[0]))
+    return ", ".join(f"{kind} ×{times}" if times > 1 else kind for kind, times in ranked)[:240]
+
+
+def branch(cwd: Path | None, seen: dict) -> str:
+    """The branch checked out in cwd, or a commit's short id, or "". seen remembers each directory's answer."""
+    if cwd is None or not cwd.is_absolute():
+        return ""
+    if cwd not in seen:
+        seen[cwd] = ""
+        for ask in (["symbolic-ref", "--short", "-q", "HEAD"], ["rev-parse", "--short", "HEAD"]):
+            try:
+                told = subprocess.run(["git", "-C", str(cwd), *ask], stdin=subprocess.DEVNULL, capture_output=True,
+                                      text=True, timeout=2, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+            except (OSError, subprocess.TimeoutExpired):
+                break
+            if told.returncode == 0 and told.stdout.strip():
+                seen[cwd] = told.stdout.strip()[:120]
+                break
+    return seen[cwd]
 
 
 def number(value) -> int:
@@ -114,8 +153,8 @@ def ask(config_dir: Path | None) -> list:
     return [item for item in listed if isinstance(item, dict)] if isinstance(listed, list) else []
 
 
-def describe(session: dict, directory: Path) -> dict:
-    """One session in this script's words."""
+def describe(session: dict, directory: Path, branches: dict) -> dict:
+    """One session in this script's words. branches is branch()'s memory for this run."""
     raw = str(session.get("state") or session.get("status") or "")
     cwd = session.get("cwd")
     cwd = Path(cwd) if isinstance(cwd, str) and cwd else None
@@ -124,6 +163,7 @@ def describe(session: dict, directory: Path) -> dict:
         "name": str(session.get("name") or ""),
         "project": cwd.name if cwd else "",
         "cwd": tilde(cwd) if cwd else "",
+        "branch": branch(cwd, branches),
         "kind": str(session.get("kind") or ""),
         "state": STATE.get(raw, raw),
         "waits": waits if isinstance(waits, str) else "",
@@ -143,7 +183,8 @@ def main(argv: list[str]) -> int:
         return 0
     home = Path.home().resolve()
     default = (Path.home() / ".claude").resolve()
-    groups = [[describe(session, Path.home() / ".claude") for session in ask(None)]]
+    branches = {}
+    groups = [[describe(session, Path.home() / ".claude", branches) for session in ask(None)]]
     asked = {default}
     for arg in argv[1:]:
         if not arg.startswith(("/", "~")):
@@ -160,7 +201,7 @@ def main(argv: list[str]) -> int:
         if not (directory / ".claude.json").is_file():
             print(f"lcars-agents: {directory} holds no .claude.json; not asked", file=sys.stderr)
             continue
-        groups.append([describe(session, named) for session in ask(directory)])
+        groups.append([describe(session, named, branches) for session in ask(directory)])
     sessions = []
     for group in groups:
         sessions += sorted(group, key=lambda item: (ORDER.get(item["state"], 2), item["started"]))

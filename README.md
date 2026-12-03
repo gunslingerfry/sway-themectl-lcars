@@ -297,7 +297,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `cursor` | `theme` and `size` of the mouse cursor. They reach your sway configuration as `$my_cursor` and `$my_cursor_size`, and the GTK settings files. The defaults are `default` and 24. |
 | `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
 | `recording.audio` | The sound a screen recording takes: `none` (the default), `mic`, `playing`, or `both`. See [Sound in a recording](#launcher-menus-screenshots-and-recording). |
-| `agents` | For the agents block: `interval`, the seconds between its looks (default 5); `rows`, how many lines its list may take (default 6); and `config_dirs`, other Claude Code configuration directories to ask. See [The agents block](#the-agents-block). |
+| `agents` | For the agents block: `interval`, the seconds between its looks (default 5); `rows`, how many lines its list may take (default 6); `config_dirs`, other Claude Code configuration directories to ask; and `blink`, `false` to keep the line of a session that waits for you steady (default `true`). See [The agents block](#the-agents-block). |
 | `popups.pinned_layer` | Where a pinned card sits: `top` (the default), above ordinary windows and below fullscreen ones, or `overlay`, above those too. See [Pinning a card](#pinning-a-card). |
 | `notifications.history` | How many notifications the server saves, with their text, to bring back after a restart. The default is 100, and 0 saves none. See [Notifications](#notifications). |
 | `labels` | Replaces frame text: `host` (the host name wherever it is shown; empty keeps the real one), `top_left`, `top_right`, `registry`, `locked`, and `recording` (the word on the recording clock). `"time": "unix"` shows seconds since the epoch in the clock corner, and as the clock of the lock screen and the login screen, in the mono face with no date line. |
@@ -466,7 +466,7 @@ qs ipc -c lcars call todo undo
 { "left": ["meters", "net", "agents", "todo", "cascade:procs"] }
 ```
 
-The list is Claude Code's own. The block asks `claude agents --json`, the command Claude Code documents for status bars, every few seconds while it shows; it reads none of Claude Code's files and needs no hooks or settings in Claude Code. A session shows under the name Claude Code gives it, which you can change there with `/rename`.
+The list is Claude Code's own. The block asks `claude agents --json`, the command Claude Code documents for status bars, every few seconds while it shows; it reads none of Claude Code's files and needs no hooks or settings in Claude Code for that. A session shows under the name Claude Code gives it, which you can change there with `/rename`.
 
 If you run Claude Code under more than one configuration directory, chosen with `CLAUDE_CONFIG_DIR`, name the others and the block asks each of them as well as the default one. The sessions are then listed directory by directory, each under its directory's path:
 
@@ -478,13 +478,16 @@ If you run Claude Code under more than one configuration directory, chosen with 
 
 **What each session is doing.** Claude Code's list says only that a session is working or waiting. For the rest, let Claude Code run the set's script, `lcars/bin/lcars-agent-hook`, at each step of a session. The card then shows, for each session:
 
-- a line of status: how long it has been working, waiting, or idle, its permission mode, the tool calls its turn has made, and the background tasks it left running;
+- a line of status: how long it has been working, waiting for you, idle, or compacting; its running subagents; the tool calls its turn has made and how many failed; the background tasks it left running; its permission mode; and how long its last turn took;
 - `WANTS`, the exact command or file behind a permission prompt;
+- `ASKS`, the question it is waiting for you to answer, or the plan it wants approved;
 - `NOW`, the tool it is running;
 - `ASKED`, the first line of your last prompt to it;
 - `LAST`, the first line of the message its last turn ended with.
 
-Each takes one line, cut short where it is longer. Click a session to open its entry and read them in full, with how long the session has run and its process id; click again to shut it.
+Each takes one line, cut short where it is longer. Click a session to open its entry and read them in full, with the kinds of its subagents and background tasks, how long the session has run, and its process id; click again to shut it. On the block, a session that is compacting says `COMPACTING`.
+
+Two things need no hook: the git branch checked out in a session's directory stands beside the directory on the card, and the line of a session that waits for you blinks on the block (the `blink` setting of the `agents` token turns that off).
 
 Hooks are a Claude Code setting, which the set does not touch. Add this to the `hooks` of `~/.claude/settings.json`, and of the `settings.json` in every other configuration directory you use, merging it with any hooks you have:
 
@@ -498,6 +501,10 @@ Hooks are a Claude Code setting, which the set does not touch. Add this to the `
     "PostToolUse":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "PermissionDenied":   [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "SubagentStart":      [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "SubagentStop":       [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PreCompact":         [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PostCompact":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "Stop":               [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "StopFailure":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "SessionEnd":         [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook" }] }]
@@ -505,7 +512,7 @@ Hooks are a Claude Code setting, which the set does not touch. Add this to the `
 }
 ```
 
-The script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
+Leave any of them out and the card only lacks what that event tells it. The script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
 
 ### Your own directives buttons
 
