@@ -11,13 +11,14 @@ Shape {
     property real strength: 0.7
     property real phase: 0
     property bool running: true     // false holds the glow still
+    property bool steady: false     // true shows the glow at full strength, unbreathing
 
     width: 0
     height: 0
-    opacity: 0.6 + 0.3 * phase
+    opacity: steady ? 1 : 0.6 + 0.3 * phase
 
     SequentialAnimation on opacity {
-        running: root.visible && root.running
+        running: root.visible && root.running && !root.steady
         loops: Animation.Infinite
 
         NumberAnimation { to: 1; duration: 1700 + 2800 * root.phase; easing.type: Easing.InOutSine }

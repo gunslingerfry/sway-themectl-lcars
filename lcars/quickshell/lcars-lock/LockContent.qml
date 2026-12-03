@@ -5,8 +5,8 @@ import "Common"
 
 // Everything one output shows while locked, as a plain Item so a harness can host it in a window.
 // Contract: auth is an AuthState; every output's panel mirrors auth.code, so typing on whichever
-// output holds keyboard focus is visible on all of them. The star streaks and the ducts' motion run
-// when the effective lockfx is on: fx.json (the frame's runtime overrides) wins over tokens.effects,
+// output holds keyboard focus is visible on all of them. The star streaks, the ducts' motion, and the header sweep run
+// when the effective lockfx is on (the sweep also needs the sweep flag): fx.json (the frame's runtime overrides) wins over tokens.effects,
 // and both are read once. The wallpaper and the theme's ship stand behind, as on the desktop,
 // unless the wallpaper is switched off there; the ship is dimmed so the clock stays readable.
 Item {
@@ -18,29 +18,32 @@ Item {
     property string fxPath: Quickshell.env("HOME") + "/.local/state/lcars/fx.json"
     property var fxOverride: ({})
 
-    readonly property bool lockFx: effectiveLockFx()
+    readonly property bool lockFx: effectiveFx("lockfx")
+    readonly property bool sweepFx: effectiveFx("sweep")
     readonly property bool wallpaperOff: (fxOverride?.wallpaper ?? Theme.tokens.effects?.wallpaper) === "off"
     readonly property string generated: "file://" + Quickshell.env("HOME") + "/.config/themes/active/generated/"
 
     readonly property string wallpaper: "file://" + Quickshell.env("HOME") + "/.config/themes/active/generated/wallpaper-" + (leftmost ? "left" : "right") + ".png"
 
-    // The lockfx a settings object states, or undefined. A preset stands in for a lockfx it does not spell out.
-    function lockFxOf(settings) {
+    // The effects flag `key` (lockfx, sweep) a settings object states, or undefined. A preset stands in
+    // for a flag it does not spell out.
+    function fxFlagOf(settings, key) {
         if (!settings) {
             return undefined;
         }
-        if (settings.lockfx !== undefined) {
-            return settings.lockfx === true || settings.lockfx === "true";
+        if (settings[key] !== undefined) {
+            return settings[key] === true || settings[key] === "true";
         }
         return ({ "full": true, "low": false })[settings.preset];
     }
 
-    function effectiveLockFx() {
-        const stated = lockFxOf(fxOverride);
+    // The flag as fx.json states it, else as the tokens do, else on.
+    function effectiveFx(key) {
+        const stated = fxFlagOf(fxOverride, key);
         if (stated !== undefined) {
             return stated;
         }
-        const fromTokens = lockFxOf(Theme.tokens.effects);
+        const fromTokens = fxFlagOf(Theme.tokens.effects, key);
         return fromTokens !== undefined ? fromTokens : true;
     }
 
@@ -116,6 +119,7 @@ Item {
         labelSize: Theme.font("size_label")
         registry: [Theme.lookup("labels", "registry", "LCARS 47"), Theme.hostName(Host.name), root.outputName].join(" · ")
         statusText: Theme.lookup("labels", "locked", "SESSION LOCKED")
+        ground: Theme.color("black")
     }
 
     LockBars {
@@ -138,6 +142,8 @@ Item {
         slate: Theme.color("slate")
         onColor: Theme.role("text_on_color")
         statusColor: Theme.role("text_body")
+        sweepOn: root.lockFx && root.sweepFx
+        sweepColor: Theme.color("almond")
     }
 
     Column {
