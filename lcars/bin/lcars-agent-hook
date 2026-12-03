@@ -14,7 +14,7 @@ session, <dir>/<session id>.json, that bin/lcars-agents reads:
     last     the first line of the message its last turn ended with
     title    the session's title, if you gave it one
     mode     its permission mode, in Claude Code's word ("default", "plan", "auto", ...)
-    model    the model it started with, when Claude Code said
+    model    its model: the one it started with, when Claude Code said, or switched to since
     began    when its turn began                                  \
     waited   when it began to wait for you, 0 when it is not       } milliseconds since the epoch
     rested   when its last turn ended                              }
@@ -47,6 +47,7 @@ By event:
                          add a subagent to subs, and take it out
     PreCompact, PostCompact
                          set compacting, and clear it
+    PostModelSwitch      sets model
     Stop, StopFailure    end a turn: set last, rested, took, tasks, and kinds, and clear doing,
                          wants, asks, and compacting
     SessionEnd           empties the file and marks it ended, so that an event which arrives
@@ -251,6 +252,9 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
             note["subs"] = dict(subs, **{inner: line(event.get("agent_type")) or "subagent"})
     elif kind == "SubagentStop":
         note["subs"] = {name: sort for name, sort in subs.items() if name != inner}
+    elif kind == "PostModelSwitch":
+        if line(event.get("to_model")):
+            note["model"] = line(event["to_model"])
     elif kind == "PreCompact":
         note["compacting"] = now
     elif kind == "PostCompact":

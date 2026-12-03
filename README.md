@@ -478,7 +478,7 @@ If you run Claude Code under more than one configuration directory, chosen with 
 
 **What each session is doing.** Claude Code's list says only that a session is working or waiting. For the rest, let Claude Code run the set's script, `lcars/bin/lcars-agent-hook`, at each step of a session. The card then shows, for each session:
 
-- a line of status: how long it has been working, waiting for you, idle, or compacting; its running subagents; the tool calls its turn has made and how many failed; the background tasks it left running; its permission mode; and how long its last turn took;
+- a line of status: how long it has been working, waiting for you, idle, or compacting; its running subagents; the tool calls its turn has made and how many failed; the background tasks it left running; its permission mode; how long its last turn took; and its model;
 - `WANTS`, the exact command or file behind a permission prompt;
 - `ASKS`, the question it is waiting for you to answer, or the plan it wants approved;
 - `NOW`, the tool it is running;
@@ -506,6 +506,7 @@ Hooks are a Claude Code setting, which the set does not touch. Add this to the `
     "SubagentStop":       [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "PreCompact":         [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "PostCompact":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PostModelSwitch":    [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "Stop":               [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "StopFailure":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "SessionEnd":         [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook" }] }]

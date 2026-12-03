@@ -230,6 +230,13 @@ class AgentHook(unittest.TestCase):
         self.event("Stop", background_tasks=[{"id": "u", "type": "shell"}])
         self.assertEqual(self.note()["subs"], {})
 
+    def test_a_switch_of_model_is_noted(self):
+        self.event("SessionStart", source="startup", model="claude-x-1")
+        self.event("PostModelSwitch", from_model="claude-x-1", to_model="claude-y-2", requested_model="y", source="command")
+        self.assertEqual(self.note()["model"], "claude-y-2")
+        self.event("PostModelSwitch", from_model="claude-y-2", to_model=None, source="auto")
+        self.assertEqual(self.note()["model"], "claude-y-2")
+
     def test_a_compaction_is_noted_while_it_runs(self):
         self.event("UserPromptSubmit", prompt="go")
         self.event("PreCompact", trigger="auto")
