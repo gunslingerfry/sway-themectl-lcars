@@ -88,6 +88,7 @@ The set is a theme set for **sway-themectl**, a separate program that builds, sw
 | `wf-recorder` | Screen recording: the record button, `bin/lcars-record`, and a mark round the recorded area. |
 | `notify-send` | `bin/lcars-record` uses it to say where a recording was saved. |
 | `cava` | The audio spectrum block. |
+| `claude` (Claude Code) | The agents block, which lists its sessions. |
 | `wpctl` | The audio block's click makes the next output the default. |
 | `pactl` | The same click also moves streams that were sent to one output on purpose. A recording of what is playing, or of both sides of a call, also needs it. |
 | `pw-link` (PipeWire) | A recording with both the input and what is playing mixed. |
@@ -296,6 +297,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `cursor` | `theme` and `size` of the mouse cursor. They reach your sway configuration as `$my_cursor` and `$my_cursor_size`, and the GTK settings files. The defaults are `default` and 24. |
 | `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
 | `recording.audio` | The sound a screen recording takes: `none` (the default), `mic`, `playing`, or `both`. See [Sound in a recording](#launcher-menus-screenshots-and-recording). |
+| `agents` | For the agents block: `interval`, the seconds between its looks (default 5); `rows`, how many sessions it lists (default 5); and `config_dirs`, other Claude Code configuration directories to ask. See [The agents block](#the-agents-block). |
 | `notifications.history` | How many notifications the server saves, with their text, to bring back after a restart. The default is 100, and 0 saves none. See [Notifications](#notifications). |
 | `labels` | Replaces frame text: `host` (the host name wherever it is shown; empty keeps the real one), `top_left`, `top_right`, `registry`, `locked`, and `recording` (the word on the recording clock). `"time": "unix"` shows seconds since the epoch in the clock corner, and as the clock of the lock screen and the login screen, in the mono face with no date line. |
 | `relabel` | Renames a block's title, in capitals: `{ "CPU": "PROCESSING POWER" }`. `lcars-borg` uses this. |
@@ -455,6 +457,24 @@ qs ipc -c lcars call todo mark 1          # show item 1 on the block; again to c
 qs ipc -c lcars call todo undo
 ```
 
+### The agents block
+
+`agents` lists the Claude Code sessions that are live on your machine, with what each is doing: `WORKING`, `IDLE`, or what it waits for, such as `PERMISSION` or `INPUT`. Sessions that wait for you come first and stand out, and the number beside the block's title is how many of them there are. It is in no layout by default; add it to one in `modules.json`:
+
+```json
+{ "left": ["meters", "net", "agents", "todo", "cascade:procs"] }
+```
+
+The list is Claude Code's own. The block asks `claude agents --json`, the command Claude Code documents for status bars, every few seconds while it shows; it reads none of Claude Code's files and needs no hooks or settings in Claude Code. A session shows under the name Claude Code gives it, which you can change there with `/rename`.
+
+If you run Claude Code under more than one configuration directory, chosen with `CLAUDE_CONFIG_DIR`, name the others and the block asks each of them as well as the default one:
+
+```json
+{ "agents": { "config_dirs": ["~/.config/claude-other"], "interval": 5, "rows": 5 } }
+```
+
+A directory named there is asked only if it already holds a `.claude.json`, so a mistyped name cannot make Claude Code set up a new configuration. `bin/lcars-agents` is the helper that does the asking, and prints the merged list as JSON if you want it for something else.
+
 ### Your own directives buttons
 
 The Actions block, titled DIRECTIVES in `lcars-borg`, is a row of icon buttons. By default it holds four grimshot screenshot buttons and a record button. Put `actions.json` in `~/.config/sway-themectl/lcars/` to add your own, or to replace the set:
@@ -516,6 +536,7 @@ The blocks you can list in `modules.json`:
 | `battery` | The battery. It is part of the `away` layout. Hidden without a laptop battery. |
 | `bluetooth` | The Bluetooth adapter and its connected devices. A click opens `blueman-manager`. Hidden without an adapter. In no layout by default. |
 | `readout:<name>` | Your own block. A click or the wheel runs its command again, with the button in its environment. |
+| `agents` | Claude Code's sessions and what each is doing. Hidden without `claude`. In no layout by default. See [The agents block](#the-agents-block). |
 | `todo` | The count of open items on your to-do list, and the item you marked to show. Click it for the list. See [The todo block](#the-todo-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
 | Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
@@ -664,6 +685,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `pactl` | The click changes the default output, and only the streams that follow the default move. A recording asked for `playing` or `both` sound is refused, with a notification that says pactl is not installed. |
 | `pw-link` | A recording asked for `both` sound is refused, with a notification that says pw-link is not installed. |
 | `curl` | The weather block is hidden. |
+| `claude` | The agents block is hidden. |
 | `blueman-manager` | A click on the Bluetooth block does nothing. |
 | `fastfetch` | `bin/lcars-fetch` stops with an error. |
 | `rofi`, `kvantummanager`, `qt5ct`, `qt6ct`, `konsole` | Their files are not installed. |
@@ -754,7 +776,7 @@ From the top of this directory:
 python3 -I -m unittest discover -s tests
 ```
 
-`test_render_ship.py` runs the ship drawings. `test_make_emoji_list.py` checks the tool that makes the emoji list, and the list the set ships. `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them. `test_build_shaders.py` runs the shader build with a stand-in for qsb, and checks that the set's record of its compiled shaders matches their sources. `test_lcars_lock.py` runs the lock script with stand-ins for Quickshell and swaylock, and locks nothing. `test_build_themes.py` builds every theme with `sway-themectl` in a temporary home directory, on a copy of the set, and is skipped with a message when `sway-themectl` is not on `PATH`, or when `rsvg-convert`, `qsb`, or `bash`, which make the files it checks, is missing:
+`test_render_ship.py` runs the ship drawings. `test_make_emoji_list.py` checks the tool that makes the emoji list, and the list the set ships. `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them. `test_build_shaders.py` runs the shader build with a stand-in for qsb, and checks that the set's record of its compiled shaders matches their sources. `test_lcars_agents.py` runs the agents block's helper against a stand-in for `claude`. `test_lcars_lock.py` runs the lock script with stand-ins for Quickshell and swaylock, and locks nothing. `test_build_themes.py` builds every theme with `sway-themectl` in a temporary home directory, on a copy of the set, and is skipped with a message when `sway-themectl` is not on `PATH`, or when `rsvg-convert`, `qsb`, or `bash`, which make the files it checks, is missing:
 
 ```sh
 PATH=/path/to/sway-themectl/bin:$PATH python3 -I -m unittest discover -s tests

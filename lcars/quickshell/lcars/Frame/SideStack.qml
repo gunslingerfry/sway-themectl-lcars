@@ -31,6 +31,7 @@ Item {
         "weather": { "source": "../Modules/Weather.qml" },
         "disks": { "source": "../Modules/Disks.qml" },
         "todo": { "source": "../Modules/Todo.qml" },
+        "agents": { "source": "../Modules/Agents.qml" },
         "readout": { "source": "../Modules/Readout.qml", "argProperty": "key" },
         "cascade": { "source": "../Modules/Cascade.qml", "fills": true, "argProperty": "mode" }
     })

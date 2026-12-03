@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Print the Claude Code sessions that are live on this machine, as one JSON list.
+
+Usage: lcars-agents [CONFIG_DIR...]
+
+Asks Claude Code itself, with `claude agents --json`, the list it documents for status bars: once
+for its default configuration directory, and once for each CONFIG_DIR named, which are the
+directories a person selects with the CLAUDE_CONFIG_DIR variable. Nothing is read from Claude
+Code's own files.
+
+A named directory is asked only if it already holds a .claude.json, and the default directory is
+never passed as CLAUDE_CONFIG_DIR: either would make Claude Code set up a fresh configuration
+there. A directory that fails or takes too long is left out, with a line on standard error.
+
+Each item of the list:
+  name      the session's name as Claude Code shows it
+  project   the last part of the directory it works in
+  kind      "interactive" or "background"
+  state     "working", "waiting", "idle", "done", "failed", or "stopped"
+  waits     what a waiting session waits for, in Claude Code's words ("permission prompt",
+            "input needed", ...), else ""
+  config    "" for the default configuration directory, else the named directory's last part
+Waiting sessions come first, then working ones, then the rest, each group oldest first.
+
+Prints [] when claude is not installed. Exits 0, or 2 on a wrong argument.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+TIMEOUT = 10        # seconds for one `claude agents`
+ORDER = {"waiting": 0, "working": 1}
+STATE = {"busy": "working", "waiting": "waiting", "idle": "idle", "blocked": "waiting"}
+
+
+def ask(config_dir: Path | None) -> list:
+    """Claude Code's own list for one configuration directory; [] when it gives none."""
+    env = {key: value for key, value in os.environ.items() if key != "CLAUDE_CONFIG_DIR"}
+    if config_dir is not None:
+        env["CLAUDE_CONFIG_DIR"] = str(config_dir)
+    where = str(config_dir) if config_dir else "the default configuration"
+    try:
+        result = subprocess.run(["claude", "agents", "--json"], env=env, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=TIMEOUT)
+        listed = json.loads(result.stdout)
+    except (OSError, subprocess.TimeoutExpired, ValueError) as err:
+        print(f"lcars-agents: {where}: {err}", file=sys.stderr)
+        return []
+    return listed if isinstance(listed, list) else []
+
+
+def describe(session: dict, config: str) -> dict:
+    """One session in this script's words."""
+    raw = session.get("status") or session.get("state") or ""
+    cwd = str(session.get("cwd") or "")
+    return {
+        "name": str(session.get("name") or ""),
+        "project": Path(cwd).name if cwd else "",
+        "kind": str(session.get("kind") or ""),
+        "state": STATE.get(raw, raw),
+        "waits": str(session.get("waitingFor") or ""),
+        "config": config,
+        "started": session.get("startedAt") or 0,
+    }
+
+
+def main(argv: list[str]) -> int:
+    if any(arg.startswith("-") for arg in argv[1:]):
+        print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
+        return 2
+    if shutil.which("claude") is None:
+        print("[]")
+        return 0
+    default = (Path.home() / ".claude").resolve()
+    sessions = [describe(session, "") for session in ask(None) if isinstance(session, dict)]
+    asked = {default}
+    for arg in argv[1:]:
+        directory = Path(arg).expanduser().resolve()
+        if directory in asked:
+            continue
+        asked.add(directory)
+        if not (directory / ".claude.json").is_file():
+            print(f"lcars-agents: {directory} holds no .claude.json; not asked", file=sys.stderr)
+            continue
+        sessions += [describe(session, directory.name) for session in ask(directory) if isinstance(session, dict)]
+    sessions.sort(key=lambda item: (ORDER.get(item["state"], 2), item["started"]))
+    for item in sessions:
+        del item["started"]
+    print(json.dumps(sessions))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -31,6 +31,11 @@ note = "the build draws the wallpaper ship, and bin/lcars-fetch runs on it"
 hint = "install python 3"
 
 [[optional]]
+name = "claude"
+note = "the agents block lists Claude Code's sessions with it; without it that block is hidden"
+hint = "install Claude Code, or leave the block out of your layout"
+
+[[optional]]
 name = "qsb"
 test = ["sh", "-c", "command -v qsb >/dev/null || test -x \"${QSB:-/usr/lib/qt6/bin/qsb}\""]
 note = "the build compiles a shader again when its source has changed or your Qt cannot read the shipped copy; without it the frame uses the compiled copies the set ships"

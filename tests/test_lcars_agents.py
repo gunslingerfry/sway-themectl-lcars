@@ -1,0 +1,146 @@
+"""Agents helper tests: lcars/bin/lcars-agents against a stand-in for the claude command.
+
+Run from the theme set's root directory: python3 -I -m unittest discover -s tests
+
+The stand-in prints a fixed list for each configuration directory and records which directory
+each call was for. No real Claude Code is asked, and nothing outside a temporary home is touched.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "lcars" / "bin" / "lcars-agents"
+
+# Prints $FIXTURES/default.json with CLAUDE_CONFIG_DIR unset, else the file named after that
+# directory's last part, and adds the directory, or "<unset>", to $CALLS.
+CLAUDE = """#!/bin/sh
+echo "${CLAUDE_CONFIG_DIR:-<unset>} $*" >> "$CALLS"
+if [ -z "${CLAUDE_CONFIG_DIR:-}" ]; then
+    cat "$FIXTURES/default.json"
+else
+    cat "$FIXTURES/${CLAUDE_CONFIG_DIR##*/}.json"
+fi
+"""
+
+DEFAULT = [
+    {"pid": 11, "cwd": "/work/alpha", "kind": "interactive", "startedAt": 300, "sessionId": "a", "name": "alpha-1", "status": "idle"},
+    {"pid": 12, "cwd": "/work/bravo", "kind": "interactive", "startedAt": 200, "sessionId": "b", "name": "bravo-1", "status": "busy"},
+    {"id": "c", "cwd": "/work/charlie", "kind": "background", "startedAt": 100, "sessionId": "c", "name": "charlie job", "state": "blocked"},
+]
+OTHER = [
+    {"pid": 21, "cwd": "/home/x/delta", "kind": "interactive", "startedAt": 50, "sessionId": "d", "name": "delta-1",
+     "status": "waiting", "waitingFor": "permission prompt"},
+]
+
+
+def tearDownModule():
+    """`-I` ignores PYTHONDONTWRITEBYTECODE, so drop the cache that importing this module just wrote."""
+    shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)
+
+
+class LcarsAgents(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="lcars-agents-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.home = self.tmp / "home"
+        self.bin = self.tmp / "bin"
+        self.fixtures = self.tmp / "fixtures"
+        self.other = self.home / "other-config"
+        for directory in (self.home / ".claude", self.bin, self.fixtures, self.other):
+            directory.mkdir(parents=True)
+        (self.other / ".claude.json").write_text("{}\n")
+        (self.fixtures / "default.json").write_text(json.dumps(DEFAULT))
+        (self.fixtures / "other-config.json").write_text(json.dumps(OTHER))
+        claude = self.bin / "claude"
+        claude.write_text(CLAUDE)
+        claude.chmod(0o755)
+        self.calls = self.tmp / "calls"
+
+    def run_script(self, *args, path=None, **env):
+        """Run the helper. Returns (exit status, its list or None, stderr, the directories asked)."""
+        run = subprocess.run(
+            [sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True, timeout=30,
+            env={"PATH": path if path is not None else f"{self.bin}:/usr/bin:/bin", "HOME": str(self.home),
+                 "CALLS": str(self.calls), "FIXTURES": str(self.fixtures), **env})
+        try:
+            listed = json.loads(run.stdout)
+        except ValueError:
+            listed = None
+        asked = [line.split(" ")[0] for line in self.calls.read_text().splitlines()] if self.calls.exists() else []
+        return run.returncode, listed, run.stderr, asked
+
+    def test_the_default_directory_alone(self):
+        status, listed, _, asked = self.run_script()
+        self.assertEqual(status, 0)
+        self.assertEqual(asked, ["<unset>"])
+        self.assertEqual([item["name"] for item in listed], ["charlie job", "bravo-1", "alpha-1"])
+        self.assertEqual([item["state"] for item in listed], ["waiting", "working", "idle"])
+        self.assertEqual(listed[1], {"name": "bravo-1", "project": "bravo", "kind": "interactive",
+                                     "state": "working", "waits": "", "config": ""})
+
+    def test_it_asks_with_the_documented_command(self):
+        self.run_script()
+        self.assertEqual(self.calls.read_text().strip(), "<unset> agents --json")
+
+    def test_a_named_directory_is_asked_too_and_waiting_sessions_come_first(self):
+        status, listed, _, asked = self.run_script(str(self.other))
+        self.assertEqual(status, 0)
+        self.assertEqual(asked, ["<unset>", str(self.other)])
+        self.assertEqual([item["name"] for item in listed], ["delta-1", "charlie job", "bravo-1", "alpha-1"])
+        self.assertEqual(listed[0]["waits"], "permission prompt")
+        self.assertEqual(listed[0]["config"], "other-config")
+
+    def test_a_directory_with_no_configuration_in_it_is_not_asked(self):
+        empty = self.home / "typo"
+        empty.mkdir()
+        status, listed, stderr, asked = self.run_script(str(empty), str(self.home / "missing"))
+        self.assertEqual((status, asked), (0, ["<unset>"]))
+        self.assertEqual(len(listed), 3)
+        self.assertIn("not asked", stderr)
+        self.assertFalse((empty / ".claude.json").exists())
+        self.assertFalse((self.home / "missing").exists())
+
+    def test_the_default_directory_is_never_passed_by_name(self):
+        (self.home / ".claude" / ".claude.json").write_text("{}\n")     # even if such a file is there
+        _, listed, _, asked = self.run_script(str(self.home / ".claude"), "~/.claude")
+        self.assertEqual(asked, ["<unset>"])
+        self.assertEqual(len(listed), 3)
+
+    def test_a_directory_named_twice_is_asked_once(self):
+        _, listed, _, asked = self.run_script(str(self.other), "~/other-config")
+        self.assertEqual(asked, ["<unset>", str(self.other)])
+        self.assertEqual(len(listed), 4)
+
+    def test_the_callers_own_configuration_directory_does_not_leak_into_the_default_query(self):
+        _, _, _, asked = self.run_script(CLAUDE_CONFIG_DIR=str(self.other))
+        self.assertEqual(asked, ["<unset>"])
+
+    def test_a_directory_whose_answer_is_not_a_list_is_left_out(self):
+        (self.fixtures / "other-config.json").write_text("Claude configuration file not found\n")
+        status, listed, stderr, _ = self.run_script(str(self.other))
+        self.assertEqual(status, 0)
+        self.assertEqual(len(listed), 3)
+        self.assertIn(str(self.other), stderr)
+
+    def test_without_claude_the_list_is_empty(self):
+        empty = self.tmp / "no-programs"
+        empty.mkdir()
+        status, listed, _, asked = self.run_script(path=str(empty))
+        self.assertEqual((status, listed, asked), (0, [], []))
+
+    def test_an_option_is_a_usage_error(self):
+        status, listed, stderr, asked = self.run_script("--all")
+        self.assertEqual((status, listed, asked), (2, None, []))
+        self.assertIn("Usage: lcars-agents", stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
