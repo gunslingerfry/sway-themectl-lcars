@@ -18,7 +18,8 @@ import ".."
 // A pin button sits at the top of the bracket, or at the start of the pipe; a click on it emits
 // pinToggled(). While `pinned`, the bracket, the pipe, and the pin button drag the card about its
 // parent, kept wholly on it with its pipe; `moved` then stays true until the owner clears it.
-// `extent` is everything the card draws, in its own coordinates. `dragging` is true while a drag runs.
+// `extent` is everything the card draws but its pin's tab, in its own coordinates; `tab` is the tab and
+// `bounds` the two together. `dragging` is true while a drag runs.
 Item {
     id: root
 
@@ -49,6 +50,14 @@ Item {
     readonly property rect extent: Qt.rect(-reachLeft, -reachTop,
         reachLeft + width + (piped && pipeSide === "right" ? standoff : 0),
         reachTop + height + (piped && pipeSide === "bottom" ? standoff : 0))
+    // The pin's tab stands on the face's top edge at its far end, or on the bottom edge when
+    // the pipe has the top. `tab` is its place in the card's coordinates; it lies outside
+    // `extent`, and `bounds` is the two together, which is what must stay on the screen.
+    readonly property int tabWidth: 34
+    readonly property int tabHeight: 24
+    readonly property bool tabBelow: piped && pipeSide === "top"
+    readonly property rect tab: Qt.rect(face.x + face.width - tabWidth - 10, tabBelow ? height - 1 : 1 - tabHeight, tabWidth, tabHeight)
+    readonly property rect bounds: Qt.rect(extent.x, extent.y - (tabBelow ? 0 : tabHeight - 1), extent.width, extent.height + tabHeight - 1)
 
     signal pinToggled()
 
@@ -57,8 +66,8 @@ Item {
         if (!parent) {
             return;
         }
-        x = Math.max(-extent.x, Math.min(x, parent.width - extent.x - extent.width));
-        y = Math.max(-extent.y, Math.min(y, parent.height - extent.y - extent.height));
+        x = Math.max(-bounds.x, Math.min(x, parent.width - bounds.x - bounds.width));
+        y = Math.max(-bounds.y, Math.min(y, parent.height - bounds.y - bounds.height));
     }
 
     // Drags the card to (nx, ny), kept on the parent, and marks it moved.
@@ -204,28 +213,46 @@ Item {
         height: root.piped ? (root.across ? root.bracketWidth : root.pipeLength) : root.height
     }
 
-    // The pin: dim when the card is free, bright when pinned.
+    // The pin, on a tab of its own that stands out from the card's edge: in the card's colour
+    // while the card is free, lit while it is pinned. A click toggles the pin; held and moved,
+    // the tab drags a pinned card as the bracket or pipe does.
     Grip {
         id: pin
 
         card: root
-        x: root.piped ? root.pipeX : 0
-        y: root.piped ? root.pipeY : 0
-        width: root.bracketWidth
-        height: root.bracketWidth
+        x: root.tab.x
+        y: root.tab.y
+        width: root.tab.width
+        height: root.tab.height
+        hoverEnabled: true
         onClicked: {
             if (!tugged) {
                 root.pinToggled();
             }
         }
 
-        Text {
-            anchors.centerIn: parent
-            text: "\uf08d"
-            color: root.piped ? Theme.role("text_body") : Theme.blockInk
-            opacity: root.pinned ? 1 : 0.4
-            font.family: Theme.nerdFamily
-            font.pixelSize: 13
+        Rectangle {
+            readonly property color lit: Theme.role("active")
+            readonly property color base: root.piped ? root.tone : root.bracketColor
+            readonly property color shade: root.pinned || pin.containsMouse ? lit : base
+
+            anchors.fill: parent
+            topLeftRadius: root.piped || root.tabBelow ? 0 : 8
+            topRightRadius: root.piped || root.tabBelow ? 0 : 8
+            bottomLeftRadius: root.piped || !root.tabBelow ? 0 : 8
+            bottomRightRadius: root.piped || !root.tabBelow ? 0 : 8
+            color: root.piped ? Qt.rgba(shade.r * (root.pinned ? 0.3 : 0.14), shade.g * (root.pinned ? 0.3 : 0.14), shade.b * (root.pinned ? 0.3 : 0.14), 1) : shade
+            border.width: root.piped ? Theme.geometry("border") : 0
+            border.color: shade
+
+            Text {
+                anchors.centerIn: parent
+                text: "\uf08d"
+                color: root.piped ? Qt.lighter(parent.shade, 1.2) : Theme.role("text_on_color")
+                rotation: root.pinned ? 0 : 45      // a free pin lies on its side
+                font.family: Theme.nerdFamily
+                font.pixelSize: 15
+            }
         }
     }
 

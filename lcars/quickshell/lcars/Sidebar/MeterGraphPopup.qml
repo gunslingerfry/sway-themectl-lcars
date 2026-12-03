@@ -132,6 +132,15 @@ PanelWindow {
             height: root.pinned ? 0 : root.cutout.height
             intersection: Intersection.Subtract
         }
+
+        // The pin's tab, which stands outside the card.
+        Region {
+            x: card.x + card.tab.x
+            y: card.y + card.tab.y
+            width: card.tab.width
+            height: card.tab.height
+            intersection: Intersection.Combine
+        }
     }
     // Whether the window has gone to its pinned layer. That follows a moment after the card is
     // both shown and pinned: a layer asked for in the same moment as the window appears is not
