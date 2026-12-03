@@ -22,7 +22,8 @@ per session, <dir>/<session id>.json, that bin/lcars-agents reads:
     tools    how many tool calls that turn has made
     tasks    how many background tasks it had running when its last turn ended
     context  how full its context window is, in percent (from the status line only)
-    at       when a hook event last changed the file, in milliseconds since the epoch
+    at       when a hook event last changed anything above, in milliseconds since the epoch;
+             an event that changes nothing leaves it alone
 By event:
     SessionStart         sets title and model. A new or cleared session forgets everything else;
                          a resumed one forgets doing and wants; a compaction changes nothing more
@@ -41,7 +42,9 @@ hold up or change a session.
 
 With --status-line it reads what Claude Code hands a status line, notes context, model, and
 title from it, then runs YOUR COMMAND with that same input and ends with its output and exit
-status, so the status line you see is unchanged. With no command it prints nothing.
+status, so the status line you see is unchanged: 128 plus the signal's number if a signal ended
+the command, as a shell reports it, and 127 or 126 with a line on standard error if the command
+is not there or cannot be run. With no command it prints nothing.
 
 Claude Code may run several of these at once and in any order, so each takes a lock on <dir> for
 its read and write, and what is noted can lag a moment behind the session.
@@ -49,7 +52,8 @@ its read and write, and what is noted can lag a moment behind the session.
 <dir> is $LCARS_AGENTS_DIR, else $XDG_RUNTIME_DIR/lcars-agents, else ~/.cache/lcars-agents. The
 directory and its files are for their owner alone, since they hold words from your sessions; in
 the runtime directory they are gone when you log out. When a session starts or ends, an ended
-session's file a minute old and any file not touched for two days are removed.
+session's file a minute old, any file not touched for two days, and anything a write that failed
+left behind are removed.
 """
 
 import fcntl
@@ -113,14 +117,23 @@ def read(path: Path) -> dict:
 
 def write(path: Path, note: dict) -> None:
     scratch = path.with_suffix(f".{os.getpid()}.tmp")
-    handle = os.open(scratch, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(handle, "w", encoding="utf-8") as out:
-        json.dump(note, out)
-    os.replace(scratch, path)
+    try:
+        handle = os.open(scratch, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            json.dump(note, out)
+        os.replace(scratch, path)
+    except BaseException:
+        scratch.unlink(missing_ok=True)
+        raise
 
 
 def sweep(directory: Path, keep: Path) -> None:
     """Drop the files nothing will ask for again. The caller holds the lock."""
+    for left in directory.glob("*.tmp"):        # every writer holds the lock, so none of these is in use
+        try:
+            left.unlink()
+        except OSError:
+            pass
     now = time.time()
     for old in directory.glob("*.json"):
         try:
@@ -195,8 +208,8 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
         note["mode"] = line(event["permission_mode"])
     if kind in ("SessionStart", "SessionEnd"):
         sweep(directory, path)
-    if note == before and kind in ("PostToolUse", "PostToolUseFailure", "PermissionDenied"):
-        return                                  # another call's; `at` keeps the time of the last change
+    if note == before and path.exists():
+        return                                  # nothing changed; `at` keeps the time of the last change
     note["at"] = int(time.time() * 1000)
     write(path, note)
 
@@ -227,7 +240,14 @@ def status_line(command: list[str]) -> int:
         locked(json.loads(given), note_status)
     except Exception:       # the status line must come out whatever became of the note
         pass
-    return subprocess.run(command, input=given).returncode if command else 0
+    if not command:
+        return 0
+    try:
+        status = subprocess.run(command, input=given).returncode
+    except OSError as err:
+        print(f"lcars-agent-hook: {command[0]}: {err.strerror}", file=sys.stderr)
+        return 126 if isinstance(err, PermissionError) else 127
+    return 128 - status if status < 0 else status
 
 
 if __name__ == "__main__":

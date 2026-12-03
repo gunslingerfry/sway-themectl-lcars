@@ -166,6 +166,21 @@ class AgentHook(unittest.TestCase):
         self.event("SessionStart", source="resume")
         self.assertNotIn("ended", self.note())
 
+    def test_an_event_that_changes_nothing_leaves_the_time_of_the_last_change(self):
+        self.event("UserPromptSubmit", prompt="go", permission_mode="auto")
+        self.event("Stop", last_assistant_message="Done.", permission_mode="auto")
+        at = self.note()["at"]
+        time.sleep(0.02)
+        self.event("SessionStart", source="compact", permission_mode="auto")
+        self.event("Stop", last_assistant_message="Done.", permission_mode="auto")
+        self.assertEqual(self.note()["at"], at)
+        self.event("Stop", last_assistant_message="Done.", permission_mode="plan")
+        self.assertGreater(self.note()["at"], at)
+
+    def test_a_first_event_that_notes_nothing_still_starts_the_file(self):
+        self.event("SessionStart", source="startup")
+        self.assertEqual(sorted(self.note()), ["at"])
+
     def test_the_end_of_a_session_that_was_never_noted_writes_nothing(self):
         self.event("SessionEnd", reason="other")
         self.assertEqual(list(self.notes.iterdir()), [])
@@ -178,6 +193,7 @@ class AgentHook(unittest.TestCase):
         self.age("ended-old", 120)
         self.age("stale", 3 * 24 * 3600)
         self.age("live", 3600)
+        (self.notes / "live.4242.tmp").write_text("left by a write that failed")
         self.event("SessionStart", source="startup")
         self.assertEqual(sorted(path.name for path in self.notes.iterdir()), ["ended-new.json", "live.json", "s1.json"])
 
@@ -255,6 +271,19 @@ class AgentHook(unittest.TestCase):
         run = self.status(given, "/bin/sh", "-c", "cat; echo ' <- seen'; exit 3")
         self.assertEqual((run.returncode, run.stdout), (3, given + " <- seen\n"))
         self.assertEqual(self.note()["context"], 7)
+
+    def test_a_status_line_reports_a_command_ended_by_a_signal_as_a_shell_does(self):
+        run = self.status({"session_id": "s1"}, "/bin/sh", "-c", "kill -9 $$")
+        self.assertEqual(run.returncode, 137)
+
+    def test_a_status_line_command_that_is_not_there_gets_one_line_and_127(self):
+        run = self.status({"session_id": "s1", "context_window": {"used_percentage": 7}}, str(self.tmp / "missing"))
+        self.assertEqual((run.returncode, run.stdout, len(run.stderr.splitlines())), (127, "", 1))
+        self.assertIn("missing", run.stderr)
+        self.assertEqual(self.note()["context"], 7)
+        unrunnable = self.tmp / "plain-file"
+        unrunnable.write_text("not a program")
+        self.assertEqual(self.status({"session_id": "s1"}, str(unrunnable)).returncode, 126)
 
     def test_a_status_line_it_cannot_read_still_runs_the_command(self):
         for given in ("not json", "[]", json.dumps({"session_id": "../x", "context_window": "odd"})):
