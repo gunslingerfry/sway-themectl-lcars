@@ -100,4 +100,8 @@ Scope {
     TodoPopup {
         screen: root.screen
     }
+
+    AgentsPopup {
+        screen: root.screen
+    }
 }

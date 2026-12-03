@@ -297,7 +297,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `cursor` | `theme` and `size` of the mouse cursor. They reach your sway configuration as `$my_cursor` and `$my_cursor_size`, and the GTK settings files. The defaults are `default` and 24. |
 | `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
 | `recording.audio` | The sound a screen recording takes: `none` (the default), `mic`, `playing`, or `both`. See [Sound in a recording](#launcher-menus-screenshots-and-recording). |
-| `agents` | For the agents block: `interval`, the seconds between its looks (default 5); `rows`, how many sessions it lists (default 5); and `config_dirs`, other Claude Code configuration directories to ask. See [The agents block](#the-agents-block). |
+| `agents` | For the agents block: `interval`, the seconds between its looks (default 5); `rows`, how many lines its list may take (default 6); and `config_dirs`, other Claude Code configuration directories to ask. See [The agents block](#the-agents-block). |
 | `notifications.history` | How many notifications the server saves, with their text, to bring back after a restart. The default is 100, and 0 saves none. See [Notifications](#notifications). |
 | `labels` | Replaces frame text: `host` (the host name wherever it is shown; empty keeps the real one), `top_left`, `top_right`, `registry`, `locked`, and `recording` (the word on the recording clock). `"time": "unix"` shows seconds since the epoch in the clock corner, and as the clock of the lock screen and the login screen, in the mono face with no date line. |
 | `relabel` | Renames a block's title, in capitals: `{ "CPU": "PROCESSING POWER" }`. `lcars-borg` uses this. |
@@ -436,7 +436,7 @@ A block whose file is missing, or does not load, is left out, and the frame's lo
 
 - Type on the `ADD` line and press Enter to add an item at the end. The window has the keyboard while it is open, and Escape closes it.
 - Click an item to check it off, which takes it out of the list.
-- Hover an item and click `SHOW` at the end of its row to mark it as the one the block shows. Click `SHOWN` to clear the mark. One item at a time can have it.
+- Hover an item and click `SHOW` at the end of its row to mark it as the one the block shows. Click `SHOWN` to clear the mark. One item at a time can have it. When you check off the marked item, the mark passes to the item at the top of the list, and `UNDO` gives it back.
 - `UNDO` appears once something has been checked off, and puts the last item back where it was. It reaches back through the last fifty items checked off since the frame started.
 - A list taller than half the screen scrolls.
 
@@ -459,7 +459,7 @@ qs ipc -c lcars call todo undo
 
 ### The agents block
 
-`agents` lists the Claude Code sessions that are live on your machine, with what each is doing: `WORKING`, `IDLE`, or what it waits for, such as `PERMISSION` or `INPUT`. Sessions that wait for you come first and stand out, and the number beside the block's title is how many of them there are. It is in no layout by default; add it to one in `modules.json`:
+`agents` lists the Claude Code sessions that are live on your machine, with what each is doing: `WORKING`, `IDLE`, or what it waits for, such as `PERMISSION` or `INPUT`. Sessions that wait for you come first and stand out, and the number beside the block's title is how many of them there are. A click opens a card with more about each session: the directory it works in, whether it is interactive or a background one, how long it has run, its process id, and what it waits for in Claude Code's own words. It is in no layout by default; add it to one in `modules.json`:
 
 ```json
 { "left": ["meters", "net", "agents", "todo", "cascade:procs"] }
@@ -467,13 +467,13 @@ qs ipc -c lcars call todo undo
 
 The list is Claude Code's own. The block asks `claude agents --json`, the command Claude Code documents for status bars, every few seconds while it shows; it reads none of Claude Code's files and needs no hooks or settings in Claude Code. A session shows under the name Claude Code gives it, which you can change there with `/rename`.
 
-If you run Claude Code under more than one configuration directory, chosen with `CLAUDE_CONFIG_DIR`, name the others and the block asks each of them as well as the default one:
+If you run Claude Code under more than one configuration directory, chosen with `CLAUDE_CONFIG_DIR`, name the others and the block asks each of them as well as the default one. The sessions are then listed directory by directory, each under its directory's path:
 
 ```json
-{ "agents": { "config_dirs": ["~/.config/claude-other"], "interval": 5, "rows": 5 } }
+{ "agents": { "config_dirs": ["~/.config/claude-other"], "interval": 5, "rows": 6 } }
 ```
 
-A directory named there is asked only if it already holds a `.claude.json`, so a mistyped name cannot make Claude Code set up a new configuration. `bin/lcars-agents` is the helper that does the asking, and prints the merged list as JSON if you want it for something else.
+`rows` is how many lines the list may take on the block, headings included; when there are more, the last line says how many sessions are left out, and the card has them all. A directory named in `config_dirs` is given as a full path or one from `~`. It is asked only if it already holds a `.claude.json` and is not your home directory, so a mistyped name cannot make Claude Code set up a new configuration. `bin/lcars-agents` is the helper that does the asking, and prints the merged list as JSON if you want it for something else.
 
 ### Your own directives buttons
 

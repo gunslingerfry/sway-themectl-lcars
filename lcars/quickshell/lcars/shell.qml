@@ -206,6 +206,15 @@ ShellRoot {
         }
     }
 
+    // qs ipc -c lcars call agents toggle: the agents block's card, open or shut.
+    IpcHandler {
+        target: "agents"
+
+        function toggle(): void {
+            PopupState.toggle("agents");
+        }
+    }
+
     // qs ipc -c lcars call meters open cpu|mem|temp, and close. The target lives here, not in the
     // meters block: a layout may show that block on more than one sidebar, and a target can have
     // only one handler.

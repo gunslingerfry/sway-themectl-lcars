@@ -8,19 +8,26 @@ for its default configuration directory, and once for each CONFIG_DIR named, whi
 directories a person selects with the CLAUDE_CONFIG_DIR variable. Nothing is read from Claude
 Code's own files.
 
-A named directory is asked only if it already holds a .claude.json, and the default directory is
-never passed as CLAUDE_CONFIG_DIR: either would make Claude Code set up a fresh configuration
-there. A directory that fails or takes too long is left out, with a line on standard error.
+A CONFIG_DIR is an absolute path, or one that starts with ~. It is asked only if it already holds
+a .claude.json and is not the home directory, and the default directory is never passed as
+CLAUDE_CONFIG_DIR: any of those would make Claude Code set up a fresh configuration where there
+should be none. A directory that is refused, fails, or takes too long is left out, with a line on
+standard error.
 
 Each item of the list:
   name      the session's name as Claude Code shows it
   project   the last part of the directory it works in
+  cwd       that directory, with the home directory written ~
   kind      "interactive" or "background"
   state     "working", "waiting", "idle", "done", "failed", or "stopped"
   waits     what a waiting session waits for, in Claude Code's words ("permission prompt",
             "input needed", ...), else ""
-  config    "" for the default configuration directory, else the named directory's last part
-Waiting sessions come first, then working ones, then the rest, each group oldest first.
+  dir       the configuration directory it belongs to, with the home directory written ~
+  started   when it began, in milliseconds since the epoch, or 0
+  pid       its process id, or 0
+The sessions come one configuration directory after another, the default one first and the rest
+in the order named; within a directory the waiting ones first, then the working ones, then the
+rest, each group oldest first.
 
 Prints [] when claude is not installed. Exits 0, or 2 on a wrong argument.
 """
@@ -34,7 +41,23 @@ from pathlib import Path
 
 TIMEOUT = 10        # seconds for one `claude agents`
 ORDER = {"waiting": 0, "working": 1}
-STATE = {"busy": "working", "waiting": "waiting", "idle": "idle", "blocked": "waiting"}
+# Claude Code's words for a state, in this script's. A background session's `state` says what it
+# is doing and is preferred; `status` says only whether its process is busy this moment, and is
+# all an interactive session has.
+STATE = {"busy": "working", "blocked": "waiting"}
+
+
+def tilde(path: Path) -> str:
+    """The path with the home directory written ~."""
+    try:
+        return "~/" + str(path.relative_to(Path.home())) if path != Path.home() else "~"
+    except ValueError:
+        return str(path)
+
+
+def number(value) -> int:
+    """value as a whole number, or 0 when it is not a number."""
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
 
 def ask(config_dir: Path | None) -> list:
@@ -50,21 +73,25 @@ def ask(config_dir: Path | None) -> list:
     except (OSError, subprocess.TimeoutExpired, ValueError) as err:
         print(f"lcars-agents: {where}: {err}", file=sys.stderr)
         return []
-    return listed if isinstance(listed, list) else []
+    return [item for item in listed if isinstance(item, dict)] if isinstance(listed, list) else []
 
 
-def describe(session: dict, config: str) -> dict:
+def describe(session: dict, directory: Path) -> dict:
     """One session in this script's words."""
-    raw = session.get("status") or session.get("state") or ""
-    cwd = str(session.get("cwd") or "")
+    raw = str(session.get("state") or session.get("status") or "")
+    cwd = session.get("cwd")
+    cwd = Path(cwd) if isinstance(cwd, str) and cwd else None
+    waits = session.get("waitingFor")
     return {
         "name": str(session.get("name") or ""),
-        "project": Path(cwd).name if cwd else "",
+        "project": cwd.name if cwd else "",
+        "cwd": tilde(cwd) if cwd else "",
         "kind": str(session.get("kind") or ""),
         "state": STATE.get(raw, raw),
-        "waits": str(session.get("waitingFor") or ""),
-        "config": config,
-        "started": session.get("startedAt") or 0,
+        "waits": waits if isinstance(waits, str) else "",
+        "dir": tilde(directory),
+        "started": number(session.get("startedAt")),
+        "pid": number(session.get("pid")),
     }
 
 
@@ -75,21 +102,29 @@ def main(argv: list[str]) -> int:
     if shutil.which("claude") is None:
         print("[]")
         return 0
+    home = Path.home().resolve()
     default = (Path.home() / ".claude").resolve()
-    sessions = [describe(session, "") for session in ask(None) if isinstance(session, dict)]
+    groups = [[describe(session, Path.home() / ".claude") for session in ask(None)]]
     asked = {default}
     for arg in argv[1:]:
-        directory = Path(arg).expanduser().resolve()
+        if not arg.startswith(("/", "~")):
+            print(f"lcars-agents: '{arg}' is not an absolute path or one from ~; not asked", file=sys.stderr)
+            continue
+        named = Path(arg).expanduser()
+        directory = named.resolve()
         if directory in asked:
             continue
         asked.add(directory)
+        if directory == home:
+            print(f"lcars-agents: {directory} is the home directory; not asked", file=sys.stderr)
+            continue
         if not (directory / ".claude.json").is_file():
             print(f"lcars-agents: {directory} holds no .claude.json; not asked", file=sys.stderr)
             continue
-        sessions += [describe(session, directory.name) for session in ask(directory) if isinstance(session, dict)]
-    sessions.sort(key=lambda item: (ORDER.get(item["state"], 2), item["started"]))
-    for item in sessions:
-        del item["started"]
+        groups.append([describe(session, named) for session in ask(directory)])
+    sessions = []
+    for group in groups:
+        sessions += sorted(group, key=lambda item: (ORDER.get(item["state"], 2), item["started"]))
     print(json.dumps(sessions))
     return 0
 

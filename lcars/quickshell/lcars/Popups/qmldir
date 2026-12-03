@@ -9,3 +9,4 @@ HourlyChart 1.0 HourlyChart.qml
 Readouts 1.0 Readouts.qml
 ScrollFade 1.0 ScrollFade.qml
 TodoPopup 1.0 TodoPopup.qml
+AgentsPopup 1.0 AgentsPopup.qml

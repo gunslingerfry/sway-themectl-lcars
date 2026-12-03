@@ -83,20 +83,48 @@ class LcarsAgents(unittest.TestCase):
         self.assertEqual(asked, ["<unset>"])
         self.assertEqual([item["name"] for item in listed], ["charlie job", "bravo-1", "alpha-1"])
         self.assertEqual([item["state"] for item in listed], ["waiting", "working", "idle"])
-        self.assertEqual(listed[1], {"name": "bravo-1", "project": "bravo", "kind": "interactive",
-                                     "state": "working", "waits": "", "config": ""})
+        self.assertEqual(listed[1], {"name": "bravo-1", "project": "bravo", "cwd": "/work/bravo", "kind": "interactive",
+                                     "state": "working", "waits": "", "dir": "~/.claude", "started": 200, "pid": 12})
 
     def test_it_asks_with_the_documented_command(self):
         self.run_script()
         self.assertEqual(self.calls.read_text().strip(), "<unset> agents --json")
 
-    def test_a_named_directory_is_asked_too_and_waiting_sessions_come_first(self):
+    def test_a_named_directory_is_asked_too_and_listed_after_the_default_one(self):
         status, listed, _, asked = self.run_script(str(self.other))
         self.assertEqual(status, 0)
         self.assertEqual(asked, ["<unset>", str(self.other)])
-        self.assertEqual([item["name"] for item in listed], ["delta-1", "charlie job", "bravo-1", "alpha-1"])
-        self.assertEqual(listed[0]["waits"], "permission prompt")
-        self.assertEqual(listed[0]["config"], "other-config")
+        self.assertEqual([item["name"] for item in listed], ["charlie job", "bravo-1", "alpha-1", "delta-1"])
+        self.assertEqual([item["dir"] for item in listed], ["~/.claude"] * 3 + ["~/other-config"])
+        self.assertEqual(listed[3]["waits"], "permission prompt")
+        self.assertEqual(listed[3]["cwd"], "/home/x/delta")
+
+    def test_a_background_sessions_state_counts_for_more_than_its_process(self):
+        (self.fixtures / "default.json").write_text(json.dumps([
+            {"id": "w", "cwd": "/w", "kind": "background", "startedAt": 2, "name": "sleeping loop", "state": "working", "status": "idle"},
+            {"id": "b", "cwd": "/b", "kind": "background", "startedAt": 1, "name": "needs login", "state": "blocked", "status": "idle"},
+        ]))
+        _, listed, _, _ = self.run_script()
+        self.assertEqual([(item["name"], item["state"]) for item in listed], [("needs login", "waiting"), ("sleeping loop", "working")])
+
+    def test_a_session_with_fields_of_the_wrong_kind_does_not_lose_the_rest(self):
+        (self.fixtures / "default.json").write_text(json.dumps([
+            {"name": "odd one", "status": ["x"], "startedAt": "5", "cwd": 7, "pid": "12", "waitingFor": {"a": 1}},
+            "not a session",
+            {"name": "plain", "status": "idle", "startedAt": 3, "cwd": "/p", "pid": 9},
+        ]))
+        status, listed, _, _ = self.run_script()
+        self.assertEqual(status, 0)
+        self.assertEqual([item["name"] for item in listed], ["odd one", "plain"])
+        self.assertEqual((listed[0]["started"], listed[0]["pid"], listed[0]["cwd"], listed[0]["waits"]), (0, 0, "", ""))
+
+    def test_the_home_directory_a_blank_and_a_relative_name_are_never_asked(self):
+        (self.home / ".claude.json").write_text("{}\n")       # the default configuration's own file
+        status, listed, stderr, asked = self.run_script("~", str(self.home), "", ".", "other-config")
+        self.assertEqual((status, asked), (0, ["<unset>"]))
+        self.assertEqual(len(listed), 3)
+        self.assertIn("home directory", stderr)
+        self.assertIn("not an absolute path", stderr)
 
     def test_a_directory_with_no_configuration_in_it_is_not_asked(self):
         empty = self.home / "typo"
