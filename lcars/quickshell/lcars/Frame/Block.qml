@@ -349,6 +349,7 @@ Rectangle {
             rightMargin: root.padding + (root.capRight ? root.height / 2 : 0)
         }
         text: Theme.relabel(root.label)
+        textFormat: Text.PlainText      // a label may hold what a command printed: never markup
         opacity: root.picture
         // A knocked screen's title turns with it, about the screen's centre. Like the screen it is
         // drawn to a texture first: hinted glyphs rotated one by one come out uneven.

@@ -3,7 +3,9 @@ import "../Frame"
 import ".."
 
 // One gauge cell: thin pill meter on top, "NAME reading" label in the bottom corner.
-// level is 0..100. The block turns warning above warnAt and urgent above critAt.
+// level is 0..100, or NaN for no reading: an empty meter that raises no alarm. The block turns
+// warning past warnAt and urgent past critAt: above them while `rising`, below them otherwise,
+// for a gauge where low is bad.
 Block {
     id: root
 
@@ -13,8 +15,9 @@ Block {
     property real level: 0
     property real warnAt: 70
     property real critAt: 90
+    property bool rising: true
     readonly property int meterHeight: 12
-    readonly property real fraction: Math.max(0, Math.min(1, level / 100))
+    readonly property real fraction: isFinite(level) ? Math.max(0, Math.min(1, level / 100)) : 0
 
     FontMetrics {
         id: labelMetrics
@@ -25,7 +28,9 @@ Block {
     }
 
     label: Theme.relabel(name) + " " + reading
-    fill: level > critAt ? Theme.role("urgent") : level > warnAt ? Theme.role("warning") : baseFill   // NaN thresholds never trip
+    // A NaN threshold never trips, and a NaN level trips none.
+    fill: (rising ? level > critAt : level < critAt) ? Theme.role("urgent")
+        : (rising ? level > warnAt : level < warnAt) ? Theme.role("warning") : baseFill
     implicitHeight: 2 * padding + meterHeight + labelMetrics.height
 
     SegmentMeter {
@@ -37,6 +42,7 @@ Block {
         fraction: root.fraction
         warnAt: root.warnAt / 100
         critAt: root.critAt / 100
+        rising: root.rising
     }
 
     Rectangle {

@@ -336,15 +336,49 @@ qs ipc -c lcars call slots fit right     # which blocks fit, and what each needs
 
 ### Your own readout block
 
-A readout runs a command and shows what it prints: the first line as the value, the next two lines as detail lines. Define it under `readouts` (the example above defines `load`), then add `readout:load` to a layout.
+A readout runs a command and shows what it prints. As it comes, that is the first line as the value and the next two lines as detail lines; `shape` and `rows`, below, change it. Define it under `readouts` (the example above defines `load`), then add `readout:load` to a layout.
 
 - `command` is a list of words, or a string that `sh` runs.
 - `interval` is in seconds. The default is 60.
 - `label` is the title. It defaults to the name in capitals.
 - `instance` is an optional word passed to the command, for one script that serves several blocks.
+- `shape` and `rows` choose how the block is drawn and how tall it is; see below.
 - The block is hidden while no readout of that name exists, so a layout can list one that a machine does not define.
 
 You can list as many readouts as the sidebar has room for.
+
+**Shapes.** A readout is drawn in one of four shapes:
+
+| `shape` | What it shows | Height |
+|---|---|---|
+| `value`, the default | The first line large, then up to `rows` small lines (default 2). | Grows with `rows`; `"rows": 0` leaves the large line alone. |
+| `list` | Up to `rows` small lines (default 4) and no large one. | Grows with `rows`. |
+| `line` | The label and the first line side by side, cut short where they do not fit. | One bar. |
+| `meter` | A bar, with the first line beside the label as its reading. | The same as a built-in meter. |
+
+`rows` is at most 12. A command that prints fewer lines gets a shorter block.
+
+**Meters.** A `meter` draws its bar from the first number on the first line, so a command may print `63`, `63%`, or `412 GB free`. Print the number plainly, with no thousands separator: `1,234` reads as 1. A line with no number leaves the bar empty and the block its own colour.
+
+- `min` and `max` are the numbers at the bar's two ends. The defaults are 0 and 100.
+- `unit` is added to a reading that is a bare number: with `"unit": "%"`, a command that prints `63` shows `63%`.
+- `warn` and `crit`, in the command's own numbers, are where the block takes the theme's warning colour and its urgent colour. Leave them out and the block keeps its colour.
+- For a gauge where low is bad, such as a battery or free disk space, give `crit` below `warn`. The block then changes colour as the number falls past them.
+
+```json
+{
+  "readouts": {
+    "gpu":  { "label": "GPU", "shape": "meter", "interval": 5, "unit": "%", "warn": 80, "crit": 95,
+              "command": "nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits" },
+    "cell": { "label": "CELL", "shape": "meter", "warn": 30, "crit": 15,
+              "command": "cat /sys/class/power_supply/BAT0/capacity" },
+    "up":   { "label": "UP", "shape": "line", "command": "uptime -p | cut -d' ' -f2-" },
+    "addr": { "label": "ADDRESSES", "shape": "list", "rows": 4, "command": "ip -br -4 addr | awk '{print $1, $3}'" }
+  }
+}
+```
+
+A meter of your own has no graph: a click on it runs its command, as on any readout.
 
 A click on a readout, or a step of the mouse wheel over it, runs its command again at once, the way i3blocks does. The command finds the button in its environment as `BLOCK_BUTTON`, the name older i3blocks scripts read, and as `button`, the name the current i3blocks uses:
 
@@ -370,7 +404,7 @@ A timed run has neither variable. Every run has the readout's name as `BLOCK_NAM
 }
 ```
 
-The output differs from i3blocks in one way: here the second and third lines are detail lines, where i3blocks reads them as a short text and a colour.
+The output differs from i3blocks in one way: here the lines after the first are more text for the `value` and `list` shapes to show, where i3blocks reads the second and third as a short text and a colour.
 
 ### A block of your own
 
@@ -845,9 +879,7 @@ PATH=/path/to/sway-themectl/bin:$PATH python3 -I -m unittest discover -s tests
 
 Not built yet:
 
-- **Programmable meters.** A readout that draws a bar from a number its command prints.
-- **Blocks of other sizes.** A readout is one large line and two small ones. Other shapes, such as a single line or a taller block, are not there yet.
-- **A block that raises its own alarm.** A way for a readout's command to turn the block's border to the theme's warning or alert colour. i3blocks does the like with a third output line that holds a colour. A colour of the block's own, in place of the theme's, could follow.
+- **A block that raises its own alarm.** A meter readout changes colour past its `warn` and `crit`; the other shapes cannot. A way for any readout's command to turn the block to the theme's warning or alert colour is not there yet. i3blocks does the like with a third output line that holds a colour. A colour of the block's own, in place of the theme's, could follow.
 - **Emoji you use most, first.** The emoji page lists every emoji in Unicode's order each time. The launcher already remembers what you start; the emoji page could do the same.
 - **Pictures in the clipboard page.** A copied picture shows as one line of text about it. A thumbnail would say more.
 - **An order of your own for the todo list.** Items stay in the order they were added. Dragging a row, or keys to move one, would let you sort them.
