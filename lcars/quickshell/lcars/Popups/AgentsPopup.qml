@@ -6,7 +6,8 @@ import ".."
 // than the block has room for. Under its name and state a session shows the directory it works
 // in, then whether it is interactive or a background one, how long it has run, its process id,
 // and, when it waits, what for, in Claude Code's own words. With more than one configuration
-// directory asked, the sessions stand under their directory's path, as on the block.
+// directory asked, the sessions stand under their directory's path, as on the block. Each
+// session is tinted in its state's colour, the block's own (Agents.stateTone).
 // Everything comes from the anchored Agents block (lines, sessions, waiting, word()); a list
 // taller than half the screen scrolls.
 CardOverlay {
@@ -97,10 +98,30 @@ CardOverlay {
                     required property var modelData
                     readonly property var session: modelData.session ?? null
                     readonly property bool waits: session !== null && session.state === "waiting"
-                    readonly property bool quiet: session !== null && !waits && session.state !== "working"
+                    readonly property string tone: session !== null && root.block ? root.block.stateTone(session) : ""
+                    readonly property bool toned: tone !== ""
+                    readonly property color lit: toned ? Qt.lighter(tone, 1.15) : Theme.role("text_dim")
 
                     width: column.width
                     height: session === null ? root.headingHeight : root.entryHeight
+
+                    // The session's ground: a dark tint of its state's colour, the colour itself
+                    // down its near edge.
+                    Rectangle {
+                        visible: line.toned
+                        anchors {
+                            fill: parent
+                            bottomMargin: root.grout
+                        }
+                        radius: 2
+                        color: !line.toned ? "transparent" : Qt.rgba(Qt.lighter(line.tone, 1).r * 0.16, Qt.lighter(line.tone, 1).g * 0.16, Qt.lighter(line.tone, 1).b * 0.16, 1)
+
+                        Rectangle {
+                            width: 3
+                            height: parent.height
+                            color: line.toned ? line.tone : "transparent"
+                        }
+                    }
 
                     // A configuration directory's heading: its path over a rule.
                     Text {
@@ -137,7 +158,8 @@ CardOverlay {
 
                     Column {
                         visible: line.session !== null
-                        width: parent.width
+                        x: root.grout + 3
+                        width: parent.width - 2 * root.grout - 3
 
                         Item {
                             width: parent.width
@@ -152,8 +174,8 @@ CardOverlay {
                                 }
                                 text: line.session ? (line.session.name || line.session.project || "--") : ""
                                 textFormat: Text.PlainText      // a session's name is whatever its owner typed
-                                color: Theme.role("text_label")
-                                opacity: line.quiet ? 0.7 : 1
+                                color: line.toned ? line.lit : Theme.role("text_label")
+                                opacity: line.toned ? 1 : 0.7
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                             }
@@ -171,7 +193,7 @@ CardOverlay {
                                 radius: Theme.conduit ? 2 : height / 2
                                 color: "transparent"
                                 border.width: line.waits ? 1 : 0
-                                border.color: Theme.role("warning")
+                                border.color: line.toned ? line.tone : "transparent"
 
                                 PopupText {
                                     id: chipText
@@ -179,7 +201,7 @@ CardOverlay {
                                     anchors.centerIn: parent
                                     text: line.session && root.block ? root.block.word(line.session) : ""
                                     textFormat: Text.PlainText
-                                    color: line.waits ? Theme.role("warning") : line.quiet ? Theme.role("text_dim") : Theme.role("text_label")
+                                    color: line.lit
                                     font.pixelSize: 16
                                 }
                             }

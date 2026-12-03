@@ -6,8 +6,11 @@ import "../Popups"
 import ".."
 
 // Claude Code's sessions on this machine and what each is doing: a line per live session with
-// its name and WORKING, IDLE, or what it waits for. The count at the label's other end is how
-// many wait for you. A click opens a card with more about each one (Popups/AgentsPopup).
+// its name and WORKING, IDLE, or what it waits for, the whole line in its state's colour: the
+// `ok` role while it works, `urgent` while it waits for a permission, `warning` while it waits
+// for anything else, `error` when it failed, and none when it is idle. The count at the label's
+// other end is how many sessions there are. A click opens a card with more about each one
+// (Popups/AgentsPopup).
 //
 // The list is Claude Code's own, from `claude agents --json` by way of bin/lcars-agents, asked
 // again every few seconds while the block shows. The `agents` token sets:
@@ -56,6 +59,17 @@ Block {
     }
     readonly property int unlisted: sessions.length - shownLines.filter(line => line.session !== undefined).length
     readonly property int rowCount: Math.max(1, shownLines.length + (unlisted > 0 ? 1 : 0))
+
+    // The colour of a session's state, or "" for a state that has none.
+    function stateTone(session) {
+        if (session.state === "working") {
+            return Theme.lookup("role", "ok", "#7ec97e");
+        }
+        if (session.state === "waiting") {
+            return session.waits === "permission prompt" ? Theme.role("urgent") : Theme.role("warning");
+        }
+        return session.state === "failed" ? Theme.role("error") : "";
+    }
 
     // What a line says of a session's state.
     function word(session) {
@@ -118,7 +132,7 @@ Block {
             margins: root.padding
         }
         y: root.labelItem.y + root.labelItem.baselineOffset - baselineOffset   // baselines matched
-        text: root.waiting
+        text: root.sessions.length
         color: Theme.blockInk
         font.family: Theme.displayFamily
         font.hintingPreference: Font.PreferFullHinting
@@ -141,11 +155,27 @@ Block {
 
                 required property var modelData
                 readonly property var session: modelData.session ?? null
-                readonly property bool waits: session !== null && session.state === "waiting"
-                readonly property bool quiet: session !== null && !waits && session.state !== "working"
+                readonly property string tone: session !== null ? root.stateTone(session) : ""
+                readonly property bool toned: tone !== ""
+                // On a toned line: dark letters on the colour, or in a conduit theme the
+                // colour's own light on a dark plate. Elsewhere the block's ink, dimmed.
+                readonly property color ink: !toned ? Theme.blockInk : Theme.conduit ? Qt.lighter(tone, 1.2) : Theme.role("text_on_color")
 
                 width: parent.width
                 height: root.rowHeight
+
+                Rectangle {
+                    visible: row.toned
+                    anchors {
+                        fill: parent
+                        topMargin: 1
+                        bottomMargin: 1
+                    }
+                    radius: Theme.conduit ? 2 : height / 2
+                    color: !row.toned ? "transparent" : Theme.conduit ? Qt.rgba(Qt.lighter(row.tone, 1).r * 0.16, Qt.lighter(row.tone, 1).g * 0.16, Qt.lighter(row.tone, 1).b * 0.16, 1) : row.tone
+                    border.width: Theme.conduit ? 1 : 0
+                    border.color: row.toned ? row.tone : "transparent"
+                }
 
                 // A directory's heading: its path, the end of it kept when it is too long.
                 Text {
@@ -166,14 +196,15 @@ Block {
                     visible: row.session !== null
                     anchors {
                         left: parent.left
+                        leftMargin: row.toned ? root.padding : 0
                         right: chip.left
                         rightMargin: root.padding
                         verticalCenter: parent.verticalCenter
                     }
                     text: row.session ? (row.session.name || row.session.project || "--") : ""
                     textFormat: Text.PlainText      // a session's name is whatever its owner typed
-                    color: Theme.blockInk
-                    opacity: row.quiet ? 0.6 : 1
+                    color: row.ink
+                    opacity: row.toned ? 1 : 0.6
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     font.family: Theme.displayFamily
@@ -182,33 +213,22 @@ Block {
                     font.capitalization: Font.AllUppercase
                 }
 
-                // The state, on a dark chip when the session waits for you, so that it stands
-                // out from the block whatever the block's colour.
-                Rectangle {
+                Text {
                     id: chip
 
                     visible: row.session !== null
                     anchors {
                         right: parent.right
+                        rightMargin: row.toned ? root.padding : 0
                         verticalCenter: parent.verticalCenter
                     }
-                    width: chipText.implicitWidth + (row.waits ? 2 * root.padding : 0)
-                    height: root.rowHeight - 4
-                    radius: Theme.conduit ? 2 : height / 2
-                    color: row.waits ? Theme.color("black") : "transparent"
-
-                    Text {
-                        id: chipText
-
-                        anchors.centerIn: parent
-                        text: row.session ? root.word(row.session) : ""
-                        textFormat: Text.PlainText
-                        color: row.waits ? Theme.role("warning") : Theme.blockInk
-                        opacity: row.quiet ? 0.6 : 1
-                        font.family: Theme.displayFamily
-                        font.hintingPreference: Font.PreferFullHinting
-                        font.pixelSize: root.labelSize - 3
-                    }
+                    text: row.session ? root.word(row.session) : ""
+                    textFormat: Text.PlainText
+                    color: row.ink
+                    opacity: row.toned ? 1 : 0.6
+                    font.family: Theme.displayFamily
+                    font.hintingPreference: Font.PreferFullHinting
+                    font.pixelSize: root.labelSize - 3
                 }
             }
         }

@@ -459,7 +459,7 @@ qs ipc -c lcars call todo undo
 
 ### The agents block
 
-`agents` lists the Claude Code sessions that are live on your machine, with what each is doing: `WORKING`, `IDLE`, or what it waits for, such as `PERMISSION` or `INPUT`. Sessions that wait for you come first and stand out, and the number beside the block's title is how many of them there are. A click opens a card with more about each session: the directory it works in, whether it is interactive or a background one, how long it has run, its process id, and what it waits for in Claude Code's own words. It is in no layout by default; add it to one in `modules.json`:
+`agents` lists the Claude Code sessions that are live on your machine, with what each is doing: `WORKING`, `IDLE`, or what it waits for, such as `PERMISSION` or `INPUT`. Each line takes its state's colour: green while the session works, red while it waits for a permission, amber while it waits for anything else, and none while it is idle. Those are the theme's `ok`, `urgent`, and `warning` roles; a failed session takes `error`. The number beside the block's title is how many sessions there are. A click opens a card with more about each session: the directory it works in, whether it is interactive or a background one, how long it has run, its process id, and what it waits for in Claude Code's own words. It is in no layout by default; add it to one in `modules.json`:
 
 ```json
 { "left": ["meters", "net", "agents", "todo", "cascade:procs"] }
