@@ -113,11 +113,26 @@ class LcarsAgents(unittest.TestCase):
         charlie = next(item for item in listed if item["name"] == "charlie job")
         self.assertEqual((charlie["asked"], charlie["began"]), ("", 0))     # an ended session's file says nothing
 
+    def test_a_compaction_is_believed_for_a_while_and_never_of_a_session_that_waits(self):
+        import time
+        now = int(time.time() * 1000)
+        notes = self.tmp / "notes"
+        notes.mkdir()
+        (notes / "a.json").write_text(json.dumps({"compacting": now - 20_000}))            # alpha: idle
+        (notes / "b.json").write_text(json.dumps({"compacting": now - 3_600_000}))         # bravo: working, an hour on
+        (notes / "c.json").write_text(json.dumps({"compacting": now - 20_000}))            # charlie: waiting
+        _, listed, _, _ = self.run_script(LCARS_AGENTS_DIR=str(notes))
+        told = {item["name"]: item["compacting"] > 0 for item in listed}
+        self.assertEqual(told, {"alpha-1": True, "bravo-1": False, "charlie job": False})
+
     def test_the_branch_of_a_sessions_directory_is_told(self):
         repo = self.tmp / "repo"
         repo.mkdir()
         git = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
         subprocess.run(["git", "init", "-q", "-b", "feature/x", str(repo)], check=True, env=git)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q",
+                        "--allow-empty", "-m", "x"], check=True, env=git)
+        subprocess.run(["git", "-C", str(repo), "tag", "feature/x"], check=True, env=git)     # a tag of the same name
         (self.fixtures / "default.json").write_text(json.dumps([
             {"pid": 1, "cwd": str(repo), "kind": "interactive", "startedAt": 2, "name": "in a repo", "status": "idle"},
             {"pid": 2, "cwd": str(self.tmp), "kind": "interactive", "startedAt": 1, "name": "outside one", "status": "idle"},

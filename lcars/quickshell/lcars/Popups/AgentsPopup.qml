@@ -33,8 +33,8 @@ CardOverlay {
     readonly property int maxListHeight: Math.round((screen?.height ?? 1080) / 2)
     readonly property int listHeight: Math.max(lineHeight, Math.min(column.implicitHeight, maxListHeight))
 
-    // A length of time in milliseconds as 3D 04H, 5H 12M, or 9M; with `fine`, under an hour as
-    // 1M 20S or 45S.
+    // A length of time in milliseconds as 3D 04H, 5H 12M, 9M, or under a minute 45S; with
+    // `fine`, under an hour as 1M 20S.
     function lasted(ms, fine) {
         const seconds = Math.max(0, Math.floor(ms / 1000));
         const minutes = Math.floor(seconds / 60);
@@ -47,10 +47,10 @@ CardOverlay {
         if (hours > 0) {
             return hours + "H " + two(minutes % 60) + "M";
         }
-        if (fine) {
-            return minutes > 0 ? minutes + "M " + two(seconds % 60) + "S" : seconds + "S";
+        if (minutes === 0) {
+            return seconds + "S";
         }
-        return minutes + "M";
+        return fine ? minutes + "M " + two(seconds % 60) + "S" : minutes + "M";
     }
 
     // How long ago `started` (ms since the epoch) was.

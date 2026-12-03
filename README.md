@@ -501,6 +501,7 @@ Hooks are a Claude Code setting, which the set does not touch. Add this to the `
     "PostToolUse":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "PermissionDenied":   [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PostToolBatch":      [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "SubagentStart":      [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "SubagentStop":       [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
     "PreCompact":         [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],

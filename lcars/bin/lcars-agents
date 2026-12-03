@@ -56,9 +56,11 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 TIMEOUT = 10        # seconds for one `claude agents`
+COMPACTION = 600    # seconds after which a compaction with no end noted is taken to be over
 NOTED = ("asked", "doing", "wants", "asks", "last", "title", "mode", "model")    # text from the hook's notes
 COUNTED = ("began", "waited", "rested", "compacting", "took", "tools", "failed", "tasks", "woken")  # and numbers
 ORDER = {"waiting": 0, "working": 1}
@@ -120,14 +122,15 @@ def branch(cwd: Path | None, seen: dict) -> str:
         return ""
     if cwd not in seen:
         seen[cwd] = ""
-        for ask in (["symbolic-ref", "--short", "-q", "HEAD"], ["rev-parse", "--short", "HEAD"]):
+        for ask in (["symbolic-ref", "-q", "HEAD"], ["rev-parse", "--short", "HEAD"]):
             try:
                 told = subprocess.run(["git", "-C", str(cwd), *ask], stdin=subprocess.DEVNULL, capture_output=True,
                                       text=True, timeout=2, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
             except (OSError, subprocess.TimeoutExpired):
                 break
             if told.returncode == 0 and told.stdout.strip():
-                seen[cwd] = told.stdout.strip()[:120]
+                name = told.stdout.strip()
+                seen[cwd] = (name[len("refs/heads/"):] if name.startswith("refs/heads/") else name)[:120]
                 break
     return seen[cwd]
 
@@ -159,18 +162,24 @@ def describe(session: dict, directory: Path, branches: dict) -> dict:
     cwd = session.get("cwd")
     cwd = Path(cwd) if isinstance(cwd, str) and cwd else None
     waits = session.get("waitingFor")
+    state = STATE.get(raw, raw)
+    notes = noted(session.get("sessionId"))
+    # Nothing tells the hook that a compaction failed or was called off, so one is believed only
+    # for a while, and never of a session that waits for you or is over.
+    if state in ("waiting", "done", "failed", "stopped") or time.time() * 1000 - notes["compacting"] > COMPACTION * 1000:
+        notes["compacting"] = 0
     return {
         "name": str(session.get("name") or ""),
         "project": cwd.name if cwd else "",
         "cwd": tilde(cwd) if cwd else "",
         "branch": branch(cwd, branches),
         "kind": str(session.get("kind") or ""),
-        "state": STATE.get(raw, raw),
+        "state": state,
         "waits": waits if isinstance(waits, str) else "",
         "dir": tilde(directory),
         "started": number(session.get("startedAt")),
         "pid": number(session.get("pid")),
-        **noted(session.get("sessionId")),
+        **notes,
     }
 
 

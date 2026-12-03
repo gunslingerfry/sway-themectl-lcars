@@ -35,11 +35,14 @@ By event:
                          turn before left. A background task's report is not taken for a prompt
                          of yours: asked stays
     PreToolUse           counts the call. From the session itself, not a subagent: sets doing,
-                         and asks when the call is a question or a plan for you
+                         sets asks when the call is a question or a plan for you and clears it
+                         when it is anything else, and ends a compaction
     PermissionRequest    sets wants
     PostToolUse, PostToolUseFailure, PermissionDenied
                          clear doing, wants, and asks where they are this call's own; a failure
                          is counted
+    PostToolBatch        every call the session, or a subagent, made together is answered, a
+                         refused one too: clears that one's wants, and the session's doing and asks
     SubagentStart, SubagentStop
                          add a subagent to subs, and take it out
     PreCompact, PostCompact
@@ -225,8 +228,8 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
             note["doing"] = tool(event)
         if asking:
             note.update(asks=question(event), waited=now)
-        if note.get("wants") and note.get("wants_by", "") == inner and note["wants"] != tool(event, exact=True):
-            note["wants"] = ""                  # its own earlier request, answered with a no
+        elif not inner:
+            note.update(asks="", compacting=0)  # it has moved on from a question, and from a compaction
     elif kind == "PermissionRequest":
         note.update(wants=tool(event, exact=True), wants_by=inner, waited=now)
     elif kind in ("PostToolUse", "PostToolUseFailure", "PermissionDenied"):
@@ -238,6 +241,11 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
             note["asks"] = ""
         if kind == "PostToolUseFailure":
             note["failed"] = count(note, "failed") + 1
+    elif kind == "PostToolBatch":
+        if note.get("wants_by", "") == inner:
+            note["wants"] = ""
+        if not inner:
+            note.update(doing="", asks="")
     elif kind == "SubagentStart":
         if inner and len(subs) < 200:
             note["subs"] = dict(subs, **{inner: line(event.get("agent_type")) or "subagent"})

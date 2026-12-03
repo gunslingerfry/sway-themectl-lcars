@@ -98,13 +98,19 @@ class AgentHook(unittest.TestCase):
         self.event("PermissionDenied", **BASH_RM)
         self.assertEqual(self.note()["wants"], "")
 
-    def test_the_next_tool_call_clears_a_request_that_was_answered_with_a_no(self):
+    def test_another_call_made_with_it_leaves_a_permission_request_standing(self):
         self.event("PreToolUse", **BASH_RM)
         self.event("PermissionRequest", **BASH_RM)
-        self.event("PreToolUse", **BASH_RM)                  # the same call again leaves it
+        self.event("PreToolUse", **READ_HOSTS)               # its sibling in the batch, arriving late
         self.assertEqual(self.note()["wants"], "Bash: rm -rf build")
-        self.event("PreToolUse", **READ_HOSTS)
-        self.assertEqual((self.note()["wants"], self.note()["waited"]), ("", 0))
+        self.assertGreater(self.note()["waited"], 0)
+
+    def test_the_end_of_the_batch_clears_a_request_that_was_answered_with_a_no(self):
+        self.event("PreToolUse", **BASH_RM)
+        self.event("PermissionRequest", **BASH_RM)
+        self.event("PostToolBatch", tool_calls=[dict(BASH_RM, tool_use_id="t1")])
+        note = self.note()
+        self.assertEqual((note["wants"], note["waited"], note["doing"]), ("", 0, ""))
 
     def test_the_end_of_a_turn_notes_its_last_message_and_what_it_left_running(self):
         self.event("PreToolUse", **READ_HOSTS)
@@ -176,6 +182,13 @@ class AgentHook(unittest.TestCase):
         self.event("Stop")
         self.assertEqual((self.note()["asks"], self.note()["waited"]), ("", 0))
 
+    def test_a_question_that_was_refused_goes_when_the_session_moves_on(self):
+        self.event("PreToolUse", tool_name="ExitPlanMode", tool_input={"plan": "Refactor auth"})
+        self.event("PreToolUse", agent_id="a1", **READ_HOSTS)                     # a subagent's call says nothing of it
+        self.assertEqual(self.note()["asks"], "Approve the plan: Refactor auth")
+        self.event("PreToolUse", **READ_HOSTS)
+        self.assertEqual((self.note()["asks"], self.note()["waited"]), ("", 0))
+
     def test_the_wait_is_timed_from_the_permission_request_to_its_answer(self):
         self.event("PreToolUse", **BASH_RM)
         self.assertEqual(self.note()["waited"], 0)
@@ -201,14 +214,13 @@ class AgentHook(unittest.TestCase):
         note = self.note()
         self.assertEqual((note["doing"], note["tools"], note["mode"]), ("Agent: Review the hook", 2, "auto"))
 
-    def test_a_subagents_other_call_leaves_a_permission_request_standing(self):
-        self.event("PermissionRequest", **BASH_RM)
-        self.event("PreToolUse", agent_id="a1", **READ_HOSTS)
-        self.assertEqual(self.note()["wants"], "Bash: rm -rf build")
+    def test_a_subagents_permission_request_stands_until_its_own_batch_ends(self):
         self.event("PermissionRequest", agent_id="a1", **BASH_RM)
-        self.event("PreToolUse", **READ_HOSTS)                                    # the session's own, not a1's
+        self.event("PreToolUse", agent_id="a2", **READ_HOSTS)
+        self.event("PostToolBatch", tool_calls=[])                                # the session's own batch
+        self.event("PostToolBatch", agent_id="a2", tool_calls=[])
         self.assertEqual(self.note()["wants"], "Bash: rm -rf build")
-        self.event("PreToolUse", agent_id="a1", **READ_HOSTS)
+        self.event("PostToolBatch", agent_id="a1", tool_calls=[])
         self.assertEqual(self.note()["wants"], "")
 
     def test_the_end_of_a_turn_drops_subagents_unless_one_runs_in_the_background(self):
@@ -232,6 +244,13 @@ class AgentHook(unittest.TestCase):
                 self.send(ender)
                 self.assertEqual(self.note()["compacting"], 0)
         self.assertEqual(self.note()["asked"], "next")
+
+    def test_the_sessions_next_tool_call_ends_a_compaction_whose_end_was_never_told(self):
+        self.event("PreCompact", trigger="auto")
+        self.event("PreToolUse", agent_id="a1", **READ_HOSTS)                     # a subagent runs on through one
+        self.assertGreater(self.note()["compacting"], 0)
+        self.event("PreToolUse", **READ_HOSTS)
+        self.assertEqual(self.note()["compacting"], 0)
 
     # --- a session's start and end
 
