@@ -27,6 +27,7 @@ Singleton {
         : configured === "~" || configured.startsWith("~/") ? home + configured.slice(1) : configured
     property var items: []
     property int marked: -1           // index of the item the block shows, -1 for none
+    property bool defaulted: false    // the mark is on the top item only because the marked one was checked off
     readonly property string shown: marked >= 0 && marked < items.length ? items[marked] : ""
     property var removed: []          // [{text, index, marked}], the newest last
     property bool present: false      // the file exists and has been read
@@ -84,16 +85,23 @@ Singleton {
     }
 
     // Checks off the item at `index`: it leaves the list and can be brought back with undo().
+    // When it is the marked item, the mark passes to the item at the top of what is left, so the
+    // block goes on showing something.
     function done(index) {
         if (!present || index < 0 || index >= items.length) {
             return;
         }
+        const wasMarked = index === marked;
         removed = removed.concat([{
             "text": items[index],
             "index": index,
-            "marked": index === marked
+            "marked": wasMarked
         }]).slice(-undoDepth);
-        commit(items.filter((item, i) => i !== index), index === marked ? -1 : index < marked ? marked - 1 : marked);
+        const next = items.filter((item, i) => i !== index);
+        if (wasMarked) {
+            defaulted = next.length > 0;
+        }
+        commit(next, wasMarked ? (next.length > 0 ? 0 : -1) : index < marked ? marked - 1 : marked);
     }
 
     // Marks the item at `index` as the one the block shows, or clears the mark if it has it.
@@ -101,10 +109,12 @@ Singleton {
         if (!present || index < 0 || index >= items.length) {
             return;
         }
+        defaulted = false;
         commit(items, index === marked ? -1 : index);
     }
 
-    // Puts the last item checked off back where it was. Returns false when there is none.
+    // Puts the last item checked off back where it was. Returns false when there is none. If it
+    // had the mark, it gets the mark back, unless you have marked another item since.
     function undo() {
         if (!present || removed.length === 0) {
             return false;
@@ -114,7 +124,11 @@ Singleton {
         const next = items.slice();
         const at = Math.min(last.index, next.length);
         next.splice(at, 0, last.text);
-        commit(next, marked < 0 ? (last.marked ? at : -1) : at <= marked ? marked + 1 : marked);
+        const reclaims = last.marked && (marked < 0 || defaulted);
+        if (reclaims) {
+            defaulted = false;
+        }
+        commit(next, reclaims ? at : marked < 0 ? -1 : at <= marked ? marked + 1 : marked);
         return true;
     }
 
