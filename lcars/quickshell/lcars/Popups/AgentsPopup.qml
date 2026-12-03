@@ -7,7 +7,8 @@ import ".."
 // in, then whether it is interactive or a background one, how long it has run, its process id,
 // and, when it waits, what for, in Claude Code's own words. With more than one configuration
 // directory asked, the sessions stand under their directory's path, as on the block. Each
-// session is tinted in its state's colour, the block's own (Agents.stateTone).
+// session is tinted in its state's colour, the block's own (Agents.stateTone); an idle one has
+// no tint and the card's usual colours.
 // Where bin/lcars-agent-hook is set up in Claude Code, a session also shows what that hook has
 // noted: what it wants your permission for while it waits, the tool it is running while it
 // works, your last prompt to it, and how its last turn ended once it is no longer working.
@@ -103,7 +104,7 @@ CardOverlay {
                     readonly property bool waits: session !== null && session.state === "waiting"
                     readonly property string tone: session !== null && root.block ? root.block.stateTone(session) : ""
                     readonly property bool toned: tone !== ""
-                    readonly property color lit: toned ? Qt.lighter(tone, 1.15) : Theme.role("text_dim")
+                    readonly property color lit: toned ? Qt.lighter(tone, 1.15) : Theme.role("text_label")
 
                     // What the hook noted, as the lines that fit the session's state.
                     readonly property var noted: {
@@ -112,7 +113,7 @@ CardOverlay {
                         if (s === null) {
                             return out;
                         }
-                        if (s.state === "waiting" && s.wants) {
+                        if (s.state === "waiting" && s.waits === "permission prompt" && s.wants) {
                             out.push({ "label": "Wants", "text": s.wants, "lit": true });
                         }
                         if (s.state === "working" && s.doing) {
@@ -199,8 +200,7 @@ CardOverlay {
                                 }
                                 text: line.session ? (line.session.name || line.session.project || "--") : ""
                                 textFormat: Text.PlainText      // a session's name is whatever its owner typed
-                                color: line.toned ? line.lit : Theme.role("text_label")
-                                opacity: line.toned ? 1 : 0.7
+                                color: line.lit
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                             }

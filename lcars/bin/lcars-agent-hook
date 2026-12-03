@@ -8,13 +8,17 @@ Claude Code runs a hook with the event as JSON on standard input. This one keeps
 session, <dir>/<session id>.json, that bin/lcars-agents reads:
     asked   your last prompt to the session, its first line
     doing   the tool it is running now, with the command, file, or pattern it runs on
-    wants   the tool call it is asking your permission for
+    wants   the tool call it is asking your permission for: the command itself, never the
+            session's own description of it
     last    the first line of the message its last turn ended with
     title   the session's title, if you gave it one
 By event: SessionStart and UserPromptSubmit set title and asked and clear the rest; PreToolUse sets
 doing; PermissionRequest sets wants; PostToolUse, PostToolUseFailure, and PermissionDenied clear
-wants; Stop and StopFailure set last and clear doing and wants; SessionEnd removes the file.
-Any other event changes nothing.
+wants if it is their own tool call; Stop and StopFailure set last and clear doing and wants;
+SessionEnd removes the file. Any other event changes nothing.
+
+Claude Code may run several of these at once and in any order, so each takes a lock on <dir> for
+its read and write, and what is noted can lag a moment behind the session.
 
 <dir> is $LCARS_AGENTS_DIR, else $XDG_RUNTIME_DIR/lcars-agents, else ~/.cache/lcars-agents. The
 directory and its files are for their owner alone, since they hold words from your sessions; in
@@ -25,6 +29,7 @@ It only observes: it prints nothing, and it exits 0 whatever happens, so it can 
 change a session.
 """
 
+import fcntl
 import json
 import os
 import sys
@@ -59,13 +64,14 @@ def tilde(path: str) -> str:
     return "~" + path[len(home):] if path == home or path.startswith(home + "/") else path
 
 
-def tool(event: dict) -> str:
-    """One line for the tool call in a PreToolUse or PermissionRequest event."""
+def tool(event: dict, exact: bool = False) -> str:
+    """One line for the tool call in an event; with exact, never by the call's own description."""
     name = str(event.get("tool_name") or "")
     given = event.get("tool_input")
     given = given if isinstance(given, dict) else {}
     about = ""
-    for key in ("description", "command", "file_path", "notebook_path", "pattern", "query", "url", "prompt"):
+    for key in ("command", "file_path", "notebook_path", "pattern", "query", "url", "prompt") if exact else (
+            "description", "command", "file_path", "notebook_path", "pattern", "query", "url", "prompt"):
         if isinstance(given.get(key), str) and given[key].strip():
             about = line(tilde(given[key]) if key.endswith("_path") else given[key])
             break
@@ -83,6 +89,17 @@ def main() -> None:
     if kind == "SessionEnd":
         path.unlink(missing_ok=True)
         return
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = os.open(directory, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        note_event(event, kind, directory, path)
+    finally:
+        os.close(lock)
+
+
+def note_event(event: dict, kind, directory: Path, path: Path) -> None:
+    """Bring the session's file at path up to date with one event. The caller holds the lock."""
     try:
         note = json.loads(path.read_text(encoding="utf-8"))
         note = note if isinstance(note, dict) else {}
@@ -96,15 +113,16 @@ def main() -> None:
     elif kind == "PreToolUse":
         note["doing"] = tool(event)
     elif kind == "PermissionRequest":
-        note["wants"] = tool(event)
+        note["wants"] = tool(event, exact=True)
     elif kind in ("PostToolUse", "PostToolUseFailure", "PermissionDenied"):
+        if note.get("wants") != tool(event, exact=True):     # another call's request still stands
+            return
         note["wants"] = ""
     elif kind in ("Stop", "StopFailure"):
         note.update(doing="", wants="", last=line(event.get("last_assistant_message")) or line(event.get("error")))
     else:
         return
     note["at"] = int(time.time() * 1000)
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if kind == "SessionStart":
         cutoff = time.time() - STALE
         for old in directory.glob("*.json"):

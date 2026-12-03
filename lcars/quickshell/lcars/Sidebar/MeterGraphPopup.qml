@@ -151,7 +151,14 @@ PanelWindow {
         id: settle
 
         interval: 120
-        onTriggered: root.lowered = root.pinned && root.visible
+        onTriggered: {
+            // A card pinned by a tug on its tab changes layer once that drag has ended:
+            // the pointer is held on the window for as long as the drag runs.
+            if (card.dragging && !root.lowered) {
+                return;
+            }
+            root.lowered = root.pinned && root.visible;
+        }
     }
 
     WlrLayershell.layer: lowered && !PopupState.pinnedOnOverlay ? WlrLayer.Top : WlrLayer.Overlay
@@ -238,6 +245,11 @@ PanelWindow {
             height: root.cardHeight
             pipeSide: root.mirrored ? "right" : "left"
             pinned: root.pinned
+            onDraggingChanged: {
+                if (!dragging) {
+                    settle.restart();
+                }
+            }
             onPinToggled: root.pinToggled()
 
             Item {

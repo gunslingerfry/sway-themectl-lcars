@@ -567,7 +567,7 @@ A hidden block, or one the height fit drops, polls nothing until it shows again.
 
 ### Pinning a card
 
-A block's card, such as the calendar, the weather, the todo list, the agents, or a meter's graph, closes at a click elsewhere or after a while. To keep one, click the pin on the small tab that stands on the card's top edge:
+A block's card, such as the calendar, the weather, the todo list, the agents, or a meter's graph, closes at a click elsewhere or after a while. To keep one, click the pin on the small tab that stands on the card's top edge, or drag the card away by that tab:
 
 - A pinned card stays until you unpin it or click its block. It no longer closes by itself, and a click elsewhere goes to whatever is under it.
 - Drag it by its bracket or pipe to anywhere on its screen. Unpinning puts it back beside its block.

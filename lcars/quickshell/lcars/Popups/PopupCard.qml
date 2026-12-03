@@ -93,8 +93,10 @@ Item {
     }
 
     // A press-and-move area that drags the card while it is pinned; a press that never moves is a click.
+    // With `pins` set, a tug on it also pins a free card first, and takes the card along.
     component Grip: MouseArea {
         required property var card       // the card this area moves
+        property bool pins: false
         property bool tugged: false      // the press has moved past the click slop
         property point start             // the press, in the card's parent
         property point origin            // the card's place at the press
@@ -105,7 +107,7 @@ Item {
             origin = Qt.point(card.x, card.y);
         }
         onPositionChanged: mouse => {
-            if (!pressed || !card.pinned || !card.parent) {
+            if (!pressed || !card.parent || !(card.pinned || pins)) {
                 return;
             }
             const at = mapToItem(card.parent, mouse.x, mouse.y);
@@ -113,6 +115,12 @@ Item {
                 return;
             }
             tugged = true;
+            if (!card.pinned) {
+                card.pinToggled();
+                if (!card.pinned) {     // the owner did not pin it
+                    return;
+                }
+            }
             card.dragging = true;
             card.moveTo(origin.x + at.x - start.x, origin.y + at.y - start.y);
         }
@@ -215,11 +223,12 @@ Item {
 
     // The pin, on a tab of its own that stands out from the card's edge: in the card's colour
     // while the card is free, lit while it is pinned. A click toggles the pin; held and moved,
-    // the tab drags a pinned card as the bracket or pipe does.
+    // the tab drags the card as the bracket or pipe does, pinning it first if it was free.
     Grip {
         id: pin
 
         card: root
+        pins: true
         x: root.tab.x
         y: root.tab.y
         width: root.tab.width

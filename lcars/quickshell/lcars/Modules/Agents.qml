@@ -8,7 +8,7 @@ import ".."
 // Claude Code's sessions on this machine and what each is doing: a line per live session with
 // its name and WORKING, IDLE, or what it waits for, the whole line in its state's colour: the
 // `ok` role while it works, `urgent` while it waits for a permission, `warning` while it waits
-// for anything else, `error` when it failed, and none when it is idle. The count at the label's
+// for anything else, `error` when it failed, and the block's own ink when it is idle. The count at the label's
 // other end is how many sessions there are. A click opens a card with more about each one
 // (Popups/AgentsPopup).
 //
@@ -158,7 +158,7 @@ Block {
                 readonly property string tone: session !== null ? root.stateTone(session) : ""
                 readonly property bool toned: tone !== ""
                 // On a toned line: dark letters on the colour, or in a conduit theme the
-                // colour's own light on a dark plate. Elsewhere the block's ink, dimmed.
+                // colour's own light on a dark plate. Elsewhere the block's ink.
                 readonly property color ink: !toned ? Theme.blockInk : Theme.conduit ? Qt.lighter(tone, 1.2) : Theme.role("text_on_color")
 
                 width: parent.width
@@ -204,7 +204,6 @@ Block {
                     text: row.session ? (row.session.name || row.session.project || "--") : ""
                     textFormat: Text.PlainText      // a session's name is whatever its owner typed
                     color: row.ink
-                    opacity: row.toned ? 1 : 0.6
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     font.family: Theme.displayFamily
@@ -225,7 +224,6 @@ Block {
                     text: row.session ? root.word(row.session) : ""
                     textFormat: Text.PlainText
                     color: row.ink
-                    opacity: row.toned ? 1 : 0.6
                     font.family: Theme.displayFamily
                     font.hintingPreference: Font.PreferFullHinting
                     font.pixelSize: root.labelSize - 3

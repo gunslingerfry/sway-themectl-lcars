@@ -65,6 +65,29 @@ class AgentHook(unittest.TestCase):
         self.send({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "rm -rf build"}})
         self.assertEqual(self.note()["wants"], "")
 
+    def test_a_permission_request_shows_the_command_and_not_its_description(self):
+        self.send({"hook_event_name": "PermissionRequest", "tool_name": "Bash",
+                   "tool_input": {"command": "rm -rf build", "description": "Tidy up"}})
+        self.assertEqual(self.note()["wants"], "Bash: rm -rf build")
+
+    def test_another_tool_finishing_leaves_a_permission_request_standing(self):
+        self.send({"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": "rm -rf build"}})
+        self.send({"hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"file_path": "/etc/hosts"}})
+        self.assertEqual(self.note()["wants"], "Bash: rm -rf build")
+        self.send({"hook_event_name": "PermissionDenied", "tool_name": "Bash", "tool_input": {"command": "rm -rf build"}})
+        self.assertEqual(self.note()["wants"], "")
+
+    def test_events_that_arrive_together_all_land(self):
+        import concurrent.futures
+        self.send({"hook_event_name": "UserPromptSubmit", "prompt": "go"})
+        events = [{"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": "make"}},
+                  {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "/etc/hosts"}}] * 6
+        with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+            list(pool.map(self.send, events))
+        note = self.note()
+        self.assertEqual((note["asked"], note["wants"], note["doing"]), ("go", "Bash: make", "Read: /etc/hosts"))
+        self.assertEqual(sorted(path.name for path in self.notes.iterdir()), ["s1.json"])
+
     def test_the_end_of_a_turn_notes_its_last_message_and_clears_what_it_was_doing(self):
         self.send({"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "/etc/hosts"}})
         self.send({"hook_event_name": "Stop", "last_assistant_message": "The build is fixed.\n\nDetails follow."})
