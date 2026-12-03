@@ -76,8 +76,10 @@ PanelWindow {
         const upright = placement === "above" || placement === "below";
         const x = upright ? at.x : placement === "left" ? from.x - gap - cardWidth : from.x + host.width + gap;
         const y = placement === "above" ? at.y - gap - cardHeight : placement === "below" ? at.y + anchorItem.height + gap : at.y;
-        card.x = Math.max(0, Math.min(x, (screen?.width ?? width) - cardWidth));
-        card.y = Math.max(0, Math.min(y, (screen?.height ?? height) - cardHeight));
+        // Kept on screen with everything it draws, its pipe and its pin's tab included.
+        const all = card.bounds;
+        card.x = Math.max(-all.x, Math.min(x, (screen?.width ?? width) - all.x - all.width));
+        card.y = Math.max(-all.y, Math.min(y, (screen?.height ?? height) - all.y - all.height));
         // What is left between the block and the pipe once the card has been kept on screen.
         const clear = placement === "above" ? at.y - (card.y + cardHeight + card.standoff)
             : placement === "below" ? card.y - card.standoff - (at.y + anchorItem.height)

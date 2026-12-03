@@ -4,14 +4,16 @@ import ".."
 
 // The agents block's card: every Claude Code session the block knows of, with more about each
 // than the block has room for. Under its name and state a session shows the directory it works
-// in, then whether it is interactive or a background one, how long it has run, its process id,
-// and, when it waits, what for, in Claude Code's own words. With more than one configuration
+// in, then a line of status (detail()). With more than one configuration
 // directory asked, the sessions stand under their directory's path, as on the block. Each
 // session is tinted in its state's colour, the block's own (Agents.stateTone); an idle one has
 // no tint and the card's usual colours.
-// Where bin/lcars-agent-hook is set up in Claude Code, a session also shows what that hook has
-// noted: what it wants your permission for while it waits, the tool it is running while it
-// works, your last prompt to it, and how its last turn ended once it is no longer working.
+// Where bin/lcars-agent-hook is set up in Claude Code, a session also shows what that script
+// has noted: its title, what it wants your permission for while it waits, the tool it is running
+// while it works, your last prompt to it, and how its last turn ended once it is no longer
+// working. Each of those takes one line, cut short where it is longer; a click on a session
+// opens its entry to show them, and its directory, in full, with a last line for how long it
+// has run and its process id. A second click shuts it.
 // Everything comes from the anchored Agents block (lines, sessions, waiting, word()); a list
 // taller than half the screen scrolls.
 CardOverlay {
@@ -24,7 +26,8 @@ CardOverlay {
     readonly property int waiting: block?.waiting ?? 0
     readonly property int lineHeight: 22
     readonly property int headingHeight: lineHeight + grout
-    readonly property int entryHeight: 3 * lineHeight + grout
+    // The sessions whose entries are open, by key().
+    property var opened: ({})
     readonly property int listY: pillHeight + grout
     readonly property int maxListHeight: Math.round((screen?.height ?? 1080) / 2)
     readonly property int listHeight: Math.max(lineHeight, Math.min(column.implicitHeight, maxListHeight))
@@ -41,6 +44,67 @@ CardOverlay {
         return days > 0 ? days + "D " + two(hours) + "H" : hours > 0 ? hours + "H " + two(minutes % 60) + "M" : minutes + "M";
     }
 
+    // A permission mode, from Claude Code's name for it.
+    function modeWord(mode) {
+        return ({
+            "default": "manual mode",
+            "plan": "plan mode",
+            "acceptEdits": "accept edits",
+            "auto": "auto mode",
+            "dontAsk": "don't ask",
+            "bypassPermissions": "bypass"
+        })[mode] ?? "";
+    }
+
+    // A session's line of status: how long it has been in its state, how full its context is,
+    // its permission mode, the tool calls of its turn, the background tasks it left running,
+    // and its model, each only where the hook or the status line has noted it. With none of
+    // them, how long the session has run.
+    function detail(s) {
+        const since = s.state === "working" ? s.began : s.at;
+        const parts = [
+            since > 0 ? (s.state || "") + " " + age(since) : "",
+            s.context > 0 ? "context " + s.context + "%" : "",
+            modeWord(s.mode),
+            s.tools > 0 ? s.tools + (s.tools === 1 ? " tool call" : " tool calls") : "",
+            s.state !== "working" && s.tasks > 0 ? s.tasks + " in background" : "",
+            s.model ? s.model.replace(/^claude-/, "") : ""
+        ].filter(part => part !== "");
+        if (parts.length === 0) {
+            parts.push("up " + age(s.started));
+        }
+        if (s.kind === "background") {
+            parts.unshift("background");
+        }
+        return parts.join("  ·  ");
+    }
+
+    // The last line of an open entry: what the status line leaves out.
+    function more(s) {
+        return [
+            "up " + age(s.started),
+            s.pid > 0 ? "pid " + s.pid : "",
+            s.state === "waiting" && s.waits ? "waits for " + s.waits : ""
+        ].filter(part => part !== "").join("  ·  ");
+    }
+
+    // Names a session from one look to the next: the list is a new one every few seconds.
+    function key(session) {
+        return session.dir + "\n" + session.started + "\n" + session.pid;
+    }
+
+    function toggle(session) {
+        const next = Object.assign({}, opened);
+        const name = key(session);
+        if (next[name]) {
+            delete next[name];
+        } else {
+            next[name] = true;
+        }
+        opened = next;
+        keepOpen();
+    }
+
     anchorItem: PopupState.anchorOn(kind, screen)
     visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: anchorItem?.mirrored ? "left" : "beside"
@@ -51,6 +115,7 @@ CardOverlay {
     onVisibleChanged: {
         if (visible) {
             list.contentY = 0;
+            opened = ({});
         }
     }
 
@@ -106,12 +171,17 @@ CardOverlay {
                     readonly property bool toned: tone !== ""
                     readonly property color lit: toned ? Qt.lighter(tone, 1.15) : Theme.role("text_label")
 
+                    readonly property bool open: session !== null && root.opened[root.key(session)] === true
+
                     // What the hook noted, as the lines that fit the session's state.
                     readonly property var noted: {
                         const s = session;
                         const out = [];
                         if (s === null) {
                             return out;
+                        }
+                        if (s.title && s.title !== s.name) {
+                            out.push({ "label": "About", "text": s.title, "lit": false });
                         }
                         if (s.state === "waiting" && s.waits === "permission prompt" && s.wants) {
                             out.push({ "label": "Wants", "text": s.wants, "lit": true });
@@ -129,7 +199,7 @@ CardOverlay {
                     }
 
                     width: column.width
-                    height: session === null ? root.headingHeight : root.entryHeight + noted.length * root.lineHeight
+                    height: session === null ? root.headingHeight : entry.implicitHeight + root.grout
 
                     // The session's ground: a dark tint of its state's colour, the colour itself
                     // down its near edge.
@@ -147,6 +217,29 @@ CardOverlay {
                             height: parent.height
                             color: line.toned ? line.tone : "transparent"
                         }
+                    }
+
+                    // Lit a little under the pointer: the entry answers a click.
+                    Rectangle {
+                        anchors {
+                            fill: parent
+                            bottomMargin: root.grout
+                        }
+                        radius: 2
+                        color: Theme.role("text_body")
+                        opacity: tap.containsMouse ? 0.07 : 0
+                    }
+
+                    MouseArea {
+                        id: tap
+
+                        anchors {
+                            fill: parent
+                            bottomMargin: root.grout
+                        }
+                        enabled: line.session !== null
+                        hoverEnabled: true
+                        onClicked: root.toggle(line.session)
                     }
 
                     // A configuration directory's heading: its path over a rule.
@@ -183,6 +276,8 @@ CardOverlay {
                     }
 
                     Column {
+                        id: entry
+
                         visible: line.session !== null
                         x: root.grout + 3
                         width: parent.width - 2 * root.grout - 3
@@ -235,32 +330,52 @@ CardOverlay {
                         // Where it works: shown as written, since a path's capitals matter.
                         Text {
                             width: parent.width
-                            height: root.lineHeight
+                            height: line.open ? Math.max(root.lineHeight, contentHeight + 5) : root.lineHeight
                             verticalAlignment: Text.AlignVCenter
                             text: line.session ? (line.session.cwd || "--") : ""
                             textFormat: Text.PlainText
                             color: Theme.role("text_body")
                             opacity: 0.85
-                            elide: Text.ElideLeft
+                            wrapMode: line.open ? Text.WrapAnywhere : Text.NoWrap
+                            elide: line.open ? Text.ElideNone : Text.ElideLeft
                             font.family: Theme.font("mono")
                             font.hintingPreference: Font.PreferFullHinting
                             font.pixelSize: 13
                         }
 
-                        PopupText {
+                        Item {
                             width: parent.width
-                            height: root.lineHeight
-                            verticalAlignment: Text.AlignVCenter
-                            text: !line.session ? "" : [
-                                line.session.kind || "session",
-                                "up " + root.age(line.session.started),
-                                line.session.pid > 0 ? "pid " + line.session.pid : "",
-                                line.waits && line.session.waits ? "waits for " + line.session.waits : ""
-                            ].filter(part => part !== "").join("  ·  ")
-                            textFormat: Text.PlainText
-                            color: Theme.role("text_dim")
-                            elide: Text.ElideRight
-                            font.pixelSize: 15
+                            height: line.open ? Math.max(root.lineHeight, status.contentHeight + 4) : root.lineHeight
+
+                            PopupText {
+                                id: status
+
+                                anchors {
+                                    left: parent.left
+                                    right: mark.left
+                                    rightMargin: root.grout
+                                }
+                                height: parent.height
+                                verticalAlignment: Text.AlignVCenter
+                                text: line.session ? root.detail(line.session) : ""
+                                textFormat: Text.PlainText
+                                color: Theme.role("text_dim")
+                                wrapMode: line.open ? Text.Wrap : Text.NoWrap
+                                elide: line.open ? Text.ElideNone : Text.ElideRight
+                                font.pixelSize: 15
+                            }
+
+                            // Says the entry opens.
+                            Text {
+                                id: mark
+
+                                anchors.right: parent.right
+                                y: (root.lineHeight - height) / 2
+                                text: line.open ? "\uf077" : "\uf078"
+                                color: Theme.role("text_dim")
+                                font.family: Theme.nerdFamily
+                                font.pixelSize: 11
+                            }
                         }
 
                         Repeater {
@@ -272,13 +387,13 @@ CardOverlay {
                                 required property var modelData
 
                                 width: parent.width
-                                height: root.lineHeight
+                                height: line.open ? Math.max(root.lineHeight, noteText.contentHeight + 5) : root.lineHeight
 
                                 PopupText {
                                     id: noteLabel
 
                                     width: 52
-                                    height: parent.height
+                                    height: root.lineHeight
                                     verticalAlignment: Text.AlignVCenter
                                     text: note.modelData.label
                                     color: Theme.role("text_dim")
@@ -287,23 +402,37 @@ CardOverlay {
 
                                 // As written: a command's or a prompt's capitals matter.
                                 Text {
+                                    id: noteText
+
                                     anchors {
                                         left: noteLabel.right
                                         right: parent.right
+                                        verticalCenter: parent.verticalCenter
                                     }
-                                    height: parent.height
-                                    verticalAlignment: Text.AlignVCenter
                                     text: note.modelData.text
                                     textFormat: Text.PlainText
                                     color: note.modelData.lit && line.toned ? line.lit : Theme.role("text_body")
                                     opacity: note.modelData.lit ? 1 : 0.85
-                                    elide: Text.ElideRight
-                                    maximumLineCount: 1
+                                    wrapMode: line.open ? Text.Wrap : Text.NoWrap
+                                    elide: line.open ? Text.ElideNone : Text.ElideRight
+                                    maximumLineCount: line.open ? 12 : 1
                                     font.family: Theme.font("mono")
                                     font.hintingPreference: Font.PreferFullHinting
                                     font.pixelSize: 13
                                 }
                             }
+                        }
+
+                        PopupText {
+                            visible: line.open
+                            width: parent.width
+                            height: root.lineHeight
+                            verticalAlignment: Text.AlignVCenter
+                            text: line.open ? root.more(line.session) : ""
+                            textFormat: Text.PlainText
+                            color: Theme.role("text_dim")
+                            elide: Text.ElideRight
+                            font.pixelSize: 15
                         }
                     }
                 }

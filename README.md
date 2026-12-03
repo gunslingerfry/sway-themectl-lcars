@@ -476,7 +476,17 @@ If you run Claude Code under more than one configuration directory, chosen with 
 
 `rows` is how many lines the list may take on the block, headings included; when there are more, the last line says how many sessions are left out, and the card has them all. A directory named in `config_dirs` is given as a full path or one from `~`. It is asked only if it already holds a `.claude.json` and is not your home directory, so a mistyped name cannot make Claude Code set up a new configuration. `bin/lcars-agents` is the helper that does the asking, and prints the merged list as JSON if you want it for something else.
 
-**What each session is doing.** Claude Code's list says only that a session is working or waiting. To have the card also show your last prompt to a session, the tool it is running, the exact call it wants your permission for, and how its last turn ended, let Claude Code run the set's hook, `lcars/bin/lcars-agent-hook`, at each step. Hooks are a Claude Code setting, which the set does not touch; add this to the `hooks` of `~/.claude/settings.json`, and of the `settings.json` in every other configuration directory you use, merging it with any hooks you have:
+**What each session is doing.** Claude Code's list says only that a session is working or waiting. For the rest, let Claude Code run the set's script, `lcars/bin/lcars-agent-hook`, at each step of a session. The card then shows, for each session:
+
+- a line of status: how long it has been working, waiting, or idle, its permission mode, the tool calls its turn has made, and the background tasks it left running;
+- `WANTS`, the exact command or file behind a permission prompt;
+- `NOW`, the tool it is running;
+- `ASKED`, the first line of your last prompt to it;
+- `LAST`, the first line of the message its last turn ended with.
+
+Each takes one line, cut short where it is longer. Click a session to open its entry and read them in full, with how long the session has run and its process id; click again to shut it.
+
+Hooks are a Claude Code setting, which the set does not touch. Add this to the `hooks` of `~/.claude/settings.json`, and of the `settings.json` in every other configuration directory you use, merging it with any hooks you have:
 
 ```json
 {
@@ -495,7 +505,17 @@ If you run Claude Code under more than one configuration directory, chosen with 
 }
 ```
 
-The hook only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out. Know what you are turning on: the first line of your prompts, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running when you added the hooks shows nothing more until it is restarted, since Claude Code reads its hooks when a session starts.
+As a hook the script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
+
+Two more things, how full a session's context window is and its title, reach only a status line command. To have them on the card too, put the same script in front of the command your `statusLine` setting runs:
+
+```json
+{
+  "statusLine": { "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook --status-line YOUR COMMAND" }
+}
+```
+
+It notes the two figures, then runs your command on the same input and hands back its output, so your status line looks as it did. The status line of a session with no command of its own stays empty.
 
 ### Your own directives buttons
 

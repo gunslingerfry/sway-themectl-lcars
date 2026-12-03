@@ -85,19 +85,26 @@ class LcarsAgents(unittest.TestCase):
         self.assertEqual([item["state"] for item in listed], ["waiting", "working", "idle"])
         self.assertEqual(listed[1], {"name": "bravo-1", "project": "bravo", "cwd": "/work/bravo", "kind": "interactive",
                                      "state": "working", "waits": "", "dir": "~/.claude", "started": 200, "pid": 12,
-                                     "asked": "", "doing": "", "wants": "", "last": "", "title": ""})
+                                     "asked": "", "doing": "", "wants": "", "last": "", "title": "", "mode": "",
+                                     "model": "", "at": 0, "began": 0, "tools": 0, "tasks": 0, "context": 0})
 
     def test_what_the_hook_noted_of_a_session_is_added_to_it(self):
         notes = self.tmp / "notes"
         notes.mkdir()
-        (notes / "b.json").write_text(json.dumps({"asked": "fix the build", "doing": "Bash: make", "wants": 7, "at": 1}))
+        (notes / "b.json").write_text(json.dumps({"asked": "fix the build", "doing": "Bash: make", "wants": 7, "at": 1,
+                                                  "tools": 3, "context": "odd", "mode": "plan", "extra": "x"}))
         (notes / "a.json").write_text("not json")
+        (notes / "c.json").write_text(json.dumps({"ended": True, "at": 5, "asked": "left over"}))
         _, listed, _, _ = self.run_script(LCARS_AGENTS_DIR=str(notes))
         bravo = next(item for item in listed if item["name"] == "bravo-1")
-        self.assertEqual((bravo["asked"], bravo["doing"], bravo["wants"], bravo["last"]), ("fix the build", "Bash: make", "", ""))
+        self.assertEqual((bravo["asked"], bravo["doing"], bravo["wants"], bravo["last"], bravo["mode"]),
+                         ("fix the build", "Bash: make", "", "", "plan"))
+        self.assertEqual((bravo["at"], bravo["tools"], bravo["context"], bravo["began"]), (1, 3, 0, 0))
+        self.assertNotIn("extra", bravo)
         alpha = next(item for item in listed if item["name"] == "alpha-1")
-        self.assertEqual((alpha["asked"], alpha["doing"]), ("", ""))
-        self.assertNotIn("at", bravo)
+        self.assertEqual((alpha["asked"], alpha["doing"], alpha["at"]), ("", "", 0))
+        charlie = next(item for item in listed if item["name"] == "charlie job")
+        self.assertEqual((charlie["asked"], charlie["at"]), ("", 0))        # an ended session's file says nothing
 
     def test_it_asks_with_the_documented_command(self):
         self.run_script()

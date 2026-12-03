@@ -102,7 +102,8 @@ PanelWindow {
         const gap = card.piped ? reach + card.standoff : grout;
         mirrored = near.x + anchorItem.width / 2 > (screen?.width ?? width) / 2;
         card.x = mirrored ? near.x - gap - cardWidth : far + gap;
-        card.y = Math.max(0, Math.min(near.y, (screen?.height ?? height) - cardHeight));
+        const all = card.bounds;        // the card with its pin's tab
+        card.y = Math.max(-all.y, Math.min(near.y, (screen?.height ?? height) - all.y - all.height));
         card.reach = gap - card.standoff;
         card.joinAt = near.y + anchorItem.height / 2 - card.y;
     }

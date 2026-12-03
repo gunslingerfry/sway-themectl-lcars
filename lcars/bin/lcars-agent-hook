@@ -1,43 +1,68 @@
 #!/usr/bin/env python3
-"""A Claude Code hook that notes what a session is doing, for the agents block's card.
+"""Notes what each Claude Code session is doing, for the agents block's card.
 
-Usage, in a Claude Code settings.json, for each event named below:
-    { "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }
+Usage, in a Claude Code settings.json:
+    as a hook, for each event named below:
+        { "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }
+    and, if you want the context figure and the session's title too, in front of the command
+    your statusLine already runs:
+        ~/.config/themes/lcars/lcars/bin/lcars-agent-hook --status-line YOUR COMMAND...
 
-Claude Code runs a hook with the event as JSON on standard input. This one keeps a small file per
-session, <dir>/<session id>.json, that bin/lcars-agents reads:
-    asked   your last prompt to the session, its first line
-    doing   the tool it is running now, with the command, file, or pattern it runs on
-    wants   the tool call it is asking your permission for: the command itself, never the
-            session's own description of it
-    last    the first line of the message its last turn ended with
-    title   the session's title, if you gave it one
-By event: SessionStart and UserPromptSubmit set title and asked and clear the rest; PreToolUse sets
-doing; PermissionRequest sets wants; PostToolUse, PostToolUseFailure, and PermissionDenied clear
-wants if it is their own tool call; Stop and StopFailure set last and clear doing and wants;
-SessionEnd removes the file. Any other event changes nothing.
+Claude Code runs a hook with the event as JSON on standard input. This script keeps a small file
+per session, <dir>/<session id>.json, that bin/lcars-agents reads:
+    asked    your last prompt to the session, its first line
+    doing    the tool it is running now, with the command, file, or pattern it runs on
+    wants    the tool call it is asking your permission for: the command itself, never the
+             session's own description of it
+    last     the first line of the message its last turn ended with
+    title    the session's title
+    mode     its permission mode, in Claude Code's word ("default", "plan", "auto", ...)
+    model    its model
+    began    when its turn began, in milliseconds since the epoch
+    tools    how many tool calls that turn has made
+    tasks    how many background tasks it had running when its last turn ended
+    context  how full its context window is, in percent (from the status line only)
+    at       when a hook event last changed the file, in milliseconds since the epoch
+By event:
+    SessionStart         sets title and model. A new or cleared session forgets everything else;
+                         a resumed one forgets doing and wants; a compaction changes nothing more
+    UserPromptSubmit     sets title, asked, and began; clears doing, wants, last, tools, and tasks
+    PreToolUse           sets doing, counts the call, and clears another call's wants
+    PermissionRequest    sets wants
+    PostToolUse, PostToolUseFailure, PermissionDenied
+                         clear doing and wants where they are this call's own
+    Stop, StopFailure    set last and tasks; clear doing and wants
+    SessionEnd           empties the file and marks it ended, so that an event which arrives
+                         late cannot bring the session's words back
+Every one of them but SessionEnd also sets mode. Any other event changes nothing.
+
+As a hook it only observes: it prints nothing, and it exits 0 whatever happens, so it can never
+hold up or change a session.
+
+With --status-line it reads what Claude Code hands a status line, notes context, model, and
+title from it, then runs YOUR COMMAND with that same input and ends with its output and exit
+status, so the status line you see is unchanged. With no command it prints nothing.
 
 Claude Code may run several of these at once and in any order, so each takes a lock on <dir> for
 its read and write, and what is noted can lag a moment behind the session.
 
 <dir> is $LCARS_AGENTS_DIR, else $XDG_RUNTIME_DIR/lcars-agents, else ~/.cache/lcars-agents. The
 directory and its files are for their owner alone, since they hold words from your sessions; in
-the runtime directory they are gone when you log out. A file not touched for two days is removed
-when a session starts.
-
-It only observes: it prints nothing, and it exits 0 whatever happens, so it can never hold up or
-change a session.
+the runtime directory they are gone when you log out. When a session starts or ends, an ended
+session's file a minute old and any file not touched for two days are removed.
 """
 
 import fcntl
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
 
 LIMIT = 200                 # characters kept of any one line
 STALE = 2 * 24 * 3600       # seconds after which an untouched file is dropped
+ENDED = 60                  # seconds an ended session's file is kept, to turn late events away
 
 
 def home_dir() -> Path:
@@ -78,59 +103,15 @@ def tool(event: dict, exact: bool = False) -> str:
     return f"{name}: {about}" if name and about else name or about
 
 
-def main() -> None:
-    event = json.load(sys.stdin)
-    session = event.get("session_id") if isinstance(event, dict) else None
-    if not isinstance(session, str) or not session or "/" in session or session.startswith("."):
-        return
-    kind = event.get("hook_event_name")
-    directory = home_dir()
-    path = directory / f"{session}.json"
-    if kind == "SessionEnd":
-        path.unlink(missing_ok=True)
-        return
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    lock = os.open(directory, os.O_RDONLY)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        note_event(event, kind, directory, path)
-    finally:
-        os.close(lock)
-
-
-def note_event(event: dict, kind, directory: Path, path: Path) -> None:
-    """Bring the session's file at path up to date with one event. The caller holds the lock."""
+def read(path: Path) -> dict:
     try:
         note = json.loads(path.read_text(encoding="utf-8"))
-        note = note if isinstance(note, dict) else {}
+        return note if isinstance(note, dict) else {}
     except (OSError, ValueError):
-        note = {}
-    if kind in ("SessionStart", "UserPromptSubmit"):
-        if isinstance(event.get("session_title"), str):
-            note["title"] = line(event["session_title"])
-        if kind == "UserPromptSubmit":
-            note.update(asked=line(event.get("prompt")), doing="", wants="", last="")
-    elif kind == "PreToolUse":
-        note["doing"] = tool(event)
-    elif kind == "PermissionRequest":
-        note["wants"] = tool(event, exact=True)
-    elif kind in ("PostToolUse", "PostToolUseFailure", "PermissionDenied"):
-        if note.get("wants") != tool(event, exact=True):     # another call's request still stands
-            return
-        note["wants"] = ""
-    elif kind in ("Stop", "StopFailure"):
-        note.update(doing="", wants="", last=line(event.get("last_assistant_message")) or line(event.get("error")))
-    else:
-        return
-    note["at"] = int(time.time() * 1000)
-    if kind == "SessionStart":
-        cutoff = time.time() - STALE
-        for old in directory.glob("*.json"):
-            try:
-                if old.stat().st_mtime < cutoff:
-                    old.unlink()
-            except OSError:
-                pass
+        return {}
+
+
+def write(path: Path, note: dict) -> None:
     scratch = path.with_suffix(f".{os.getpid()}.tmp")
     handle = os.open(scratch, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(handle, "w", encoding="utf-8") as out:
@@ -138,9 +119,122 @@ def note_event(event: dict, kind, directory: Path, path: Path) -> None:
     os.replace(scratch, path)
 
 
-if __name__ == "__main__":
+def sweep(directory: Path, keep: Path) -> None:
+    """Drop the files nothing will ask for again. The caller holds the lock."""
+    now = time.time()
+    for old in directory.glob("*.json"):
+        try:
+            age = now - old.stat().st_mtime
+            if old != keep and (age > STALE or (age > ENDED and read(old).get("ended"))):
+                old.unlink()
+        except OSError:
+            pass
+
+
+def locked(given, change) -> None:
+    """Run change(given, directory, the session's file) under the directory's lock."""
+    session = given.get("session_id") if isinstance(given, dict) else None
+    if not isinstance(session, str) or not session or "/" in session or session.startswith("."):
+        return
+    directory = home_dir()
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = os.open(directory, os.O_RDONLY)
     try:
-        main()
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        change(given, directory, directory / f"{session}.json")
+    finally:
+        os.close(lock)
+
+
+def note_event(event: dict, directory: Path, path: Path) -> None:
+    """Bring the session's file at path up to date with one hook event. The caller holds the lock."""
+    kind = event.get("hook_event_name")
+    note = read(path)
+    before = dict(note)
+    if note.get("ended") and kind not in ("SessionStart", "UserPromptSubmit"):
+        return                                  # a late event from a session that has ended
+    if kind == "SessionEnd":
+        if not path.exists():
+            return
+        note = {"ended": True}
+    elif kind == "SessionStart":
+        note.pop("ended", None)
+        source = event.get("source")
+        if source == "resume":
+            note.update(doing="", wants="", tools=0, tasks=0, began=0)
+        elif source != "compact":               # a compaction comes in the middle of a session
+            note = {}
+        if isinstance(event.get("model"), str) and not note.get("model"):
+            note["model"] = line(event["model"])
+    elif kind == "UserPromptSubmit":
+        note.pop("ended", None)
+        note.update(asked=line(event.get("prompt")), doing="", wants="", last="", tools=0, tasks=0,
+                    began=int(time.time() * 1000))
+    elif kind == "PreToolUse":
+        note["doing"] = tool(event)
+        count = note.get("tools")
+        note["tools"] = (count if isinstance(count, int) else 0) + 1
+        if note.get("wants") and note["wants"] != tool(event, exact=True):
+            note["wants"] = ""                  # an earlier call's request, answered with a no
+    elif kind == "PermissionRequest":
+        note["wants"] = tool(event, exact=True)
+    elif kind in ("PostToolUse", "PostToolUseFailure", "PermissionDenied"):
+        if note.get("doing") == tool(event):
+            note["doing"] = ""
+        if note.get("wants") == tool(event, exact=True):
+            note["wants"] = ""
+    elif kind in ("Stop", "StopFailure"):
+        running = event.get("background_tasks")
+        note.update(doing="", wants="", tasks=len(running) if isinstance(running, list) else 0,
+                    last=line(event.get("last_assistant_message")) or line(event.get("error")))
+    else:
+        return
+    if kind in ("SessionStart", "UserPromptSubmit") and line(event.get("session_title")):
+        note["title"] = line(event["session_title"])
+    if kind != "SessionEnd" and isinstance(event.get("permission_mode"), str):
+        note["mode"] = line(event["permission_mode"])
+    if kind in ("SessionStart", "SessionEnd"):
+        sweep(directory, path)
+    if note == before and kind in ("PostToolUse", "PostToolUseFailure", "PermissionDenied"):
+        return                                  # another call's; `at` keeps the time of the last change
+    note["at"] = int(time.time() * 1000)
+    write(path, note)
+
+
+def note_status(status: dict, directory: Path, path: Path) -> None:
+    """Note what a status line is told of the session. The caller holds the lock."""
+    note = read(path)
+    if note.get("ended"):
+        return
+    before = dict(note)
+    window = status.get("context_window")
+    used = window.get("used_percentage") if isinstance(window, dict) else None
+    if isinstance(used, (int, float)) and not isinstance(used, bool):
+        note["context"] = max(0, min(100, round(used)))
+    model = status.get("model")
+    if isinstance(model, dict) and line(model.get("display_name") or model.get("id")):
+        note["model"] = line(model.get("display_name") or model.get("id"))
+    if line(status.get("session_name")):
+        note["title"] = line(status["session_name"])
+    if note != before:                          # `at` is left alone: it times the session's state
+        write(path, note)
+
+
+def status_line(command: list[str]) -> int:
+    """Note the status handed in on standard input, then run command on that same input."""
+    given = sys.stdin.buffer.read()
+    try:
+        locked(json.loads(given), note_status)
+    except Exception:       # the status line must come out whatever became of the note
+        pass
+    return subprocess.run(command, input=given).returncode if command else 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--status-line"]:
+        sys.exit(status_line(sys.argv[2:]))
+    try:
+        locked(json.load(sys.stdin), note_event)
     except Exception:       # a hook must never disturb the session it watches
         pass
     sys.exit(0)
