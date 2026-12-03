@@ -30,11 +30,10 @@ Each item of the list:
             nothing: your last prompt, the tool it is running, the tool call it wants your
             permission for, how its last turn ended, its title, its permission mode, and its
             model
-  at, began, tools, tasks, context
+  at, began, tools, tasks
             numbers from the same notes, each 0 when there is none: when the session's state
             last changed and when its turn began (milliseconds since the epoch), the tool
-            calls that turn has made, the background tasks running when it ended, and how
-            full the context window is, in percent
+            calls that turn has made, and the background tasks running when it ended
             Both groups are there only if that script is set up in Claude Code's settings;
             see its own header.
 The sessions come one configuration directory after another, the default one first and the rest
@@ -53,7 +52,7 @@ from pathlib import Path
 
 TIMEOUT = 10        # seconds for one `claude agents`
 NOTED = ("asked", "doing", "wants", "last", "title", "mode", "model")    # text from the hook's notes
-COUNTED = ("at", "began", "tools", "tasks", "context")                    # and numbers
+COUNTED = ("at", "began", "tools", "tasks")                               # and numbers
 ORDER = {"waiting": 0, "working": 1}
 # Claude Code's words for a state, in this script's. A background session's `state` says what it
 # is doing and is preferred; `status` says only whether its process is busy this moment, and is

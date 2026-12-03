@@ -1,27 +1,22 @@
 #!/usr/bin/env python3
 """Notes what each Claude Code session is doing, for the agents block's card.
 
-Usage, in a Claude Code settings.json:
-    as a hook, for each event named below:
-        { "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }
-    and, if you want the context figure and the session's title too, in front of the command
-    your statusLine already runs:
-        ~/.config/themes/lcars/lcars/bin/lcars-agent-hook --status-line YOUR COMMAND...
+Usage, in a Claude Code settings.json, as a hook for each event named below:
+    { "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }
 
-Claude Code runs a hook with the event as JSON on standard input. This script keeps a small file
-per session, <dir>/<session id>.json, that bin/lcars-agents reads:
+Claude Code runs a hook with the event as JSON on standard input. This one keeps a small file per
+session, <dir>/<session id>.json, that bin/lcars-agents reads:
     asked    your last prompt to the session, its first line
     doing    the tool it is running now, with the command, file, or pattern it runs on
     wants    the tool call it is asking your permission for: the command itself, never the
              session's own description of it
     last     the first line of the message its last turn ended with
-    title    the session's title
+    title    the session's title, if you gave it one
     mode     its permission mode, in Claude Code's word ("default", "plan", "auto", ...)
-    model    its model
+    model    the model it started with, when Claude Code said
     began    when its turn began, in milliseconds since the epoch
     tools    how many tool calls that turn has made
     tasks    how many background tasks it had running when its last turn ended
-    context  how full its context window is, in percent (from the status line only)
     at       when a hook event last changed anything above, in milliseconds since the epoch;
              an event that changes nothing leaves it alone
 By event:
@@ -37,14 +32,8 @@ By event:
                          late cannot bring the session's words back
 Every one of them but SessionEnd also sets mode. Any other event changes nothing.
 
-As a hook it only observes: it prints nothing, and it exits 0 whatever happens, so it can never
-hold up or change a session.
-
-With --status-line it reads what Claude Code hands a status line, notes context, model, and
-title from it, then runs YOUR COMMAND with that same input and ends with its output and exit
-status, so the status line you see is unchanged: 128 plus the signal's number if a signal ended
-the command, as a shell reports it, and 127 or 126 with a line on standard error if the command
-is not there or cannot be run. With no command it prints nothing.
+It only observes: it prints nothing, and it exits 0 whatever happens, so it can never hold up or
+change a session. It reads nothing but the event it is handed.
 
 Claude Code may run several of these at once and in any order, so each takes a lock on <dir> for
 its read and write, and what is noted can lag a moment behind the session.
@@ -59,7 +48,6 @@ left behind are removed.
 import fcntl
 import json
 import os
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -177,7 +165,7 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
             note.update(doing="", wants="", tools=0, tasks=0, began=0)
         elif source != "compact":               # a compaction comes in the middle of a session
             note = {}
-        if isinstance(event.get("model"), str) and not note.get("model"):
+        if isinstance(event.get("model"), str):
             note["model"] = line(event["model"])
     elif kind == "UserPromptSubmit":
         note.pop("ended", None)
@@ -214,45 +202,7 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
     write(path, note)
 
 
-def note_status(status: dict, directory: Path, path: Path) -> None:
-    """Note what a status line is told of the session. The caller holds the lock."""
-    note = read(path)
-    if note.get("ended"):
-        return
-    before = dict(note)
-    window = status.get("context_window")
-    used = window.get("used_percentage") if isinstance(window, dict) else None
-    if isinstance(used, (int, float)) and not isinstance(used, bool):
-        note["context"] = max(0, min(100, round(used)))
-    model = status.get("model")
-    if isinstance(model, dict) and line(model.get("display_name") or model.get("id")):
-        note["model"] = line(model.get("display_name") or model.get("id"))
-    if line(status.get("session_name")):
-        note["title"] = line(status["session_name"])
-    if note != before:                          # `at` is left alone: it times the session's state
-        write(path, note)
-
-
-def status_line(command: list[str]) -> int:
-    """Note the status handed in on standard input, then run command on that same input."""
-    given = sys.stdin.buffer.read()
-    try:
-        locked(json.loads(given), note_status)
-    except Exception:       # the status line must come out whatever became of the note
-        pass
-    if not command:
-        return 0
-    try:
-        status = subprocess.run(command, input=given).returncode
-    except OSError as err:
-        print(f"lcars-agent-hook: {command[0]}: {err.strerror}", file=sys.stderr)
-        return 126 if isinstance(err, PermissionError) else 127
-    return 128 - status if status < 0 else status
-
-
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--status-line"]:
-        sys.exit(status_line(sys.argv[2:]))
     try:
         locked(json.load(sys.stdin), note_event)
     except Exception:       # a hook must never disturb the session it watches

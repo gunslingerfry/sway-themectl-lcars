@@ -251,53 +251,6 @@ class AgentHook(unittest.TestCase):
         self.event("Notification", message="x", permission_mode="plan")
         self.assertEqual(self.note(), before)
 
-    # --- in front of a status line
-
-    def status(self, given, *command):
-        return self.send(raw=given if isinstance(given, str) else json.dumps(given), args=("--status-line", *command))
-
-    def test_a_status_line_notes_context_model_and_title_and_leaves_the_state_time_alone(self):
-        self.event("Stop", last_assistant_message="Done.")
-        at = self.note()["at"]
-        time.sleep(0.02)
-        self.status({"session_id": "s1", "session_name": "auth refactor", "model": {"id": "claude-x-1", "display_name": "X 1"},
-                     "context_window": {"used_percentage": 41.6}})
-        note = self.note()
-        self.assertEqual((note["context"], note["model"], note["title"], note["last"], note["at"]),
-                         (42, "X 1", "auth refactor", "Done.", at))
-
-    def test_a_status_line_runs_the_command_it_is_given_on_the_same_input(self):
-        given = json.dumps({"session_id": "s1", "context_window": {"used_percentage": 7}})
-        run = self.status(given, "/bin/sh", "-c", "cat; echo ' <- seen'; exit 3")
-        self.assertEqual((run.returncode, run.stdout), (3, given + " <- seen\n"))
-        self.assertEqual(self.note()["context"], 7)
-
-    def test_a_status_line_reports_a_command_ended_by_a_signal_as_a_shell_does(self):
-        run = self.status({"session_id": "s1"}, "/bin/sh", "-c", "kill -9 $$")
-        self.assertEqual(run.returncode, 137)
-
-    def test_a_status_line_command_that_is_not_there_gets_one_line_and_127(self):
-        run = self.status({"session_id": "s1", "context_window": {"used_percentage": 7}}, str(self.tmp / "missing"))
-        self.assertEqual((run.returncode, run.stdout, len(run.stderr.splitlines())), (127, "", 1))
-        self.assertIn("missing", run.stderr)
-        self.assertEqual(self.note()["context"], 7)
-        unrunnable = self.tmp / "plain-file"
-        unrunnable.write_text("not a program")
-        self.assertEqual(self.status({"session_id": "s1"}, str(unrunnable)).returncode, 126)
-
-    def test_a_status_line_it_cannot_read_still_runs_the_command(self):
-        for given in ("not json", "[]", json.dumps({"session_id": "../x", "context_window": "odd"})):
-            with self.subTest(given=given[:20]):
-                run = self.status(given, "/bin/sh", "-c", "cat >/dev/null; echo line")
-                self.assertEqual((run.returncode, run.stdout, run.stderr), (0, "line\n", ""))
-        self.assertEqual(self.status({"session_id": "s1"}).stdout, "")
-
-    def test_a_status_line_does_not_bring_an_ended_session_back(self):
-        self.event("UserPromptSubmit", prompt="hello")
-        self.event("SessionEnd")
-        self.status({"session_id": "s1", "session_name": "late", "context_window": {"used_percentage": 50}})
-        self.assertEqual(sorted(self.note()), ["at", "ended"])
-
 
 if __name__ == "__main__":
     unittest.main()

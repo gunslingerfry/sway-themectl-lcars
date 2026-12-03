@@ -56,15 +56,13 @@ CardOverlay {
         })[mode] ?? "";
     }
 
-    // A session's line of status: how long it has been in its state, how full its context is,
-    // its permission mode, the tool calls of its turn, the background tasks it left running,
-    // and its model, each only where the hook or the status line has noted it. With none of
-    // them, how long the session has run.
+    // A session's line of status: how long it has been in its state, its permission mode, the
+    // tool calls of its turn, the background tasks it left running, and its model, each only
+    // where the hook has noted it. With none of them, how long the session has run.
     function detail(s) {
         const since = s.state === "working" ? s.began : s.at;
         const parts = [
             since > 0 ? (s.state || "") + " " + age(since) : "",
-            s.context > 0 ? "context " + s.context + "%" : "",
             modeWord(s.mode),
             s.tools > 0 ? s.tools + (s.tools === 1 ? " tool call" : " tool calls") : "",
             s.state !== "working" && s.tasks > 0 ? s.tasks + " in background" : "",
@@ -79,7 +77,7 @@ CardOverlay {
         return parts.join("  ·  ");
     }
 
-    // The last line of an open entry: what the status line leaves out.
+    // The last line of an open entry: what the line of status leaves out.
     function more(s) {
         return [
             "up " + age(s.started),

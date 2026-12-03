@@ -505,17 +505,7 @@ Hooks are a Claude Code setting, which the set does not touch. Add this to the `
 }
 ```
 
-As a hook the script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
-
-Two more things, how full a session's context window is and its title, reach only a status line command. To have them on the card too, put the same script in front of the command your `statusLine` setting runs:
-
-```json
-{
-  "statusLine": { "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook --status-line YOUR COMMAND" }
-}
-```
-
-It notes the two figures, then runs your command on the same input and hands back its output, so your status line looks as it did. The status line of a session with no command of its own stays empty.
+The script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
 
 ### Your own directives buttons
 
