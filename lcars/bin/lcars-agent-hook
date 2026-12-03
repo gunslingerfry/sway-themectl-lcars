@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""A Claude Code hook that notes what a session is doing, for the agents block's card.
+
+Usage, in a Claude Code settings.json, for each event named below:
+    { "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }
+
+Claude Code runs a hook with the event as JSON on standard input. This one keeps a small file per
+session, <dir>/<session id>.json, that bin/lcars-agents reads:
+    asked   your last prompt to the session, its first line
+    doing   the tool it is running now, with the command, file, or pattern it runs on
+    wants   the tool call it is asking your permission for
+    last    the first line of the message its last turn ended with
+    title   the session's title, if you gave it one
+By event: SessionStart and UserPromptSubmit set title and asked and clear the rest; PreToolUse sets
+doing; PermissionRequest sets wants; PostToolUse, PostToolUseFailure, and PermissionDenied clear
+wants; Stop and StopFailure set last and clear doing and wants; SessionEnd removes the file.
+Any other event changes nothing.
+
+<dir> is $LCARS_AGENTS_DIR, else $XDG_RUNTIME_DIR/lcars-agents, else ~/.cache/lcars-agents. The
+directory and its files are for their owner alone, since they hold words from your sessions; in
+the runtime directory they are gone when you log out. A file not touched for two days is removed
+when a session starts.
+
+It only observes: it prints nothing, and it exits 0 whatever happens, so it can never hold up or
+change a session.
+"""
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+LIMIT = 200                 # characters kept of any one line
+STALE = 2 * 24 * 3600       # seconds after which an untouched file is dropped
+
+
+def home_dir() -> Path:
+    named = os.environ.get("LCARS_AGENTS_DIR")
+    if named:
+        return Path(named)
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    return Path(runtime) / "lcars-agents" if runtime else Path.home() / ".cache" / "lcars-agents"
+
+
+def line(text) -> str:
+    """The first line of text that has anything on it, trimmed and cut to LIMIT."""
+    if not isinstance(text, str):
+        return ""
+    for part in text.splitlines():
+        part = " ".join(part.split())
+        if part:
+            return part if len(part) <= LIMIT else part[:LIMIT - 1] + "…"
+    return ""
+
+
+def tilde(path: str) -> str:
+    home = str(Path.home())
+    return "~" + path[len(home):] if path == home or path.startswith(home + "/") else path
+
+
+def tool(event: dict) -> str:
+    """One line for the tool call in a PreToolUse or PermissionRequest event."""
+    name = str(event.get("tool_name") or "")
+    given = event.get("tool_input")
+    given = given if isinstance(given, dict) else {}
+    about = ""
+    for key in ("description", "command", "file_path", "notebook_path", "pattern", "query", "url", "prompt"):
+        if isinstance(given.get(key), str) and given[key].strip():
+            about = line(tilde(given[key]) if key.endswith("_path") else given[key])
+            break
+    return f"{name}: {about}" if name and about else name or about
+
+
+def main() -> None:
+    event = json.load(sys.stdin)
+    session = event.get("session_id") if isinstance(event, dict) else None
+    if not isinstance(session, str) or not session or "/" in session or session.startswith("."):
+        return
+    kind = event.get("hook_event_name")
+    directory = home_dir()
+    path = directory / f"{session}.json"
+    if kind == "SessionEnd":
+        path.unlink(missing_ok=True)
+        return
+    try:
+        note = json.loads(path.read_text(encoding="utf-8"))
+        note = note if isinstance(note, dict) else {}
+    except (OSError, ValueError):
+        note = {}
+    if kind in ("SessionStart", "UserPromptSubmit"):
+        if isinstance(event.get("session_title"), str):
+            note["title"] = line(event["session_title"])
+        if kind == "UserPromptSubmit":
+            note.update(asked=line(event.get("prompt")), doing="", wants="", last="")
+    elif kind == "PreToolUse":
+        note["doing"] = tool(event)
+    elif kind == "PermissionRequest":
+        note["wants"] = tool(event)
+    elif kind in ("PostToolUse", "PostToolUseFailure", "PermissionDenied"):
+        note["wants"] = ""
+    elif kind in ("Stop", "StopFailure"):
+        note.update(doing="", wants="", last=line(event.get("last_assistant_message")) or line(event.get("error")))
+    else:
+        return
+    note["at"] = int(time.time() * 1000)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if kind == "SessionStart":
+        cutoff = time.time() - STALE
+        for old in directory.glob("*.json"):
+            try:
+                if old.stat().st_mtime < cutoff:
+                    old.unlink()
+            except OSError:
+                pass
+    scratch = path.with_suffix(f".{os.getpid()}.tmp")
+    handle = os.open(scratch, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(handle, "w", encoding="utf-8") as out:
+        json.dump(note, out)
+    os.replace(scratch, path)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:       # a hook must never disturb the session it watches
+        pass
+    sys.exit(0)

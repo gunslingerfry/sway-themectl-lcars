@@ -8,6 +8,9 @@ import ".."
 // and, when it waits, what for, in Claude Code's own words. With more than one configuration
 // directory asked, the sessions stand under their directory's path, as on the block. Each
 // session is tinted in its state's colour, the block's own (Agents.stateTone).
+// Where bin/lcars-agent-hook is set up in Claude Code, a session also shows what that hook has
+// noted: what it wants your permission for while it waits, the tool it is running while it
+// works, your last prompt to it, and how its last turn ended once it is no longer working.
 // Everything comes from the anchored Agents block (lines, sessions, waiting, word()); a list
 // taller than half the screen scrolls.
 CardOverlay {
@@ -102,8 +105,30 @@ CardOverlay {
                     readonly property bool toned: tone !== ""
                     readonly property color lit: toned ? Qt.lighter(tone, 1.15) : Theme.role("text_dim")
 
+                    // What the hook noted, as the lines that fit the session's state.
+                    readonly property var noted: {
+                        const s = session;
+                        const out = [];
+                        if (s === null) {
+                            return out;
+                        }
+                        if (s.state === "waiting" && s.wants) {
+                            out.push({ "label": "Wants", "text": s.wants, "lit": true });
+                        }
+                        if (s.state === "working" && s.doing) {
+                            out.push({ "label": "Now", "text": s.doing, "lit": true });
+                        }
+                        if (s.asked) {
+                            out.push({ "label": "Asked", "text": s.asked, "lit": false });
+                        }
+                        if (s.state !== "working" && s.last) {
+                            out.push({ "label": "Last", "text": s.last, "lit": false });
+                        }
+                        return out;
+                    }
+
                     width: column.width
-                    height: session === null ? root.headingHeight : root.entryHeight
+                    height: session === null ? root.headingHeight : root.entryHeight + noted.length * root.lineHeight
 
                     // The session's ground: a dark tint of its state's colour, the colour itself
                     // down its near edge.
@@ -236,6 +261,49 @@ CardOverlay {
                             color: Theme.role("text_dim")
                             elide: Text.ElideRight
                             font.pixelSize: 15
+                        }
+
+                        Repeater {
+                            model: line.noted
+
+                            Item {
+                                id: note
+
+                                required property var modelData
+
+                                width: parent.width
+                                height: root.lineHeight
+
+                                PopupText {
+                                    id: noteLabel
+
+                                    width: 52
+                                    height: parent.height
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: note.modelData.label
+                                    color: Theme.role("text_dim")
+                                    font.pixelSize: 15
+                                }
+
+                                // As written: a command's or a prompt's capitals matter.
+                                Text {
+                                    anchors {
+                                        left: noteLabel.right
+                                        right: parent.right
+                                    }
+                                    height: parent.height
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: note.modelData.text
+                                    textFormat: Text.PlainText
+                                    color: note.modelData.lit && line.toned ? line.lit : Theme.role("text_body")
+                                    opacity: note.modelData.lit ? 1 : 0.85
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
+                                    font.family: Theme.font("mono")
+                                    font.hintingPreference: Font.PreferFullHinting
+                                    font.pixelSize: 13
+                                }
+                            }
                         }
                     }
                 }

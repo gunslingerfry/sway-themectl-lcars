@@ -84,7 +84,20 @@ class LcarsAgents(unittest.TestCase):
         self.assertEqual([item["name"] for item in listed], ["charlie job", "bravo-1", "alpha-1"])
         self.assertEqual([item["state"] for item in listed], ["waiting", "working", "idle"])
         self.assertEqual(listed[1], {"name": "bravo-1", "project": "bravo", "cwd": "/work/bravo", "kind": "interactive",
-                                     "state": "working", "waits": "", "dir": "~/.claude", "started": 200, "pid": 12})
+                                     "state": "working", "waits": "", "dir": "~/.claude", "started": 200, "pid": 12,
+                                     "asked": "", "doing": "", "wants": "", "last": "", "title": ""})
+
+    def test_what_the_hook_noted_of_a_session_is_added_to_it(self):
+        notes = self.tmp / "notes"
+        notes.mkdir()
+        (notes / "b.json").write_text(json.dumps({"asked": "fix the build", "doing": "Bash: make", "wants": 7, "at": 1}))
+        (notes / "a.json").write_text("not json")
+        _, listed, _, _ = self.run_script(LCARS_AGENTS_DIR=str(notes))
+        bravo = next(item for item in listed if item["name"] == "bravo-1")
+        self.assertEqual((bravo["asked"], bravo["doing"], bravo["wants"], bravo["last"]), ("fix the build", "Bash: make", "", ""))
+        alpha = next(item for item in listed if item["name"] == "alpha-1")
+        self.assertEqual((alpha["asked"], alpha["doing"]), ("", ""))
+        self.assertNotIn("at", bravo)
 
     def test_it_asks_with_the_documented_command(self):
         self.run_script()

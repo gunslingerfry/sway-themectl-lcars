@@ -25,6 +25,11 @@ Each item of the list:
   dir       the configuration directory it belongs to, with the home directory written ~
   started   when it began, in milliseconds since the epoch, or 0
   pid       its process id, or 0
+  asked, doing, wants, last, title
+            what bin/lcars-agent-hook has noted of the session, each "" when it has noted
+            nothing: your last prompt, the tool it is running, the tool call it wants your
+            permission for, how its last turn ended, and the title you gave it. They are there
+            only if that hook is set up in Claude Code's settings; see its own header.
 The sessions come one configuration directory after another, the default one first and the rest
 in the order named; within a directory the waiting ones first, then the working ones, then the
 rest, each group oldest first.
@@ -40,6 +45,7 @@ import sys
 from pathlib import Path
 
 TIMEOUT = 10        # seconds for one `claude agents`
+NOTED = ("asked", "doing", "wants", "last", "title")
 ORDER = {"waiting": 0, "working": 1}
 # Claude Code's words for a state, in this script's. A background session's `state` says what it
 # is doing and is preferred; `status` says only whether its process is busy this moment, and is
@@ -53,6 +59,27 @@ def tilde(path: Path) -> str:
         return "~/" + str(path.relative_to(Path.home())) if path != Path.home() else "~"
     except ValueError:
         return str(path)
+
+
+def notes_dir() -> Path:
+    """Where bin/lcars-agent-hook keeps its file per session; the same rule as there."""
+    named = os.environ.get("LCARS_AGENTS_DIR")
+    if named:
+        return Path(named)
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    return Path(runtime) / "lcars-agents" if runtime else Path.home() / ".cache" / "lcars-agents"
+
+
+def noted(session_id) -> dict:
+    """What the hook has noted of the session, every field a string."""
+    note = {}
+    if isinstance(session_id, str) and session_id and "/" not in session_id and not session_id.startswith("."):
+        try:
+            read = json.loads((notes_dir() / f"{session_id}.json").read_text(encoding="utf-8"))
+            note = read if isinstance(read, dict) else {}
+        except (OSError, ValueError):
+            pass
+    return {key: note[key][:240] if isinstance(note.get(key), str) else "" for key in NOTED}
 
 
 def number(value) -> int:
@@ -92,6 +119,7 @@ def describe(session: dict, directory: Path) -> dict:
         "dir": tilde(directory),
         "started": number(session.get("startedAt")),
         "pid": number(session.get("pid")),
+        **noted(session.get("sessionId")),
     }
 
 

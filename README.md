@@ -476,6 +476,27 @@ If you run Claude Code under more than one configuration directory, chosen with 
 
 `rows` is how many lines the list may take on the block, headings included; when there are more, the last line says how many sessions are left out, and the card has them all. A directory named in `config_dirs` is given as a full path or one from `~`. It is asked only if it already holds a `.claude.json` and is not your home directory, so a mistyped name cannot make Claude Code set up a new configuration. `bin/lcars-agents` is the helper that does the asking, and prints the merged list as JSON if you want it for something else.
 
+**What each session is doing.** Claude Code's list says only that a session is working or waiting. To have the card also show your last prompt to a session, the tool it is running, the exact call it wants your permission for, and how its last turn ended, let Claude Code run the set's hook, `lcars/bin/lcars-agent-hook`, at each step. Hooks are a Claude Code setting, which the set does not touch; add this to the `hooks` of `~/.claude/settings.json`, and of the `settings.json` in every other configuration directory you use, merging it with any hooks you have:
+
+```json
+{
+  "hooks": {
+    "SessionStart":       [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "UserPromptSubmit":   [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PreToolUse":         [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PermissionRequest":  [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PostToolUse":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PermissionDenied":   [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "Stop":               [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "StopFailure":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "SessionEnd":         [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook" }] }]
+  }
+}
+```
+
+The hook only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out. Know what you are turning on: the first line of your prompts, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running when you added the hooks shows nothing more until it is restarted, since Claude Code reads its hooks when a session starts.
+
 ### Your own directives buttons
 
 The Actions block, titled DIRECTIVES in `lcars-borg`, is a row of icon buttons. By default it holds four grimshot screenshot buttons and a record button. Put `actions.json` in `~/.config/sway-themectl/lcars/` to add your own, or to replace the set:
@@ -795,7 +816,7 @@ From the top of this directory:
 python3 -I -m unittest discover -s tests
 ```
 
-`test_render_ship.py` runs the ship drawings. `test_make_emoji_list.py` checks the tool that makes the emoji list, and the list the set ships. `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them. `test_build_shaders.py` runs the shader build with a stand-in for qsb, and checks that the set's record of its compiled shaders matches their sources. `test_lcars_agents.py` runs the agents block's helper against a stand-in for `claude`. `test_lcars_lock.py` runs the lock script with stand-ins for Quickshell and swaylock, and locks nothing. `test_build_themes.py` builds every theme with `sway-themectl` in a temporary home directory, on a copy of the set, and is skipped with a message when `sway-themectl` is not on `PATH`, or when `rsvg-convert`, `qsb`, or `bash`, which make the files it checks, is missing:
+`test_render_ship.py` runs the ship drawings. `test_make_emoji_list.py` checks the tool that makes the emoji list, and the list the set ships. `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them. `test_build_shaders.py` runs the shader build with a stand-in for qsb, and checks that the set's record of its compiled shaders matches their sources. `test_lcars_agents.py` runs the agents block's helper against a stand-in for `claude`. `test_lcars_agent_hook.py` feeds the agents hook the events Claude Code sends. `test_lcars_lock.py` runs the lock script with stand-ins for Quickshell and swaylock, and locks nothing. `test_build_themes.py` builds every theme with `sway-themectl` in a temporary home directory, on a copy of the set, and is skipped with a message when `sway-themectl` is not on `PATH`, or when `rsvg-convert`, `qsb`, or `bash`, which make the files it checks, is missing:
 
 ```sh
 PATH=/path/to/sway-themectl/bin:$PATH python3 -I -m unittest discover -s tests
