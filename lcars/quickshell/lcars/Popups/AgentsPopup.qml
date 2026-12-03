@@ -13,7 +13,7 @@ import ".."
 CardOverlay {
     id: root
 
-    readonly property string kind: "agents"
+    kind: "agents"
     readonly property var block: anchorItem
     readonly property var lines: block?.lines ?? []
     readonly property int count: block?.sessions?.length ?? 0
@@ -38,7 +38,7 @@ CardOverlay {
     }
 
     anchorItem: PopupState.anchorOn(kind, screen)
-    visible: PopupState.shown === kind && anchorItem !== null
+    visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: anchorItem?.mirrored ? "left" : "beside"
     cardWidth: 520
     cardHeight: 4 * grout + listY + listHeight

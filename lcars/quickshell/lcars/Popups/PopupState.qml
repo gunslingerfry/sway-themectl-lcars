@@ -1,14 +1,21 @@
 pragma Singleton
 
 import QtQuick
+import ".."
 
 // Which header or sidebar card is open, and the blocks that open them.
 // A block registers itself under a kind ("clock", "weather") and exposes `screen`; the popup of that
-// kind on the same screen anchors to it. One card is open at a time; nothing opens without an anchor.
+// kind on the same screen anchors to it. One card is open at a time, besides the pinned ones: a
+// pinned kind stays open whatever else is shown, until it is unpinned or hide()n. The meter graph
+// card ("meters") keeps its own open state but is pinned here like the rest. Nothing opens without
+// an anchor.
 QtObject {
     id: root
 
     property string shown: ""
+    property var pinned: []
+    // popups.pinned_layer: "overlay" puts a pinned card above fullscreen windows; anything else, the default "top", below them.
+    readonly property bool pinnedOnOverlay: Theme.lookup("popups", "pinned_layer", "top") === "overlay"
     property var entries: []
 
     function register(kind, item) {
@@ -54,14 +61,55 @@ QtObject {
         }
     }
 
+    // Closes the card and unpins it.
     function hide(kind) {
+        setPinned(kind, false);
         if (shown === kind) {
             shown = "";
         }
     }
 
+    function isPinned(kind) {
+        return pinned.indexOf(kind) >= 0;
+    }
+
+    function isOpen(kind) {
+        return shown === kind || isPinned(kind);
+    }
+
+    function setPinned(kind, on) {
+        if (isPinned(kind) !== on) {
+            pinned = on ? pinned.concat([kind]) : pinned.filter(k => k !== kind);
+        }
+    }
+
+    // Pins the card, opening it if it is not open. False when no block of `kind` can anchor it.
+    function pin(kind) {
+        if (!entries.some(e => e.kind === kind && alive(e.item))) {
+            return false;
+        }
+        setPinned(kind, true);
+        return true;
+    }
+
+    // Unpins the card; it stays open as an ordinary card, in place of the one shown.
+    function unpin(kind) {
+        if (isPinned(kind)) {
+            setPinned(kind, false);
+            shown = kind;
+        }
+    }
+
+    function togglePin(kind) {
+        if (isPinned(kind)) {
+            unpin(kind);
+        } else {
+            pin(kind);
+        }
+    }
+
     function toggle(kind) {
-        if (shown === kind) {
+        if (isOpen(kind)) {
             hide(kind);
         } else {
             show(kind);

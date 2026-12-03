@@ -298,6 +298,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
 | `recording.audio` | The sound a screen recording takes: `none` (the default), `mic`, `playing`, or `both`. See [Sound in a recording](#launcher-menus-screenshots-and-recording). |
 | `agents` | For the agents block: `interval`, the seconds between its looks (default 5); `rows`, how many lines its list may take (default 6); and `config_dirs`, other Claude Code configuration directories to ask. See [The agents block](#the-agents-block). |
+| `popups.pinned_layer` | Where a pinned card sits: `top` (the default), above ordinary windows and below fullscreen ones, or `overlay`, above those too. See [Pinning a card](#pinning-a-card). |
 | `notifications.history` | How many notifications the server saves, with their text, to bring back after a restart. The default is 100, and 0 saves none. See [Notifications](#notifications). |
 | `labels` | Replaces frame text: `host` (the host name wherever it is shown; empty keeps the real one), `top_left`, `top_right`, `registry`, `locked`, and `recording` (the word on the recording clock). `"time": "unix"` shows seconds since the epoch in the clock corner, and as the clock of the lock screen and the login screen, in the mono face with no date line. |
 | `relabel` | Renames a block's title, in capitals: `{ "CPU": "PROCESSING POWER" }`. `lcars-borg` uses this. |
@@ -542,6 +543,24 @@ The blocks you can list in `modules.json`:
 | Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
 
 A hidden block, or one the height fit drops, polls nothing until it shows again.
+
+### Pinning a card
+
+A block's card, such as the calendar, the weather, the todo list, the agents, or a meter's graph, closes at a click elsewhere or after a while. To keep one, click the pin at the top of its bracket, or in Borg at the top of its pipe:
+
+- A pinned card stays until you unpin it or click its block. It no longer closes by itself, and a click elsewhere goes to whatever is under it.
+- Drag it by its bracket or pipe to anywhere on its screen. Unpinning puts it back beside its block.
+- Several can be pinned at once, and a pinned card stays when you open another.
+- It sits above ordinary windows and below fullscreen ones. `"popups": { "pinned_layer": "overlay" }` in your `tokens.json` keeps it above fullscreen windows too.
+- Pins and positions last until the frame restarts.
+
+From a shell or a key binding:
+
+```sh
+qs ipc -c lcars call popups pin agents      # clock, weather, todo, agents, or meters
+qs ipc -c lcars call popups unpin agents
+qs ipc -c lcars call popups pinned          # the pinned cards, as a JSON list
+```
 
 The frame also has a clock card, a PWR block that opens the power menu, a workspace indicator, a now-playing block and a binding-mode block in the bar, and a memorial card, `qs ipc -c lcars call tribute open`.
 

@@ -8,7 +8,7 @@ import "CalendarGrid.js" as CalendarGrid
 CardOverlay {
     id: root
 
-    readonly property string kind: "clock"
+    kind: "clock"
     readonly property int rows: 6
     readonly property int columns: 7
     readonly property int weekdayHeight: 18
@@ -35,6 +35,20 @@ CardOverlay {
         month = today.getMonth();
     }
 
+    // A pinned card can stay up past midnight: the day marked as today follows the clock, and
+    // the month being looked at is left alone.
+    Timer {
+        interval: 60000
+        repeat: true
+        running: root.visible && root.pinned
+        onTriggered: {
+            const now = new Date();
+            if (now.toDateString() !== root.today.toDateString()) {
+                root.today = now;
+            }
+        }
+    }
+
     // Column edges rounded together so cells are whole pixels and the row spans the content exactly.
     function columnX(column) {
         return Math.round(column * (contentWidth + grout) / columns);
@@ -45,7 +59,7 @@ CardOverlay {
     }
 
     anchorItem: PopupState.anchorOn(kind, screen)
-    visible: PopupState.shown === kind && anchorItem !== null
+    visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: "above"
     hostDepth: anchorItem ? anchorItem.height - anchorItem.barH : 0     // the elbow's bar lies along its bottom edge
     cardWidth: 420

@@ -10,7 +10,7 @@ import "Hourly.js" as Hourly
 CardOverlay {
     id: root
 
-    readonly property string kind: "weather"
+    kind: "weather"
     readonly property var weather: anchorItem
     readonly property var hourly: weather?.hourly ?? []
     readonly property var days: weather?.data?.days ?? []
@@ -42,7 +42,7 @@ CardOverlay {
     }
 
     anchorItem: PopupState.anchorOn(kind, screen)
-    visible: PopupState.shown === kind && anchorItem !== null
+    visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: "beside"
     cardWidth: 460
     cardHeight: 4 * grout + stripY + stripHeight

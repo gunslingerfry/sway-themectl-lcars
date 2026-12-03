@@ -12,7 +12,7 @@ import ".."
 CardOverlay {
     id: root
 
-    readonly property string kind: "todo"
+    kind: "todo"
     readonly property int rowHeight: pillHeight + grout
     readonly property int entryHeight: 40
     readonly property int tagWidth: 56
@@ -55,7 +55,7 @@ CardOverlay {
     }
 
     anchorItem: PopupState.anchorOn(kind, screen)
-    visible: PopupState.shown === kind && anchorItem !== null
+    visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: anchorItem?.mirrored ? "left" : "beside"
     cardWidth: 460
     cardHeight: 4 * grout + entryY + entryHeight
@@ -232,6 +232,10 @@ CardOverlay {
         active: root.visible
         onTextChanged: root.keepOpen()
         onAccepted: root.addTyped()
-        onCancelled: root.dismissed()
+        onCancelled: {
+            if (!root.pinned) {
+                root.dismissed();       // Escape closes the card, but never a pinned one
+            }
+        }
     }
 }

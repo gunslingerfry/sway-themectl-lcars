@@ -16,6 +16,10 @@ import "History.js" as History
 // so the click that dismisses the card is consumed and never reaches the window below.
 // The overlay takes keyboard focus on demand only: Escape closes once the card has been clicked, and
 // typing into other windows is never blocked.
+// While `pinned` (set by the owner, which reacts to pinToggled()) the card never closes by itself,
+// by a click outside, or by Escape; the input region shrinks to the card (the whole screen again
+// for the length of a drag); the window moves from the Overlay layer to the one popups.pinned_layer
+// names; and the card can be dragged, after which place() leaves it where it was put.
 // The owner drives visible and reacts to dismissed(), and feeds the lists only while it is shown.
 // metrics entries: { key, name, unit, min, max, warn, crit, view, history }; NaN warn/crit draw no rules.
 PanelWindow {
@@ -25,6 +29,7 @@ PanelWindow {
     property Item anchorItem
     property bool mirrored: false       // the meter is on the right-hand sidebar; set by place()
     property rect cutout: Qt.rect(0, 0, 0, 0)
+    property bool pinned: false
     property int sampleSeconds: 2
     property var summary: ({})
     property var cores: []
@@ -61,6 +66,13 @@ PanelWindow {
     readonly property int minutes: Math.round(metric.history.capacity * sampleSeconds / 60)
 
     signal dismissed()
+    signal pinToggled()
+
+    function keepOpen() {
+        if (!pinned) {
+            closeTimer.restart();
+        }
+    }
 
     function refresh() {
         if (!visible) {
@@ -76,7 +88,12 @@ PanelWindow {
     // Puts the card beside anchorItem, level with its top, kept on screen: to its right, or to
     // its left when the meter stands on the right-hand sidebar. In a conduit theme it stands off
     // by the length of the duct that joins it to the meter, and is told where the meter is.
+    // A card that has been dragged is only kept on screen.
     function place() {
+        if (card.moved) {
+            card.keepOn();
+            return;
+        }
         if (!anchorItem) {
             return;
         }
@@ -98,26 +115,56 @@ PanelWindow {
     }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
+    // Open: the whole screen minus the cutout. Pinned: just the card, with its pipe and pin (the
+    // whole screen during a drag, so a quick drag cannot outrun the region).
     mask: Region {
-        item: scrim
+        readonly property bool narrow: root.pinned && !card.dragging
+
+        x: narrow ? card.x + card.extent.x : 0
+        y: narrow ? card.y + card.extent.y : 0
+        width: narrow ? card.extent.width : root.width
+        height: narrow ? card.extent.height : root.height
 
         Region {
             x: root.cutout.x
             y: root.cutout.y
-            width: root.cutout.width
-            height: root.cutout.height
+            width: root.pinned ? 0 : root.cutout.width
+            height: root.pinned ? 0 : root.cutout.height
             intersection: Intersection.Subtract
         }
     }
-    WlrLayershell.layer: WlrLayer.Overlay
+    // Whether the window has gone to its pinned layer. That follows a moment after the card is
+    // both shown and pinned: a layer asked for in the same moment as the window appears is not
+    // applied, and the card would stay above fullscreen windows.
+    property bool lowered: false
+
+    Timer {
+        id: settle
+
+        interval: 120
+        onTriggered: root.lowered = root.pinned && root.visible
+    }
+
+    WlrLayershell.layer: lowered && !PopupState.pinnedOnOverlay ? WlrLayer.Top : WlrLayer.Overlay
     WlrLayershell.namespace: "lcars-popup"
     WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     onVisibleChanged: {
+        settle.restart();
         if (visible) {
             place();
-            closeTimer.restart();
+            keepOpen();
             refresh();
+        }
+    }
+    onPinnedChanged: {
+        settle.restart();
+        if (pinned) {
+            closeTimer.stop();
+        } else {
+            card.moved = false;
+            place();
+            keepOpen();
         }
     }
     onAnchorItemChanged: place()
@@ -132,7 +179,7 @@ PanelWindow {
         onTriggered: root.place()
     }
     onMetricChanged: {
-        closeTimer.restart();
+        keepOpen();
         refresh();
     }
 
@@ -148,7 +195,11 @@ PanelWindow {
         id: closeTimer
 
         interval: root.displaySeconds * 1000
-        onTriggered: root.dismissed()
+        onTriggered: {
+            if (!root.pinned) {
+                root.dismissed();
+            }
+        }
     }
 
     Item {
@@ -156,11 +207,19 @@ PanelWindow {
 
         anchors.fill: parent
         focus: true
-        Keys.onEscapePressed: root.dismissed()
+        Keys.onEscapePressed: {
+            if (!root.pinned) {
+                root.dismissed();
+            }
+        }
 
         MouseArea {
             anchors.fill: parent
-            onClicked: root.dismissed()
+            onClicked: {
+                if (!root.pinned) {
+                    root.dismissed();
+                }
+            }
         }
 
         PopupCard {
@@ -169,6 +228,8 @@ PanelWindow {
             width: root.cardWidth
             height: root.cardHeight
             pipeSide: root.mirrored ? "right" : "left"
+            pinned: root.pinned
+            onPinToggled: root.pinToggled()
 
             Item {
                 anchors.fill: parent

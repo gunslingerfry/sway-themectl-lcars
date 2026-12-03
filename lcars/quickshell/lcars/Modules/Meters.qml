@@ -9,6 +9,8 @@ import ".."
 // CPU, MEM and TEMP gauges stacked as three cells; clicking one opens its card: the 10-minute history
 // graph, then for CPU the per-thread load list and for TEMP every sensor plus the fan speed graph.
 // TEMP is left out on a machine without a CPU temperature sensor that SystemStats knows.
+// The card can be pinned (PopupState kind "meters"): it then stays open, a click on another cell
+// switches its metric, and a click on the cell of the metric it shows closes and unpins it.
 // fill colours the first cell; the rest continue down the sidebar rotation.
 Item {
     id: root
@@ -70,6 +72,16 @@ Item {
         shownKey = "";
     }
 
+    // Pins the card, opening it on CPU if none is shown. The pin is set first, so that a card
+    // opened here appears on its pinned layer: a layer asked for in the same moment as the
+    // window appears is not applied.
+    function pin() {
+        PopupState.setPinned("meters", true);
+        if (shownKey === "") {
+            show("cpu");
+        }
+    }
+
     function toggle(key) {
         if (shownKey === key) {
             hide();
@@ -79,6 +91,14 @@ Item {
     }
 
     implicitHeight: column.implicitHeight
+
+    // A closed card is never pinned. The pin is one for every meters block, so it goes only
+    // when the last of their cards has closed.
+    onShownKeyChanged: {
+        if (shownKey === "" && !PopupState.blocks("meters").some(block => block !== root && block.shownKey !== "")) {
+            PopupState.setPinned("meters", false);
+        }
+    }
 
     HistoryBuffer {
         id: cpuHistory
@@ -161,7 +181,9 @@ Item {
         fanHistory: fanHistory
         sampleSeconds: root.sampleMs / 1000
         visible: isOpen
+        pinned: PopupState.isPinned("meters")
         onDismissed: root.hide()
+        onPinToggled: PopupState.setPinned("meters", !pinned)
     }
 
     // Known to the shell's `meters` IPC target, which opens a card on the newest meters block.

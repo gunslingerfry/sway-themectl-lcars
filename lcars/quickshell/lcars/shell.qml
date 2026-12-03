@@ -192,8 +192,35 @@ ShellRoot {
     }
 
     // qs ipc -c lcars call popups debug: which card is open and every registered anchor block.
+    // pin <kind> opens a card and pins it, unpin <kind> frees it, pinned lists the pinned kinds as JSON.
+    // Kinds: clock, weather, todo, agents, meters.
     IpcHandler {
         target: "popups"
+
+        // "" when pinned, else why not.
+        function pin(kind: string): string {
+            if (kind === "meters") {
+                const blocks = PopupState.blocks("meters");
+                if (blocks.length === 0) {
+                    return "no meters block";
+                }
+                blocks[0].pin();
+                return "";
+            }
+            return PopupState.pin(kind) ? "" : "no card '" + kind + "'";
+        }
+
+        function unpin(kind: string): void {
+            if (kind === "meters") {
+                PopupState.setPinned(kind, false);
+            } else {
+                PopupState.unpin(kind);
+            }
+        }
+
+        function pinned(): string {
+            return JSON.stringify(PopupState.pinned);
+        }
 
         function debug(): string {
             const entries = PopupState.entries.map(e => ({
@@ -202,7 +229,7 @@ ShellRoot {
                 "screen": PopupState.alive(e.item) ? (e.item.screen ? e.item.screen.name : "null") : "dead"
             }));
             const anchors = Quickshell.screens.map(s => s.name + ":" + (PopupState.anchorOn("weather", s) ? "ok" : "none"));
-            return JSON.stringify({ "shown": PopupState.shown, "entries": entries, "anchors": anchors });
+            return JSON.stringify({ "shown": PopupState.shown, "pinned": PopupState.pinned, "entries": entries, "anchors": anchors });
         }
     }
 
