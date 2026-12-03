@@ -1,9 +1,9 @@
 import Quickshell
-import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
 import "../Sidebar"
 import "../Sidebar/Sensors.js" as Sensors
+import "../Popups"
 import ".."
 
 // CPU, MEM and TEMP gauges stacked as three cells; clicking one opens its card: the 10-minute history
@@ -15,6 +15,7 @@ Item {
 
     property color fill
     property string shownKey
+    readonly property var screen: QsWindow.window?.screen ?? null
     readonly property real tempMax: 100     // top of the TEMP gauge and graph
     readonly property int sampleMs: 2000
     readonly property var metrics: allMetrics.filter(m => m.key !== "temp" || !SystemStats.tempMissing)
@@ -163,15 +164,6 @@ Item {
         onDismissed: root.hide()
     }
 
-    IpcHandler {
-        target: "meters"
-
-        function open(metric: string): void {
-            root.show(metric);
-        }
-
-        function close(): void {
-            root.hide();
-        }
-    }
+    // Known to the shell's `meters` IPC target, which opens a card on the newest meters block.
+    Component.onCompleted: PopupState.register("meters", root)
 }

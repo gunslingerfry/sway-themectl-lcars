@@ -1,5 +1,4 @@
 singleton Theme 1.0 Theme.qml
-singleton Host 1.0 Host.qml
 singleton Outputs 1.0 Outputs.qml
 Entry 1.0 Entry.qml
 Server 1.0 Server.qml

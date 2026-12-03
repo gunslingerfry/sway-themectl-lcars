@@ -10,13 +10,14 @@ Shape {
     property color tone: "#66ff99"
     property real strength: 0.7
     property real phase: 0
+    property bool running: true     // false holds the glow still
 
     width: 0
     height: 0
     opacity: 0.6 + 0.3 * phase
 
     SequentialAnimation on opacity {
-        running: root.visible
+        running: root.visible && root.running
         loops: Animation.Infinite
 
         NumberAnimation { to: 1; duration: 1700 + 2800 * root.phase; easing.type: Easing.InOutSine }

@@ -5,14 +5,16 @@
 #
 # Quickshell follows symlinks that leave the config directory, so the shared files stay single-source.
 # Only the listed configs are linked; by default, the frame, notification, lock, and recording mark
-# configs. Format.js is also linked into Modules/ of the frame and Common/ of the lock, whenever
-# their configs are linked. --check changes nothing and exits non-zero on drift.
+# configs. Each gets Theme.qml. Host.qml goes only to the frame and the lock, which show the host
+# name, and Format.js into Modules/ of the frame and Common/ of the lock, whenever their configs
+# are linked. --check changes nothing and exits non-zero on drift.
 # QS_ROOT overrides the quickshell directory (tests).
 set -euo pipefail
 
 root=${QS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../quickshell" && pwd)}
 common=lcars-common
-shared=(Theme.qml Host.qml)
+shared=(Theme.qml)
+host_configs=(lcars lcars-lock)                    # the configs that use Host.qml
 format_dirs=(lcars/Modules lcars-lock/Common)      # the Format.js links, by config: lcars, lcars-lock
 default_configs=(lcars lcars-notify lcars-lock lcars-mark)
 
@@ -50,6 +52,7 @@ for config in "${configs[@]}"; do
     for file in "${shared[@]}"; do
         link_one "$config" "$file"
     done
+    [[ " ${host_configs[*]} " == *" $config "* ]] && link_one "$config" Host.qml
 done
 
 for dir in "${format_dirs[@]}"; do

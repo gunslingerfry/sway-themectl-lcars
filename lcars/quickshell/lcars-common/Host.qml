@@ -1,4 +1,4 @@
-// Canonical copy shared by every LCARS config through symlinks (bin/sync-common.sh). Edit only this file.
+// Canonical copy shared by the frame and the lock through symlinks (bin/sync-common.sh). Edit only this file.
 pragma Singleton
 
 import Quickshell

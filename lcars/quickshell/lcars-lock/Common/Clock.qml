@@ -2,10 +2,14 @@ import QtQuick
 import "Format.js" as Format
 
 // Centred time, date and stardate readout. Pure QtQuick; colours and face are properties.
+// With `unixTime`, as the frame has under the `labels.time` token "unix", the time is the epoch
+// second, counting, in the mono face, and there is no date line.
 Column {
     id: root
 
     property string fontFamily: "Antonio"
+    property string monoFamily: "monospace"
+    property bool unixTime: false
     property color timeColor: "#fcc19f"
     property color dateColor: "#f5f6fa"
     property color stardateColor: "#fcc19f"
@@ -25,15 +29,16 @@ Column {
 
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
-        text: Format.timeLine(root.now)
+        text: root.unixTime ? String(Math.floor(root.now.getTime() / 1000)) : Format.timeLine(root.now)
         color: root.timeColor
-        font.family: root.fontFamily
+        font.family: root.unixTime ? root.monoFamily : root.fontFamily
         font.hintingPreference: Font.PreferFullHinting
-        font.pixelSize: root.timeSize
+        font.pixelSize: root.unixTime ? Math.round(root.timeSize * 0.6) : root.timeSize
     }
 
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
+        visible: !root.unixTime
         text: Format.dateLine(root.now)
         color: root.dateColor
         font.family: root.fontFamily

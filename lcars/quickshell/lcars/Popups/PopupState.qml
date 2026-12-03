@@ -35,6 +35,11 @@ QtObject {
         return null;
     }
 
+    // Every live block of `kind`, the newest first.
+    function blocks(kind) {
+        return entries.filter(e => e.kind === kind && alive(e.item)).map(e => e.item).reverse();
+    }
+
     function alive(item) {
         try {
             return item !== null && item !== undefined && item.screen !== undefined;

@@ -5,8 +5,10 @@ import "Common"
 
 // Everything one output shows while locked, as a plain Item so a harness can host it in a window.
 // Contract: auth is an AuthState; every output's panel mirrors auth.code, so typing on whichever
-// output holds keyboard focus is visible on all of them. The star streaks run when the effective
-// lockfx is on: fx.json (the frame's runtime overrides) wins over tokens.effects, and both are read once.
+// output holds keyboard focus is visible on all of them. The star streaks and the ducts' motion run
+// when the effective lockfx is on: fx.json (the frame's runtime overrides) wins over tokens.effects,
+// and both are read once. The wallpaper and the theme's ship stand behind, as on the desktop,
+// unless the wallpaper is switched off there; the ship is dimmed so the clock stays readable.
 Item {
     id: root
 
@@ -17,6 +19,8 @@ Item {
     property var fxOverride: ({})
 
     readonly property bool lockFx: effectiveLockFx()
+    readonly property bool wallpaperOff: (fxOverride?.wallpaper ?? Theme.tokens.effects?.wallpaper) === "off"
+    readonly property string generated: "file://" + Quickshell.env("HOME") + "/.config/themes/active/generated/"
 
     readonly property string wallpaper: "file://" + Quickshell.env("HOME") + "/.config/themes/active/generated/wallpaper-" + (leftmost ? "left" : "right") + ".png"
 
@@ -59,8 +63,33 @@ Item {
 
     Image {
         anchors.fill: parent
+        visible: !root.wallpaperOff
         source: root.wallpaper
         fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+    }
+
+    // The theme's ship, placed by the rule the desktop's wallpaper follows (Modules/WallpaperView
+    // in the frame): `ship_screens` picks the screen of a pair, a lone screen always has it, and
+    // the left-hand or lone screen mirrors the position across.
+    Image {
+        readonly property string screens: Theme.wallpaper("ship_screens", "left")
+        readonly property bool paired: Quickshell.screens.length > 1
+        readonly property bool here: !paired || screens === "both" || screens === (root.leftmost ? "left" : "right")
+        readonly property bool isLeft: root.leftmost || !paired
+        readonly property real across: Theme.wallpaper("ship_x", 0.47)
+        readonly property bool wanted: Theme.wallpaper("ship", "") !== "" && here && !root.wallpaperOff
+
+        visible: wanted && status === Image.Ready
+        opacity: 0.35
+        mirror: paired && root.leftmost && screens === "both"
+        source: wanted ? root.generated + "ship.png" : ""
+        height: Math.round(root.height * Theme.wallpaper("ship_height", 0.7))
+        width: implicitHeight > 0 ? Math.round(height * implicitWidth / implicitHeight) : height
+        x: Math.round(root.width * (isLeft ? 1 - across : across) - width / 2)
+        y: Math.round(root.height * Theme.wallpaper("ship_y", 0.5) - height / 2)
+        sourceSize.height: height
+        fillMode: Image.PreserveAspectFit
         asynchronous: true
     }
 
@@ -77,9 +106,11 @@ Item {
         visible: root.conduit
         anchors.fill: parent
         barH: Theme.geometry("h")
+        outerR: Theme.geometry("R")
+        running: root.lockFx
         metal: Theme.lookup("role", "conduit", "#565c58")
         light: Theme.role("frame_secondary")
-        plateText: Theme.role("frame_secondary")
+        plateText: Theme.role("frame_primary")
         plateBack: Theme.color("black")
         fontFamily: Theme.displayFamily
         labelSize: Theme.font("size_label")
@@ -116,6 +147,8 @@ Item {
         Clock {
             anchors.horizontalCenter: parent.horizontalCenter
             fontFamily: Theme.displayFamily
+            monoFamily: Theme.font("mono")
+            unixTime: Theme.label("time", "") === "unix"
             timeColor: Theme.role("text_label")
             dateColor: Theme.role("text_body")
             stardateColor: Theme.role("text_label")
@@ -135,6 +168,7 @@ Item {
             backgroundColor: Theme.color("black")
             onColor: Theme.role("text_on_color")
             borderWidth: Theme.geometry("border")
+            plate: root.conduit
             grout: Theme.geometry("g")
             busy: root.auth.busy
             denied: root.auth.denied

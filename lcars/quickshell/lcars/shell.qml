@@ -206,6 +206,25 @@ ShellRoot {
         }
     }
 
+    // qs ipc -c lcars call meters open cpu|mem|temp, and close. The target lives here, not in the
+    // meters block: a layout may show that block on more than one sidebar, and a target can have
+    // only one handler.
+    IpcHandler {
+        target: "meters"
+
+        function open(metric: string): void {
+            const blocks = PopupState.blocks("meters");
+            if (blocks.length > 0) {
+                blocks.slice(1).forEach(block => block.hide());     // one card at a time
+                blocks[0].show(metric);
+            }
+        }
+
+        function close(): void {
+            PopupState.blocks("meters").forEach(block => block.hide());
+        }
+    }
+
     IpcHandler {
         target: "launcher"
 

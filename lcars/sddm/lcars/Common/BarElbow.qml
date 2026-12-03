@@ -100,8 +100,10 @@ Item {
         y: root.flipY ? root.outerR : 0
         width: root.arm
         height: root.barH
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
+        horizontalAlignment: root.flipX ? Text.AlignLeft : Text.AlignRight
+        verticalAlignment: Text.AlignBottom
+        leftPadding: root.labelPadding
+        rightPadding: root.labelPadding
         text: root.label
         color: root.labelColor
         font.family: root.fontFamily

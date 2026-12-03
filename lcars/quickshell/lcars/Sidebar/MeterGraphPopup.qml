@@ -23,6 +23,7 @@ PanelWindow {
 
     property var metric
     property Item anchorItem
+    property bool mirrored: false       // the meter is on the right-hand sidebar; set by place()
     property rect cutout: Qt.rect(0, 0, 0, 0)
     property int sampleSeconds: 2
     property var summary: ({})
@@ -72,18 +73,21 @@ PanelWindow {
         }
     }
 
-    // Puts the card just right of anchorItem, level with its top, kept on screen. In a conduit
-    // theme it stands off by the length of the duct that joins it to the meter, and is told where
-    // the meter is.
+    // Puts the card beside anchorItem, level with its top, kept on screen: to its right, or to
+    // its left when the meter stands on the right-hand sidebar. In a conduit theme it stands off
+    // by the length of the duct that joins it to the meter, and is told where the meter is.
     function place() {
         if (!anchorItem) {
             return;
         }
-        const edge = anchorItem.mapToItem(null, anchorItem.width, 0);
-        card.x = edge.x + (card.piped ? reach + card.standoff : grout);
-        card.y = Math.max(0, Math.min(edge.y, (screen?.height ?? height) - cardHeight));
-        card.reach = card.x - card.standoff - edge.x;
-        card.joinAt = edge.y + anchorItem.height / 2 - card.y;
+        const near = anchorItem.mapToItem(null, 0, 0);
+        const far = near.x + anchorItem.width;
+        const gap = card.piped ? reach + card.standoff : grout;
+        mirrored = near.x + anchorItem.width / 2 > (screen?.width ?? width) / 2;
+        card.x = mirrored ? near.x - gap - cardWidth : far + gap;
+        card.y = Math.max(0, Math.min(near.y, (screen?.height ?? height) - cardHeight));
+        card.reach = gap - card.standoff;
+        card.joinAt = near.y + anchorItem.height / 2 - card.y;
     }
 
     anchors {
@@ -164,6 +168,7 @@ PanelWindow {
 
             width: root.cardWidth
             height: root.cardHeight
+            pipeSide: root.mirrored ? "right" : "left"
 
             Item {
                 anchors.fill: parent

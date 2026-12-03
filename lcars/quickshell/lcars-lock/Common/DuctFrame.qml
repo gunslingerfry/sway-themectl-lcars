@@ -9,6 +9,8 @@ Item {
     id: root
 
     property int barH: 36
+    property int outerR: 40
+    property bool running: true         // false stills the hoses and the glows
     property color metal: "#565c58"
     property color light: "#66ff99"
     property color plateText: "#66ff99"
@@ -21,7 +23,7 @@ Item {
     readonly property int lane: Math.round(barH * 0.19)
     readonly property int large: Math.round(barH * 0.40)
     readonly property int small: barH - 2 * lane - large - 3
-    readonly property int reach: barH + 26        // where the straight runs take over from a bend
+    readonly property int reach: barH + Math.min(24, outerR - 12)      // where the straight runs take over from a bend
     readonly property var ducts: [{ "offset": lane + 1, "size": large }, { "offset": 2 * lane + large + 3, "size": small }]
 
     function noise(n) {
@@ -66,7 +68,8 @@ Item {
                         height: duct.size
                         gradient: Gradient {
                             GradientStop { position: 0; color: Qt.darker(root.metal, 2.0) }
-                            GradientStop { position: 0.3; color: Qt.lighter(root.metal, 1.6) }
+                            GradientStop { position: 0.28; color: Qt.lighter(root.metal, 1.6) }
+                            GradientStop { position: 0.55; color: duct.index === 0 ? root.metal : Qt.lighter(root.metal, 1.16) }
                             GradientStop { position: 1; color: Qt.darker(root.metal, 2.8) }
                         }
                     }
@@ -80,7 +83,8 @@ Item {
                             orientation: Gradient.Horizontal
 
                             GradientStop { position: 0; color: Qt.darker(root.metal, 2.0) }
-                            GradientStop { position: 0.3; color: Qt.lighter(root.metal, 1.6) }
+                            GradientStop { position: 0.28; color: Qt.lighter(root.metal, 1.6) }
+                            GradientStop { position: 0.55; color: duct.index === 0 ? root.metal : Qt.lighter(root.metal, 1.16) }
                             GradientStop { position: 1; color: Qt.darker(root.metal, 2.8) }
                         }
                     }
@@ -144,13 +148,13 @@ Item {
 
             // Flanged joints along the large duct's top run, some leaking light inward.
             Repeater {
-                model: Math.max(0, Math.floor((root.width / 2 - root.reach - 60) / 230))
+                model: Math.max(0, Math.floor((root.width / 2 - root.reach - 60) / 190))
 
                 Item {
                     required property int index
                     readonly property real pick: root.noise(quadrant.index * 17 + index * 3 + 1)
 
-                    x: root.reach + 90 + index * 230 + 60 * root.noise(quadrant.index * 7 + index)
+                    x: root.reach + 90 + index * 190 + 60 * root.noise(quadrant.index * 7 + index)
                     y: root.lane - 1
 
                     Rectangle {
@@ -162,7 +166,8 @@ Item {
                     }
 
                     DuctGlow {
-                        visible: parent.pick < 0.6
+                        visible: parent.pick < 0.36 || parent.pick > 0.64
+                        running: root.running
                         x: 3
                         y: root.large + 4
                         radius: root.lane + 12
@@ -175,14 +180,14 @@ Item {
 
             // And down the side run.
             Repeater {
-                model: Math.max(0, Math.floor((root.height / 2 - root.reach - 40) / 200))
+                model: Math.max(0, Math.floor((root.height / 2 - root.reach - 40) / 190))
 
                 Item {
                     required property int index
                     readonly property real pick: root.noise(quadrant.index * 23 + index * 5 + 2)
 
                     x: root.lane - 1
-                    y: root.reach + 70 + index * 200 + 50 * root.noise(quadrant.index * 11 + index)
+                    y: root.reach + 70 + index * 190 + 50 * root.noise(quadrant.index * 11 + index)
 
                     Rectangle {
                         width: root.large + 4
@@ -193,7 +198,8 @@ Item {
                     }
 
                     DuctGlow {
-                        visible: parent.pick < 0.6
+                        visible: parent.pick < 0.36 || parent.pick > 0.64
+                        running: root.running
                         x: root.large + 4
                         y: 3
                         radius: root.lane + 12
@@ -222,7 +228,7 @@ Item {
             property real tipX: startX + 26
 
             SequentialAnimation on tipX {
-                running: hose.visible
+                running: hose.visible && root.running
                 loops: Animation.Infinite
 
                 NumberAnimation { to: hose.startX + 36; duration: 2600 + 2000 * hose.seed; easing.type: Easing.InOutSine }
@@ -284,13 +290,14 @@ Item {
                 tone: root.light
                 strength: 0.75
                 phase: hose.seed
+                running: root.running
             }
         }
     }
 
     // Plates: the registry, knocked a little askew, and the status.
     Repeater {
-        model: [{ "text": root.registry, "left": true, "knock": -2.4 }, { "text": root.statusText, "left": false, "knock": 0 }]
+        model: [{ "text": root.registry, "left": true, "knock": -3.2 }, { "text": root.statusText, "left": false, "knock": 0 }]
 
         Rectangle {
             required property var modelData
@@ -311,7 +318,7 @@ Item {
 
                 anchors.centerIn: parent
                 text: parent.modelData.text
-                color: root.plateText
+                color: Qt.lighter(root.plateText, 1.3)
                 font.family: root.fontFamily
                 font.pixelSize: Math.min(root.labelSize, Math.round(root.barH * 0.62))
                 font.capitalization: Font.AllUppercase

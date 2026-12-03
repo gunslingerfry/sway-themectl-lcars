@@ -57,6 +57,13 @@ QtObject {
     readonly property int outerR: $geometry_R
     readonly property int innerR: $geometry_r
     readonly property int chamfer: $geometry_chamfer
+    // The clock's kind ("unix" or ""), the mono face it then uses, and the wallpaper's ship.
+    readonly property string time: "$labels_time"
+    readonly property string monoFont: "$font_mono"
+    readonly property string ship: "$wallpaper_ship"
+    readonly property real shipHeight: $wallpaper_ship_height
+    readonly property real shipX: $wallpaper_ship_x
+    readonly property real shipY: $wallpaper_ship_y
     readonly property int grout: $geometry_g
     readonly property int pillH: $geometry_pill_h
     readonly property int borderWidth: $geometry_border

@@ -4,6 +4,8 @@ import QtQuick
 // the caps-lock state, and decides what submit(code) means.
 // Contract: typing is ignored while busy or granted; Enter submits a non-empty code; Escape clears.
 // capsHint(on) reports what the typed letters imply about caps lock, since Qt exposes no lock state.
+// `plate` draws the field and the CAPS mark as the frame draws its plates in a conduit theme:
+// square, thinly outlined, dark inside.
 Item {
     id: root
 
@@ -26,6 +28,7 @@ Item {
     property int fieldWidth: 760
     property int fieldHeight: 80
     property int borderWidth: 2
+    property bool plate: false
     property int glyphSize: 26
     property int statusSize: 30
     property int grout: 6
@@ -115,9 +118,9 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: height / 2
+            radius: root.plate ? 2 : height / 2
             color: root.backgroundColor
-            border.width: root.borderWidth
+            border.width: root.plate ? 1 : root.borderWidth
             border.color: root.denied ? root.urgentColor : input.activeFocus ? root.focusColor : root.frameColor
         }
 
@@ -142,7 +145,7 @@ Item {
                 width: root.grout
                 height: root.glyphSize * 1.6
                 anchors.verticalCenter: parent.verticalCenter
-                color: root.focusColor
+                color: root.glyphColor
                 visible: input.activeFocus && !root.busy && !root.granted
 
                 SequentialAnimation on opacity {
@@ -213,15 +216,17 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             height: root.statusSize + root.grout * 2
             width: capsLabel.implicitWidth + height
-            radius: height / 2
-            color: root.warningColor
+            radius: root.plate ? 2 : height / 2
+            color: root.plate ? Qt.rgba(root.warningColor.r * 0.14, root.warningColor.g * 0.14, root.warningColor.b * 0.14, 1) : root.warningColor
+            border.width: root.plate ? 1 : 0
+            border.color: root.warningColor
 
             Text {
                 id: capsLabel
 
                 anchors.centerIn: parent
                 text: "CAPS"
-                color: root.onColor
+                color: root.plate ? Qt.lighter(root.warningColor, 1.2) : root.onColor
                 font.family: root.fontFamily
                 font.hintingPreference: Font.PreferFullHinting
                 font.pixelSize: root.statusSize - 4

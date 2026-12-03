@@ -117,6 +117,21 @@ Rectangle {
         asynchronous: true
     }
 
+    // The theme's ship, where the desktop's wallpaper puts it on a lone screen, dimmed so the
+    // clock stays readable. bin/sync-sddm.sh copies ship.png here when the build made one.
+    Image {
+        visible: tokens.ship !== "" && status === Image.Ready
+        opacity: 0.35
+        source: tokens.ship !== "" ? Qt.resolvedUrl("ship.png") : ""
+        height: Math.round(root.height * tokens.shipHeight)
+        width: implicitHeight > 0 ? Math.round(height * implicitWidth / implicitHeight) : height
+        x: Math.round(root.width * (1 - tokens.shipX) - width / 2)
+        y: Math.round(root.height * tokens.shipY - height / 2)
+        sourceSize.height: height
+        fillMode: Image.PreserveAspectFit
+        asynchronous: true
+    }
+
     MouseArea {
         anchors.fill: parent
         onPressed: root.focusPanel()
@@ -126,9 +141,10 @@ Rectangle {
         visible: tokens.conduit > 0
         anchors.fill: parent
         barH: root.px(tokens.barH)
+        outerR: root.px(tokens.outerR)
         metal: tokens.metal
         light: tokens.frameSecondary
-        plateText: tokens.frameSecondary
+        plateText: tokens.framePrimary
         plateBack: tokens.black
         fontFamily: tokens.displayFamily
         labelSize: tokens.sizeLabel
@@ -166,6 +182,8 @@ Rectangle {
         Clock {
             anchors.horizontalCenter: parent.horizontalCenter
             fontFamily: tokens.displayFamily
+            monoFamily: tokens.monoFont
+            unixTime: tokens.time === "unix"
             timeColor: tokens.textLabel
             dateColor: tokens.textBody
             stardateColor: tokens.textLabel
@@ -179,6 +197,7 @@ Rectangle {
             visible: !root.primary
             enabled: false
             height: root.pillH
+            plate: tokens.conduit > 0
             text: "AUTHORIZATION ON PRIMARY DISPLAY"
             fontFamily: tokens.displayFamily
             fontSize: root.pillFont
@@ -194,6 +213,7 @@ Rectangle {
 
             Pill {
                 height: root.pillH
+                plate: tokens.conduit > 0
                 text: "USER · " + root.userName
                 fontFamily: tokens.displayFamily
                 fontSize: root.pillFont
@@ -208,6 +228,7 @@ Rectangle {
 
             Pill {
                 height: root.pillH
+                plate: tokens.conduit > 0
                 text: "SESSION · " + root.sessionName
                 fontFamily: tokens.displayFamily
                 fontSize: root.pillFont
@@ -236,6 +257,7 @@ Rectangle {
             backgroundColor: tokens.black
             onColor: tokens.textOnColor
             borderWidth: tokens.borderWidth
+            plate: tokens.conduit > 0
             grout: tokens.grout
             fieldWidth: root.px(760)
             fieldHeight: root.px(80)
@@ -268,6 +290,7 @@ Rectangle {
         spacing: tokens.grout
 
         component PowerAction: PowerPill {
+            plate: tokens.conduit > 0
             height: root.pillH
             fontFamily: tokens.displayFamily
             fontSize: root.pillFont

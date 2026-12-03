@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Copy the generated files the SDDM theme needs into sddm/lcars/, which must be self-contained
 # because the sddm user cannot read $HOME. Run after the templates and wallpapers are built.
-# The wallpaper is left out when the build made none (it needs rsvg-convert); the login screen is
-# then black behind its frame.
+# The wallpaper and the ship are left out when the build made none (they need rsvg-convert and
+# python3); the login screen is then black behind its frame, or has no ship.
 # Usage: sync-sddm.sh [THEME_DIR]   (default: THEME_DIR from the environment, else this script's parent)
 set -euo pipefail
 
-readonly FILES=(sddm-Palette.qml:Palette.qml wallpaper-left.png:wallpaper-left.png)
-readonly OPTIONAL=wallpaper-left.png
+readonly FILES=(sddm-Palette.qml:Palette.qml wallpaper-left.png:wallpaper-left.png ship.png:ship.png)
+readonly OPTIONAL=" wallpaper-left.png ship.png "
 
 main() {
     local theme=${1:-${THEME_DIR:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}}
@@ -15,8 +15,9 @@ main() {
     [[ -d $dest ]] || { echo "sync-sddm: $dest not found" >&2; exit 1; }
     for entry in "${FILES[@]}"; do
         src=$theme/generated/${entry%%:*}
-        if [[ ! -f $src && ${entry%%:*} == "$OPTIONAL" ]]; then
-            echo "sync-sddm: no $src; the login screen has no wallpaper"
+        if [[ ! -f $src && $OPTIONAL == *" ${entry%%:*} "* ]]; then
+            echo "sync-sddm: no $src; the login screen goes without it"
+            rm -f "$dest/${entry##*:}"      # not last build's, which may be another theme's
             continue
         fi
         [[ -f $src ]] || { echo "sync-sddm: missing $src" >&2; exit 1; }

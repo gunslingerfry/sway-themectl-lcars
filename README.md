@@ -297,7 +297,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
 | `recording.audio` | The sound a screen recording takes: `none` (the default), `mic`, `playing`, or `both`. See [Sound in a recording](#launcher-menus-screenshots-and-recording). |
 | `notifications.history` | How many notifications the server saves, with their text, to bring back after a restart. The default is 100, and 0 saves none. See [Notifications](#notifications). |
-| `labels` | Replaces frame text: `host` (the host name wherever it is shown; empty keeps the real one), `top_left`, `top_right`, `registry`, `locked`, and `recording` (the word on the recording clock). `"time": "unix"` shows seconds since the epoch in the clock corner. |
+| `labels` | Replaces frame text: `host` (the host name wherever it is shown; empty keeps the real one), `top_left`, `top_right`, `registry`, `locked`, and `recording` (the word on the recording clock). `"time": "unix"` shows seconds since the epoch in the clock corner, and as the clock of the lock screen and the login screen, in the mono face with no date line. |
 | `relabel` | Renames a block's title, in capitals: `{ "CPU": "PROCESSING POWER" }`. `lcars-borg` uses this. |
 | `effects` | Starting values for the [effects](#effects). |
 | `color`, `role`, `font`, `geometry` | The palette, the colour roles, the fonts and sizes, and the frame's measurements. Read `lcars/tokens.json` for the names. |
@@ -596,6 +596,7 @@ ls /etc/pam.d/swaylock
 
 The swaylock package normally provides it. The lock checks your password through that service, so without it nothing could sign you back in. `bin/lcars-lock.sh` looks for the file each time. When it is missing it locks nothing, says so in a notification, and exits 1, so an idle lock or a lock before sleep does not happen either.
 
+- It is drawn in the active theme's forms, as the frame is: the same bars and elbows, or Borg's ducts and plates; the theme's clock, which under Borg is the epoch second; and the desktop's wallpaper with the theme's ship, dimmed so the clock stays readable. With the wallpaper effect `off` it shows neither.
 - `bin/lcars-lock.sh` starts the lock and returns once the compositor reports every output covered.
 - `swayidle` runs it after 770 seconds and before sleep, and switches the outputs off after 1070 seconds.
 - `$lockman` (`bin/lcars-lockman.sh`) locks now, switches the outputs off after 300 seconds while locked, and stops that timer after the unlock. The timer needs `swayidle`; without it the lock works and the outputs stay on.
@@ -613,7 +614,7 @@ If that fails, end the session: `swaymsg -s "$(ls /run/user/$(id -u)/sway-ipc.*.
 
 ## Login screen
 
-`lcars/sddm/lcars` is an SDDM theme. It is plain QtQuick and needs SDDM built for Qt 6. Each variant builds its own copy with its own colours and wallpaper into its `sddm/lcars/` directory. The login screen is self-contained because the `sddm` user cannot read your home directory.
+`lcars/sddm/lcars` is an SDDM theme. It is plain QtQuick and needs SDDM built for Qt 6. Each variant builds its own copy with its own colours, wallpaper, and ship into its `sddm/lcars/` directory. The login screen is self-contained because the `sddm` user cannot read your home directory.
 
 `sway-themectl` never runs anything as root. To install the login screen, let it print the commands and run them yourself:
 
@@ -637,7 +638,7 @@ Preview it without root. It opens a window per output, and the login is fake. Af
 sddm-greeter-qt6 --test-mode --theme ~/.config/themes/active/sddm/lcars
 ```
 
-A variant's own `sddm/lcars/` holds only its colours and wallpaper; the rest comes from `lcars` through the merged view that `active` points at, so preview a variant through `active`, not through its own directory.
+A variant's own `sddm/lcars/` holds only its colours, wallpaper, and ship; the rest comes from `lcars` through the merged view that `active` points at, so preview a variant through `active`, not through its own directory.
 
 SDDM falls back to its own theme when a theme fails to load, and QML errors print only when stderr is a terminal.
 
@@ -648,7 +649,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | Missing | What happens |
 |---|---|
 | `rsvg-convert` | No still wallpapers, no ship, and no login screen wallpaper: the frame shows its stars, and the `low` preset's wallpaper is black. |
-| `python3` | No ship on the wallpaper, and `bin/lcars-fetch` does not run. |
+| `python3` | No ship on the wallpaper, the lock screen, or the login screen, and `bin/lcars-fetch` does not run. |
 | `qsb` | The frame uses the compiled shaders the set ships. A change you make to a shader's source does nothing until you install it. |
 | `swayidle` | No idle lock and no idle screen-off. `$lockman` still locks. |
 | `swaylock` | No fallback lock, and `~/.config/swaylock/config` is not installed. Its package brings the PAM service too: without that file nothing locks, as [above](#lock-screen). |

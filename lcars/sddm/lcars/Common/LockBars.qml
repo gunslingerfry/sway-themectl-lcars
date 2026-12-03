@@ -25,6 +25,8 @@ Item {
     property color slate: "#52526a"
     property color onColor: "#000000"
     property color statusColor: "#f5f6fa"
+    // Text on a bar is never taller than the bar allows, as on the frame's bars.
+    readonly property int barLabelSize: Math.min(labelSize, Math.round(barH * 0.72))
     readonly property string registry: "LCARS 47 · " + host.toUpperCase() + " · " + output.toUpperCase()
 
     component Elbow: BarElbow {
@@ -34,7 +36,7 @@ Item {
         innerR: root.innerR
         chamfer: root.chamfer
         fontFamily: root.fontFamily
-        labelSize: root.labelSize
+        labelSize: root.barLabelSize
         labelColor: root.onColor
     }
 
@@ -81,7 +83,7 @@ Item {
                 color: root.statusColor
                 font.family: root.fontFamily
                 font.hintingPreference: Font.PreferFullHinting
-                font.pixelSize: root.labelSize
+                font.pixelSize: root.barLabelSize
                 font.capitalization: Font.AllUppercase
             }
         }
@@ -102,7 +104,7 @@ Item {
 
         Elbow {
             corner: "bottomLeft"
-            fill: root.tertiary
+            fill: root.primary
             Layout.alignment: Qt.AlignBottom
         }
         Segment {
@@ -122,7 +124,7 @@ Item {
         }
         Elbow {
             corner: "bottomRight"
-            fill: root.quaternary
+            fill: root.primary
             Layout.alignment: Qt.AlignBottom
         }
     }
