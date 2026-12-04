@@ -10,7 +10,7 @@ import ".."
 // no tint and the card's usual colours.
 // Where bin/lcars-agent-hook is set up in Claude Code, a session also shows what that script
 // has noted: its title, what it wants your permission for or asks you while it waits, the tool
-// it is running while it works, your last prompt to it, and how its last turn ended once it is
+// it is running while it works, your last prompt to it, and the end of its last message once it is
 // no longer working. Each of those takes one line, cut short where it is longer; a click on a
 // session opens its entry to show them, and its directory, in full, with the kinds of its
 // subagents and background tasks and a last line for how long it has run and its process id.
@@ -215,7 +215,8 @@ CardOverlay {
                             out.push({ "label": "Asked", "text": s.asked, "lit": false });
                         }
                         if (s.state !== "working" && s.last) {
-                            out.push({ "label": "Last", "text": s.last, "lit": false });
+                            // The end of its last message: the final line, or opened, all that was kept.
+                            out.push({ "label": "Last", "text": open ? s.last : s.last.split("\n").pop(), "lit": false });
                         }
                         if (open && s.agent_types) {
                             out.push({ "label": "Agents", "text": s.agent_types, "lit": false });
@@ -471,7 +472,7 @@ CardOverlay {
                                     opacity: note.modelData.lit ? 1 : 0.85
                                     wrapMode: line.open ? Text.Wrap : Text.NoWrap
                                     elide: line.open ? Text.ElideNone : Text.ElideRight
-                                    maximumLineCount: line.open ? 12 : 1
+                                    maximumLineCount: line.open ? 24 : 1
                                     font.family: Theme.font("mono")
                                     font.hintingPreference: Font.PreferFullHinting
                                     font.pixelSize: 13

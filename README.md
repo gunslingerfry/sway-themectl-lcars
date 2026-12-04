@@ -517,7 +517,7 @@ If you run Claude Code under more than one configuration directory, chosen with 
 - `ASKS`, the question it is waiting for you to answer, or the plan it wants approved;
 - `NOW`, the tool it is running;
 - `ASKED`, the first line of your last prompt to it;
-- `LAST`, the first line of the message its last turn ended with.
+- `LAST`, the end of the message its last turn ended with: its final line, and in an opened entry its last five lines.
 
 Each takes one line, cut short where it is longer. Click a session to open its entry and read them in full, with the kinds of its subagents and background tasks, how long the session has run, and its process id; click again to shut it. On the block, a session that is compacting says `COMPACTING`.
 
@@ -548,7 +548,7 @@ Hooks are a Claude Code setting, which the set does not touch. Add this to the `
 }
 ```
 
-Leave any of them out and the card only lacks what that event tells it. The script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
+Leave any of them out and the card only lacks what that event tells it. The script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, the last lines of each session's closing message, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
 
 ### Your own directives buttons
 

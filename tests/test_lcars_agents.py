@@ -94,15 +94,17 @@ class LcarsAgents(unittest.TestCase):
         notes = self.tmp / "notes"
         notes.mkdir()
         (notes / "b.json").write_text(json.dumps({
-            "asked": "fix the build", "doing": "Bash: make", "wants": 7, "at": 1, "began": 9, "tools": 3, "tasks": "odd",
+            "asked": "fix the build" + "!" * 400, "last": "one\ntwo\n" + "z" * 2000,
+            "doing": "Bash: make", "wants": 7, "at": 1, "began": 9, "tools": 3, "tasks": "odd",
             "mode": "plan", "extra": "x", "woken": True, "subs": {"a1": "Explore", "a2": "reviewer", "a3": "Explore", "a4": 5},
             "kinds": ["shell", "workflow", "shell", None]}))
         (notes / "a.json").write_text("not json")
         (notes / "c.json").write_text(json.dumps({"ended": True, "at": 5, "asked": "left over"}))
         _, listed, _, _ = self.run_script(LCARS_AGENTS_DIR=str(notes))
         bravo = next(item for item in listed if item["name"] == "bravo-1")
-        self.assertEqual((bravo["asked"], bravo["doing"], bravo["wants"], bravo["last"], bravo["mode"]),
-                         ("fix the build", "Bash: make", "", "", "plan"))
+        self.assertEqual((bravo["asked"][:14], len(bravo["asked"]), bravo["doing"], bravo["wants"], bravo["mode"]),
+                         ("fix the build!", 240, "Bash: make", "", "plan"))
+        self.assertEqual((bravo["last"][:8], len(bravo["last"])), ("one\ntwo\n", 1200))     # several lines, so longer
         self.assertEqual((bravo["began"], bravo["tools"], bravo["tasks"], bravo["rested"], bravo["woken"]), (9, 3, 0, 0, 1))
         self.assertEqual((bravo["agents"], bravo["agent_types"], bravo["task_types"]),
                          (4, "Explore ×2, reviewer", "shell ×2, workflow"))

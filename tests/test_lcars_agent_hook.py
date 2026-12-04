@@ -118,9 +118,23 @@ class AgentHook(unittest.TestCase):
                    background_tasks=[{"id": "a", "type": "shell"}, {"id": "b", "type": "workflow"}])
         note = self.note()
         self.assertEqual((note["doing"], note["wants"], note["last"], note["tasks"], note["kinds"]),
-                         ("", "", "The build is fixed.", 2, ["shell", "workflow"]))
+                         ("", "", "The build is fixed.\nDetails follow.", 2, ["shell", "workflow"]))
         self.event("StopFailure", error="rate_limit")
         self.assertEqual((self.note()["last"], self.note()["tasks"]), ("rate_limit", 0))
+
+    def test_the_last_message_is_kept_by_its_end(self):
+        message = "\n".join(["Line %d of a long report." % n for n in range(1, 9)] + [
+            "", "```", "list L2 of L3", "```", "", "  Answers   received: 0/1  ", "", "1. " + "x" * 400, "", "  "])
+        self.event("Stop", last_assistant_message=message)
+        kept = self.note()["last"].split("\n")
+        self.assertEqual(kept[:4], ["Line 7 of a long report.", "Line 8 of a long report.", "list L2 of L3", "Answers received: 0/1"])
+        self.assertEqual((len(kept), len(kept[4]), kept[4][:4], kept[4][-1]), (5, 200, "1. x", "…"))
+        self.event("Stop", last_assistant_message="Only one line.")
+        self.assertEqual(self.note()["last"], "Only one line.")
+        self.event("Stop", last_assistant_message="```\n```")
+        self.assertEqual(self.note()["last"], "")
+        self.event("Stop", last_assistant_message="``` is how a fence opens")
+        self.assertEqual(self.note()["last"], "``` is how a fence opens")
 
     def test_the_permission_mode_is_noted_from_any_event(self):
         self.event("PreToolUse", permission_mode="plan", **READ_HOSTS)

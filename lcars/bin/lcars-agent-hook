@@ -11,7 +11,8 @@ session, <dir>/<session id>.json, that bin/lcars-agents reads:
     wants    the tool call it is asking your permission for: the command itself, never the
              session's own description of it
     asks     the question it is waiting for you to answer, or the plan it wants approved
-    last     the first line of the message its last turn ended with
+    last     the end of the message its last turn ended with: its last five lines that
+             have anything on them, one to a line
     title    the session's title, if you gave it one
     mode     its permission mode, in Claude Code's word ("default", "plan", "auto", ...)
     model    its model: the one it started with, when Claude Code said, or switched to since
@@ -76,6 +77,7 @@ import time
 from pathlib import Path
 
 LIMIT = 200                 # characters kept of any one line
+TAIL = 5                    # lines kept of a turn's last message
 STALE = 2 * 24 * 3600       # seconds after which an untouched file is dropped
 ENDED = 60                  # seconds an ended session's file is kept, to turn late events away
 ASKING = ("AskUserQuestion", "ExitPlanMode")       # the tools that put something to you
@@ -99,6 +101,23 @@ def line(text) -> str:
         if part:
             return part if len(part) <= LIMIT else part[:LIMIT - 1] + "…"
     return ""
+
+
+def tail(text) -> str:
+    """The last TAIL lines of text that say anything, each trimmed and cut to LIMIT, one to a line.
+
+    A line that only opens or closes a code block says nothing and is left out.
+    """
+    if not isinstance(text, str):
+        return ""
+    kept = []
+    for part in reversed(text.splitlines()):
+        part = " ".join(part.split())
+        if part and not (part.startswith("```") and " " not in part):
+            kept.append(part if len(part) <= LIMIT else part[:LIMIT - 1] + "…")
+            if len(kept) == TAIL:
+                break
+    return "\n".join(reversed(kept))
 
 
 def tilde(path: str) -> str:
@@ -268,7 +287,7 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
         began = count(note, "began")
         note.update(doing="", wants="", asks="", compacting=0, tasks=len(running), kinds=kinds, rested=now,
                     took=now - began if began else 0,
-                    last=line(event.get("last_assistant_message")) or line(event.get("error")))
+                    last=tail(event.get("last_assistant_message")) or line(event.get("error")))
     else:
         return
     if not note.get("wants") and not note.get("asks") and kind != "SessionEnd":

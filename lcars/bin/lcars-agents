@@ -30,7 +30,8 @@ Each item of the list:
   asked, doing, wants, asks, last, title, mode, model
             what bin/lcars-agent-hook has noted of the session, each "" when it has noted
             nothing: your last prompt, the tool it is running, the tool call it wants your
-            permission for, the question it waits for you to answer, how its last turn ended,
+            permission for, the question it waits for you to answer, the last lines of the message
+            its last turn ended with (one to a line),
             its title, its permission mode, and its model
   began, waited, rested, compacting, took, tools, failed, tasks, woken
             numbers from the same notes, each 0 when there is none: when its turn began, when
@@ -98,7 +99,8 @@ def noted(session_id) -> dict:
             pass
     if note.get("ended"):       # the session is over; a later one with its id starts the file anew
         note = {}
-    fields = {key: note[key][:240] if isinstance(note.get(key), str) else "" for key in NOTED}
+    # One line each, but for `last`, which is the last few lines of a message.
+    fields = {key: note[key][:1200 if key == "last" else 240] if isinstance(note.get(key), str) else "" for key in NOTED}
     fields.update({key: int(note[key]) if isinstance(note.get(key), bool) else number(note.get(key)) for key in COUNTED})
     subs = note["subs"] if isinstance(note.get("subs"), dict) else {}
     kinds = note["kinds"] if isinstance(note.get("kinds"), list) else []
