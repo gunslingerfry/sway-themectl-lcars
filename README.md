@@ -41,7 +41,7 @@ The home of this project is <https://gitlab.com/slop-machine/sway-themectl/lcars
 
 ## Contributing
 
-Merge requests are welcome on GitLab. A new block for the frame (a module, in the code's word) is accepted into the main branch if it is judged not to overlap with one that already exists. A new theme is accepted on the same condition. If you keep themes of your own elsewhere and want a link to them here, create an issue.
+Merge requests are welcome on GitLab. A new block is accepted into the main branch if it is judged not to overlap with one that already exists. A new theme is accepted on the same condition. If you keep themes of your own elsewhere and want a link to them here, create an issue.
 
 ## Licence
 
