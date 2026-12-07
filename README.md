@@ -10,6 +10,8 @@ The set draws a flat-colour LCARS frame round your screens: bars along the top a
 
 `lcars` is the base theme. The other nine extend it and change the palette, and for two of them a little more. Switching between them is one command.
 
+The set is designed for two screens side by side: that is the desk its frame, its sidebars, and its wallpaper were worked out on. One screen is a secondary goal. It has a layout of its own and it works, but less care has gone into how it looks there.
+
 ## Contents
 
 - [The themes](#the-themes)
@@ -55,9 +57,20 @@ The pictures on this page were taken on one 1920×1080 screen, with a made-up ho
 
 ## What it needs
 
-The set is a theme set for **sway-themectl**, a separate program that builds, switches, and takes off themes. Install it first, as its own README describes. It is one Python script and needs Python 3.11 or newer. Put it on the `PATH` that sway starts with, not only the one your shell sets up, because sway runs `sway-themectl start` (see [Hook it into sway](#hook-it-into-sway)).
+The set is a theme set for **sway-themectl**, a separate program that builds, switches, and takes off themes. Install it first, as its own README describes; the set needs version 0.2.0 or newer. It is one Python script and needs Python 3.11 or newer. Put it on the `PATH` that sway starts with, not only the one your shell sets up, because sway runs `sway-themectl start` (see [Hook it into sway](#hook-it-into-sway)).
 
 `sway-themectl check lcars` prints this list for your machine, one line each, with `found` or `missing` and what follows from it. Run it first.
+
+`sway-themectl packages lcars` then prints the packages that provide what is missing, one to a line, so you can hand them to your package manager. Name the repository to look in:
+
+```sh
+sudo pacman -S --needed $(sway-themectl packages lcars arch)   # Arch's own repositories
+paru -S $(sway-themectl packages lcars aur)                    # what only the AUR has, with paru or another helper
+sudo apt install $(sway-themectl packages lcars debian)        # Debian; say ubuntu on Ubuntu
+sudo dnf install $(sway-themectl packages lcars fedora)        # Fedora
+```
+
+With no repository named it reads `/etc/os-release`. The package names were checked in December 2026 against Arch's repositories, the AUR, Debian 13, Ubuntu 26.04 LTS, and Fedora 45. What your repository does not carry is listed on standard error, with the repositories that do. Know before you start that the two hard requirements are not everywhere: of these, only Arch and Fedora carry Quickshell, and only the AUR carries SwayFX, so elsewhere you build those two yourself or take them from a third party.
 
 **Required.** `apply` stops without these.
 
@@ -127,11 +140,13 @@ sway-themectl check lcars
 
 `list` shows all ten themes as `lcars/<theme>`. A bare name such as `lcars-borg` works while no other set has a theme of that name.
 
+If you have used Quickshell before, look at the last line of `check`. Quickshell takes a `shell.qml` that lies directly in `~/.config/quickshell` for its only configuration, and then finds neither of the two named ones the set links beside it: the frame never appears, and its log says `Could not find "lcars" config directory`. `check` reports such a file as `in the way`. `apply` renames it to `shell.qml.bak`, and `sway-themectl rollback` puts it back.
+
 Keep the set's `generated/` directories out of version control. The set's `.gitignore` already does.
 
 ## Hook it into sway
 
-sway-themectl never edits your sway configuration. Add two include lines and one `exec` line, once. Everything else in the file stays yours.
+sway-themectl never edits your sway configuration. Add two include lines and one `exec` line, once. Everything else in the file stays yours. Or let the tool write the three lines to a file of its own: see the end of this section.
 
 ```
 # ~/.config/sway/config
@@ -152,6 +167,14 @@ mkdir -p ~/.config/sway && cp /etc/sway/config ~/.config/sway/config
 ```
 
 sway's default configuration starts swaybar, in a `bar { ... }` block. Remove that block, or swaybar shows as well as the frame.
+
+**Without touching your configuration.** If it already includes a directory of your own, as with a last line `include ~/.config/sway/config.d/*`, this writes the same three lines to `~/.config/sway/config.d/sway-themectl.conf`:
+
+```sh
+sway-themectl include lcars
+```
+
+`rollback` removes that file again. One thing differs from adding the lines by hand: the theme's variables are then defined at the place where your configuration includes the directory, so a key binding of your own that uses one of them (next section) has to come after that line, or in a file of that directory that sorts after `sway-themectl.conf`.
 
 ### Variables for your key bindings
 
@@ -807,7 +830,7 @@ Then read what the programs said. Each Quickshell process keeps a log, and sway-
 | What a program printed when it was started | `~/.local/state/sway-themectl/process-logs/<name>.log` |
 | What `apply` and `rollback` did, line by line | `~/.local/state/sway-themectl/journal.log` |
 
-Nothing at all after you log in, though `sway-themectl apply` from a terminal works: sway did not find `sway-themectl` on its own `PATH`. Give the `exec` line in your sway configuration the full path, as [Hook it into sway](#hook-it-into-sway) says. A frame that never appears otherwise is most often Quickshell failing to start, and the reason is in `process-logs/`. Notifications that look like another program's, or a notification centre that stays empty, mean another daemon holds the name: see [Notifications](#notifications). A block that is missing from the sidebar is most often hidden on purpose: [When a program is missing](#when-a-program-is-missing) lists why.
+Nothing at all after you log in, though `sway-themectl apply` from a terminal works: sway did not find `sway-themectl` on its own `PATH`. Give the `exec` line in your sway configuration the full path, as [Hook it into sway](#hook-it-into-sway) says. A frame that never appears, with `Could not find "lcars" config directory` in `~/.local/state/sway-themectl/process-logs/lcars-shell.log`, means a `shell.qml` lies directly in `~/.config/quickshell`: Quickshell then runs only that file. `sway-themectl apply` moves it aside; see [Install](#install). A frame that never appears otherwise is most often Quickshell failing to start, and the reason is in `process-logs/`. Notifications that look like another program's, or a notification centre that stays empty, mean another daemon holds the name: see [Notifications](#notifications). A block that is missing from the sidebar is most often hidden on purpose: [When a program is missing](#when-a-program-is-missing) lists why.
 
 ## Colours for other programs
 

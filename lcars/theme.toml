@@ -3,6 +3,11 @@ name = "lcars"
 description = "LCARS: pure black, flat colour blocks, Antonio caps, butterscotch focus, swayfx rounded pills."
 extends = ""
 
+# `packages` names what to install for a requirement, per repository; `sway-themectl packages`
+# prints the ones this machine misses. The names were checked in December 2026 against Arch's
+# official repositories (arch), the AUR (aur), Debian 13 (debian), Ubuntu 26.04 LTS (ubuntu), and
+# Fedora 45 (fedora). A repository that a requirement does not list did not carry it then.
+
 # Hard requirements: apply stops without them.
 
 [[requires]]
@@ -10,6 +15,7 @@ name = "quickshell"
 command = "qs"
 note = "draws the frame, the notifications, and the lock screen"
 hint = "install quickshell"
+packages = { arch = "quickshell", fedora = "quickshell" }
 
 [[requires]]
 name = "swayfx"
@@ -17,6 +23,7 @@ command = "sway"
 test = ["sh", "-c", "sway --version 2>&1 | grep -qi swayfx"]
 note = "the compositor; the rounded corners, blur, shadows, and layer effects are swayfx commands"
 hint = "install swayfx in place of sway"
+packages = { aur = "swayfx" }
 
 # Optional: an entry that needs one of these is skipped when it is missing.
 
@@ -24,11 +31,13 @@ hint = "install swayfx in place of sway"
 name = "rsvg-convert"
 note = "the build renders the still wallpapers, the ship, and the login screen's wallpaper from SVG; without it the frame shows stars only"
 hint = "install librsvg (rsvg-convert; librsvg2-bin on Debian)"
+packages = { arch = "librsvg", debian = "librsvg2-bin", ubuntu = "librsvg2-bin", fedora = "librsvg2-tools" }
 
 [[optional]]
 name = "python3"
 note = "the build draws the wallpaper ship, and bin/lcars-fetch runs on it"
 hint = "install python 3"
+packages = { arch = "python", debian = "python3", ubuntu = "python3", fedora = "python3" }
 
 [[optional]]
 name = "claude"
@@ -40,155 +49,190 @@ name = "qsb"
 test = ["sh", "-c", "command -v qsb >/dev/null || test -x \"${QSB:-/usr/lib/qt6/bin/qsb}\""]
 note = "the build compiles a shader again when its source has changed or your Qt cannot read the shipped copy; without it the frame uses the compiled copies the set ships"
 hint = "install the Qt 6 shader tools, or set QSB to the qsb program"
+packages = { arch = "qt6-shadertools", debian = "qt6-shader-baker", ubuntu = "qt6-shader-baker", fedora = "qt6-qtshadertools" }
 
 [[optional]]
 name = "swayidle"
 note = "locks the screen after 770 s idle and before sleep, and turns the outputs off after 1070 s"
 hint = "install swayidle"
+packages = { arch = "swayidle", debian = "swayidle", ubuntu = "swayidle", fedora = "swayidle" }
 
 [[optional]]
 name = "swaylock"
 note = "the fallback lock screen; its package also provides the PAM service (/etc/pam.d/swaylock) that the Quickshell lock signs in through"
 hint = "install swaylock"
+packages = { arch = "swaylock", debian = "swaylock", ubuntu = "swaylock", fedora = "swaylock" }
 
 [[optional]]
 name = "gsettings"
 note = "sets the GTK theme, icons, font, and dark preference"
 hint = "it comes with GLib"
+packages = { arch = "glib2", debian = "libglib2.0-bin", ubuntu = "libglib2.0-bin", fedora = "glib2" }
 
 [[optional]]
 name = "kvantum"
 command = "kvantummanager"
 note = "the LCARS style for Qt applications"
 hint = "install kvantum, and its Qt 5 build for Qt 5 applications"
+packages = { arch = ["kvantum", "kvantum-qt5"], debian = "qt-style-kvantum", ubuntu = "qt-style-kvantum", fedora = ["kvantum", "kvantum-qt5"] }
 
 [[optional]]
 name = "qt5ct"
 note = "points Qt 5 applications at the Kvantum style and the icon theme"
 hint = "install qt5ct"
+packages = { arch = "qt5ct", debian = "qt5ct", ubuntu = "qt5ct", fedora = "qt5ct" }
 
 [[optional]]
 name = "qt6ct"
 note = "points Qt 6 applications at the Kvantum style and the icon theme"
 hint = "install qt6ct"
+packages = { arch = "qt6ct", debian = "qt6ct", ubuntu = "qt6ct", fedora = "qt6ct" }
 
 [[optional]]
 name = "konsole"
 note = "the LCARS colour scheme and profile for konsole"
 hint = "install konsole"
+packages = { arch = "konsole", debian = "konsole", ubuntu = "konsole", fedora = "konsole" }
 
 [[optional]]
 name = "rofi"
 note = "an LCARS theme for rofi, which your own rofi configuration can name: @theme \"lcars\""
 hint = "install rofi"
+packages = { arch = "rofi", ubuntu = "rofi", fedora = "rofi" }
 
 [[optional]]
 name = "grimshot"
 note = "the screenshot buttons and menu"
 hint = "install grimshot"
+packages = { arch = "sway-contrib", debian = "grimshot", ubuntu = "grimshot", fedora = "grimshot" }
 
 [[optional]]
 name = "slurp"
 note = "picks the area for a screen recording, and the area or window for grimshot's screenshots"
 hint = "install slurp"
+packages = { arch = "slurp", debian = "slurp", ubuntu = "slurp", fedora = "slurp" }
 
 [[optional]]
 name = "wf-recorder"
 note = "screen recording: the record button, bin/lcars-record, and the mark round the recorded area"
 hint = "install wf-recorder"
+packages = { arch = "wf-recorder", debian = "wf-recorder", ubuntu = "wf-recorder", fedora = "wf-recorder" }
 
 [[optional]]
 name = "cliphist"
 note = "the clipboard page lists what it has stored"
 hint = "install cliphist, and start its watcher from your sway configuration: exec wl-paste --watch cliphist store"
+packages = { arch = "cliphist", debian = "cliphist", ubuntu = "cliphist", fedora = "cliphist" }
 
 [[optional]]
 name = "wl-copy"
 note = "the clipboard page and the emoji page copy with it"
 hint = "install wl-clipboard"
+packages = { arch = "wl-clipboard", debian = "wl-clipboard", ubuntu = "wl-clipboard", fedora = "wl-clipboard" }
 
 [[optional]]
 name = "font-emoji"
 test = ["sh", "-c", "fc-list ':charset=1f600' | grep -q ."]
 note = "the emoji page draws each emoji with it"
 hint = "install a colour emoji font, such as Noto Color Emoji"
+packages = { arch = "noto-fonts-emoji", debian = "fonts-noto-color-emoji", ubuntu = "fonts-noto-color-emoji", fedora = "google-noto-color-emoji-fonts" }
 
 [[optional]]
 name = "notify-send"
 note = "bin/lcars-record says where each recording was saved"
 hint = "install libnotify"
+packages = { arch = "libnotify", debian = "libnotify-bin", ubuntu = "libnotify-bin", fedora = "libnotify" }
 
 [[optional]]
 name = "cava"
 note = "the audio spectrum block"
 hint = "install cava"
+packages = { arch = "cava", debian = "cava", ubuntu = "cava", fedora = "cava" }
 
 [[optional]]
 name = "pw-link"
 note = "a recording with both the input and what is playing, as for both sides of a call"
 hint = "install PipeWire's tools (pipewire, or pipewire-bin on Debian)"
+packages = { arch = "pipewire", debian = "pipewire-bin", ubuntu = "pipewire-bin", fedora = "pipewire-utils" }
 
 [[optional]]
 name = "wpctl"
 note = "the audio block's click makes the next output the default"
 hint = "install wireplumber"
+packages = { arch = "wireplumber", debian = "wireplumber", ubuntu = "wireplumber", fedora = "wireplumber" }
 
 [[optional]]
 name = "pactl"
 note = "the audio block's click also moves streams that were sent to another output; a recording with the sound of what is playing needs it too"
 hint = "install pactl (libpulse, or pipewire-pulse's tools)"
+packages = { arch = "libpulse", debian = "pulseaudio-utils", ubuntu = "pulseaudio-utils", fedora = "pulseaudio-utils" }
 
 [[optional]]
 name = "curl"
 note = "the weather block fetches its forecast from Open-Meteo; without curl the block is hidden"
 hint = "install curl"
+packages = { arch = "curl", debian = "curl", ubuntu = "curl", fedora = "curl" }
 
 [[optional]]
 name = "blueman"
 command = "blueman-manager"
 note = "a click on the Bluetooth block, which you can add to a sidebar, opens the Bluetooth manager"
 hint = "install blueman"
+packages = { arch = "blueman", debian = "blueman", ubuntu = "blueman", fedora = "blueman" }
 
 [[optional]]
 name = "fastfetch"
 note = "bin/lcars-fetch, the system facts panel for a terminal"
 hint = "install fastfetch"
+packages = { arch = "fastfetch", debian = "fastfetch", ubuntu = "fastfetch", fedora = "fastfetch" }
 
 [[optional]]
 name = "font-antonio"
 test = ["sh", "-c", "fc-list -q Antonio"]
 note = "the frame's display face; without it the frame falls back to Fira Sans Condensed"
 hint = "install the Antonio font"
+packages = { aur = "ttf-antonio" }
 
 [[optional]]
 name = "font-fira-sans-condensed"
 test = ["sh", "-c", "fc-list -q 'Fira Sans Condensed'"]
 note = "the body face of the frame and of GTK applications"
 hint = "install the Fira Sans font family"
+packages = { arch = "ttf-fira-sans" }
 
 [[optional]]
 name = "font-nerd"
 test = ["sh", "-c", "fc-list -q 'JetBrainsMono Nerd Font'"]
 note = "the icon glyphs in the frame and in bin/lcars-fetch"
 hint = "install JetBrainsMono Nerd Font"
+packages = { arch = "ttf-jetbrains-mono-nerd" }
 
 [[optional]]
 name = "font-jetbrains-mono"
 test = ["sh", "-c", "fc-list -q 'JetBrains Mono'"]
 note = "the numbers of the disk, readout, sensor, core, and meter rows, which line up only in a face with equal-width digits"
 hint = "install the JetBrains Mono font"
+packages = { arch = "ttf-jetbrains-mono", debian = "fonts-jetbrains-mono", ubuntu = "fonts-jetbrains-mono", fedora = "jetbrains-mono-fonts" }
 
 [[optional]]
 name = "papirus-icon-theme"
 test = ["sh", "-c", "for d in \"$HOME/.local/share/icons\" \"$HOME/.icons\" /usr/share/icons; do [ -d \"$d/Papirus-Dark\" ] && exit 0; done; exit 1"]
 note = "application icons in the launcher, GTK, and Qt"
 hint = "install papirus-icon-theme"
+packages = { arch = "papirus-icon-theme", debian = "papirus-icon-theme", ubuntu = "papirus-icon-theme", fedora = "papirus-icon-theme-dark" }
 
 [[optional]]
 name = "adw-gtk3"
 test = ["sh", "-c", "for d in \"$HOME/.local/share/themes\" \"$HOME/.themes\" /usr/share/themes; do [ -d \"$d/adw-gtk3-dark\" ] && exit 0; done; exit 1"]
 note = "the GTK 3 theme that the LCARS colours are laid over"
 hint = "install adw-gtk3"
+packages = { arch = "adw-gtk-theme", fedora = "adw-gtk3-theme" }
+
+# Quickshell takes a shell.qml that lies directly in its configuration directory for its only
+# configuration, and then finds neither of the named ones this theme links beside it.
+[[aside]]
+path = "~/.config/quickshell/shell.qml"
+note = "Quickshell runs only this file while it exists, and finds no named configuration"
 
 [[process]]
 name = "lcars-notify"
