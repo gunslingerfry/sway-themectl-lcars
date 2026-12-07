@@ -2,8 +2,6 @@
 
 The set's licence, the parts under other terms, and where its colours and marks come from.
 
-## Licence
-
 The set is under the MIT licence, in `LICENSE`, except for the paths below. `LICENSE` lists the same exceptions.
 
 | Path | Terms |

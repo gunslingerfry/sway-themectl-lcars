@@ -4,7 +4,7 @@ The sidebar and its blocks: cards and pinning, the todo and agents blocks, reado
 
 ## The sidebar
 
-The blocks you can list in `modules.json`:
+The blocks you can list in `modules.json` (see [The sidebar layout](make-it-yours.md#the-sidebar-layout)):
 
 | Block | Shows |
 |---|---|

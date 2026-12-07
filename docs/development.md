@@ -42,7 +42,7 @@ The compiled shaders, `lcars/quickshell/lcars/shaders/*.frag.qsb`, are in git be
 
 ### Tests
 
-From the top of this directory:
+From the top of the repository:
 
 ```sh
 python3 -I -m unittest discover -s tests

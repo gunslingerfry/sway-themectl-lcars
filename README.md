@@ -39,6 +39,10 @@ sway-themectl apply lcars                # and lcars-borg, lcars-voyager, ... to
 
 The home of this project is <https://gitlab.com/slop-machine/sway-themectl/lcars>. A copy anywhere else, such as on GitHub, is a mirror: please open issues and merge requests on GitLab.
 
+## Contributing
+
+Merge requests are welcome on GitLab. A new block for the frame (a module, in the code's word) is accepted into the main branch if it is judged not to overlap with one that already exists. A new theme is accepted on the same condition. If you keep themes of your own elsewhere and want a link to them here, create an issue.
+
 ## Licence
 
 MIT, in `LICENSE`, except for a few paths under other terms. [Licence](docs/licence.md) lists them, and where the colours come from. Star Trek and LCARS are marks of their owners.

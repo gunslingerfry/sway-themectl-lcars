@@ -2,8 +2,6 @@
 
 The ten themes and what sets each apart.
 
-## The themes
-
 ![All ten themes, each on one screen](../pictures/themes.jpg)
 
 | Theme | What it looks like | Ship on the wallpaper |

@@ -75,12 +75,10 @@ For the login screen you also need SDDM built for Qt 6. Install the Antonio font
 
 ## Install
 
-sway-themectl reads theme sets from `~/.config/themes/`. Put this directory there under the name `lcars`:
+sway-themectl reads theme sets from `~/.config/themes/`. Put the set there under the name `lcars`, by a clone or by copying a download of the repository:
 
 ```sh
-# Install the set: clone or copy it so that this directory exists.
-mkdir -p ~/.config/themes
-cp -r /path/to/this/directory ~/.config/themes/lcars
+git clone https://gitlab.com/slop-machine/sway-themectl/lcars.git ~/.config/themes/lcars
 sway-themectl list
 sway-themectl check lcars
 ```

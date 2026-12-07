@@ -12,7 +12,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `python3` | No ship on the wallpaper, the lock screen, or the login screen, and `bin/lcars-fetch` does not run. |
 | `qsb` | The frame uses the compiled shaders the set ships. A change you make to a shader's source does nothing until you install it. |
 | `swayidle` | No idle lock and no idle screen-off. `$lockman` still locks. |
-| `swaylock` | No fallback lock, and `~/.config/swaylock/config` is not installed. Its package brings the PAM service too: without that file nothing locks, as [above](features.md#lock-screen). |
+| `swaylock` | No fallback lock, and `~/.config/swaylock/config` is not installed. Its package brings the PAM service too: without that file nothing locks, as [Lock screen](features.md#lock-screen) explains. |
 | `grimshot` | The four screenshot buttons are left out. The screenshot menu shows "GRIMSHOT IS NOT INSTALLED". |
 | `cliphist` | The clipboard page shows "CLIPHIST IS NOT INSTALLED". |
 | `wl-copy` | The clipboard page and the emoji page show "WL-COPY IS NOT INSTALLED". |
