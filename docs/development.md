@@ -1,0 +1,64 @@
+# Development
+
+Trying a change without touching your desktop, the tests, and what is not built yet.
+
+## Try a change
+
+`tools/stage` starts a second, invisible sway session, so you can apply a theme and look at it without touching the desktop you are sitting at. It runs in its own user, mount, and process namespaces with its own home directory and its own session bus. Nothing in it can reach your processes, and the system bus is hidden from it, so nothing in it can suspend, reboot, or power off the machine. The header of `tools/stage` is the full reference.
+
+The session works on a copy of the set, made when it starts, without the `generated/` directories, and on a copy of the overlay you give it. So nothing it builds, switches, or saves reaches the set, the directory the set sits in, your overlay, or the `active` link of your desktop, wherever the set is installed. Start a new session to try an edit.
+
+It needs `sway` (swayfx for these themes), `sway-themectl`, `qs`, `grim`, `dbus-run-session`, `tar`, and `unshare` and `nsenter` from util-linux with unprivileged user namespaces. It must be able to find `sway-themectl` on `PATH`.
+
+```sh
+tools/stage try lcars --outputs 2 --shot /tmp/lcars.png    # up, apply, wait, screenshot, report, down
+tools/stage try lcars-borg --overlay ~/.config/sway-themectl --offline
+```
+
+Or step by step:
+
+```sh
+tools/stage up --outputs 2
+tools/stage run sway-themectl check lcars
+tools/stage run sway-themectl apply lcars
+tools/stage run qs ipc -c lcars call slots get
+tools/stage shot /tmp/x.png -s 0.25                        # grim options pass through
+tools/stage report                                         # Quickshell warnings and errors
+tools/stage down
+```
+
+- `--overlay DIR` gives the session a copy of that directory as its `~/.config/sway-themectl`. Without it the session has no overlay.
+- `--offline` gives the session no network, so the weather block cannot fetch.
+- `--outputs 1|2` and `--size WxH` choose the screens. The default is one 3440x1440 output.
+- The session runs no PipeWire, so Quickshell logs one PipeWire error. Start `pipewire` inside it with `tools/stage run pipewire &` to silence it.
+- Every `up` makes a new home under `~/.cache/lcars-stage/homes`, with its copy of the set, a few megabytes. Old ones stay until you remove them.
+- `try` ends its session however it goes. After `up`, always run `tools/stage down` when you finish.
+
+The frame is QML in `lcars/quickshell/lcars`. `lcars/quickshell/lcars/DEVELOPING.md` describes a staging copy for working on it, and `bin/sync-common.sh` keeps the files that the Quickshell configs share, in `lcars/quickshell/lcars-common`, linked into each. Edit only the canonical copies there.
+
+The login screen cannot use links: SDDM runs as its own user, who cannot read your home directory. So `lcars/sddm/lcars/Common` holds copies of the lock screen's `lcars/quickshell/lcars-lock/Common`, and its `Format.js` is a shorter file of its own. Change a file in one and copy it to the other; a test fails while they differ.
+
+The compiled shaders, `lcars/quickshell/lcars/shaders/*.frag.qsb`, are in git beside their sources, with each source's checksum in `compiled.sha256`. After you change a shader, run `bash lcars/bin/build-shaders.sh` and commit all three; a test fails while the record and a source disagree.
+
+### Tests
+
+From the top of this directory:
+
+```sh
+python3 -I -m unittest discover -s tests
+```
+
+`test_render_ship.py` runs the ship drawings. `test_make_emoji_list.py` checks the tool that makes the emoji list, and the list the set ships. `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them. `test_build_shaders.py` runs the shader build with a stand-in for qsb, and checks that the set's record of its compiled shaders matches their sources. `test_lcars_agents.py` runs the agents block's helper against a stand-in for `claude`. `test_lcars_agent_hook.py` feeds the agents hook the events Claude Code sends. `test_lcars_lock.py` runs the lock script with stand-ins for Quickshell and swaylock, and locks nothing. `test_build_themes.py` builds every theme with `sway-themectl` in a temporary home directory, on a copy of the set, and is skipped with a message when `sway-themectl` is not on `PATH`, or when `rsvg-convert`, `qsb`, or `bash`, which make the files it checks, is missing:
+
+```sh
+PATH=/path/to/sway-themectl/bin:$PATH python3 -I -m unittest discover -s tests
+```
+
+## To do
+
+Not built yet:
+
+- **A block that raises its own alarm.** A meter readout changes colour past its `warn` and `crit`; the other shapes cannot. A way for any readout's command to turn the block to the theme's warning or alert colour is not there yet. i3blocks does the like with a third output line that holds a colour. A colour of the block's own, in place of the theme's, could follow.
+- **Emoji you use most, first.** The emoji page lists every emoji in Unicode's order each time. The launcher already remembers what you start; the emoji page could do the same.
+- **Pictures in the clipboard page.** A copied picture shows as one line of text about it. A thumbnail would say more.
+- **An order of your own for the todo list.** Items stay in the order they were added. Dragging a row, or keys to move one, would let you sort them.

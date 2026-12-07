@@ -1,0 +1,266 @@
+# Blocks
+
+The sidebar and its blocks: cards and pinning, the todo and agents blocks, readouts of your own, and how to write a block.
+
+## The sidebar
+
+The blocks you can list in `modules.json`:
+
+| Block | Shows |
+|---|---|
+| `meters` | CPU, memory, and temperature meters. A temperature that cannot be read is left out. Click one for its graph. |
+| `net` | Network traffic. |
+| `weather` | The weather block. Click it for the next 24 hours. Hidden without `curl`. |
+| `disks` | Mounted filesystems and their use. Click to switch between percent and size. |
+| `audio` | The default output. A click makes the next output the default and moves every stream to it. |
+| `spectrum` | A spectrum of what is playing. Hidden without `cava`, and while cava cannot run, for example without PipeWire; it is tried again every 30 seconds. |
+| `notify` | The unread notification count. Click it for the centre. |
+| `tray` | Status-notifier icons. A right click opens an icon's menu. A submenu starts closed, and a click on its row opens and closes it. A menu taller than half the screen scrolls, and fades at the edge that hides rows. |
+| `actions` | The buttons. |
+| `battery` | The battery. It is part of the `away` layout. Hidden without a laptop battery. |
+| `bluetooth` | The Bluetooth adapter and its connected devices. A click opens `blueman-manager`. Hidden without an adapter. In no layout by default. |
+| `readout:<name>` | Your own block. A click or the wheel runs its command again, with the button in its environment. |
+| `agents` | Claude Code's sessions and what each is doing. Hidden without `claude`. In no layout by default. See [The agents block](#the-agents-block). |
+| `todo` | The count of open items on your to-do list, and the item you marked to show. Click it for the list. See [The todo block](#the-todo-block). |
+| `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
+| Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
+
+A hidden block, or one the height fit drops, polls nothing until it shows again.
+
+### Pinning a card
+
+A block's card, such as the calendar, the weather, the todo list, the agents, or a meter's graph, closes at a click elsewhere or after a while. To keep one, click the pin on the small tab that stands on the card's top edge, or drag the card away by that tab:
+
+- A pinned card stays until you unpin it or click its block. It no longer closes by itself, and a click elsewhere goes to whatever is under it.
+- Drag it by its bracket or pipe to anywhere on its screen. Unpinning puts it back beside its block.
+- Several can be pinned at once, and a pinned card stays when you open another.
+- It sits above ordinary windows and below fullscreen ones. `"popups": { "pinned_layer": "overlay" }` in your `tokens.json` keeps it above fullscreen windows too.
+- Pins and positions last until the frame restarts.
+
+From a shell or a key binding:
+
+```sh
+qs ipc -c lcars call popups pin agents      # clock, weather, todo, agents, or meters
+qs ipc -c lcars call popups unpin agents
+qs ipc -c lcars call popups pinned          # the pinned cards, as a JSON list
+```
+
+The frame also has a clock card, a PWR block that opens the power menu, a workspace indicator, a now-playing block and a binding-mode block in the bar, and a memorial card, `qs ipc -c lcars call tribute open`.
+
+The IPC targets that show and hide something call that `open` and `close`, because `qs ipc` reads `show` as a command of its own.
+
+## The todo block
+
+![The todo block in lcars-borg with its window open beside it](../pictures/borg-todo.jpg)
+
+`todo` is a list of things to do. The block shows how many items are open. An item you mark in its window shows above the count, on up to two lines. A click opens the window:
+
+- Type on the `ADD` line and press Enter to add an item at the end. The window has the keyboard while it is open, and Escape closes it.
+- Click an item to check it off, which takes it out of the list.
+- Hover an item and click `SHOW` at the end of its row to mark it as the one the block shows. Click `SHOWN` to clear the mark. One item at a time can have it. When you check off the marked item, the mark passes to the item at the top of the list, and `UNDO` gives it back.
+- `UNDO` appears once something has been checked off, and puts the last item back where it was. It reaches back through the last fifty items checked off since the frame started.
+- A list taller than half the screen scrolls.
+
+The list is a plain text file, one item per line, at `~/.config/sway-themectl/todo.txt`. That is beside your overlay, so you can keep it in version control with it. The frame watches the file, so a line appended from a shell shows at once, and it makes the file when you add the first item. The marked item's line starts with `* `. For that reason a star at the start of what you type is dropped. The `todo.file` token names another file; a leading `~` is your home directory:
+
+```json
+{ "todo": { "file": "~/notes/todo.txt" } }
+```
+
+From a shell or a key binding:
+
+```sh
+qs ipc -c lcars call todo toggle          # also open, close
+qs ipc -c lcars call todo add "Realign the dish"
+qs ipc -c lcars call todo list            # numbered from 1, a star on the marked one
+qs ipc -c lcars call todo done 2
+qs ipc -c lcars call todo mark 1          # show item 1 on the block; again to clear
+qs ipc -c lcars call todo undo
+```
+
+## The agents block
+
+`agents` lists the Claude Code sessions that are live on your machine, with what each is doing: `WORKING`, `IDLE`, or what it waits for, such as `PERMISSION` or `INPUT`. Each line takes its state's colour: green while the session works, red while it waits for a permission, amber while it waits for anything else, and none while it is idle. Those are the theme's `ok`, `urgent`, and `warning` roles; a failed session takes `error`. The number beside the block's title is how many sessions there are. A click opens a card with more about each session: the directory it works in, whether it is interactive or a background one, how long it has run, its process id, and what it waits for in Claude Code's own words. It is in no layout by default; add it to one in `modules.json`:
+
+```json
+{ "left": ["meters", "net", "agents", "todo", "cascade:procs"] }
+```
+
+The list is Claude Code's own. The block asks `claude agents --json`, the command Claude Code documents for status bars, every few seconds while it shows; it reads none of Claude Code's files and needs no hooks or settings in Claude Code for that. A session shows under the name Claude Code gives it, which you can change there with `/rename`.
+
+If you run Claude Code under more than one configuration directory, chosen with `CLAUDE_CONFIG_DIR`, name the others and the block asks each of them as well as the default one. The sessions are then listed directory by directory, each under its directory's path:
+
+```json
+{ "agents": { "config_dirs": ["~/.config/claude-other"], "interval": 5, "rows": 6 } }
+```
+
+`rows` is how many lines the list may take on the block, headings included; when there are more, the last line says how many sessions are left out, and the card has them all. A directory named in `config_dirs` is given as a full path or one from `~`. It is asked only if it already holds a `.claude.json` and is not your home directory, so a mistyped name cannot make Claude Code set up a new configuration. `bin/lcars-agents` is the helper that does the asking, and prints the merged list as JSON if you want it for something else.
+
+**What each session is doing.** Claude Code's list says only that a session is working or waiting. For the rest, let Claude Code run the set's script, `lcars/bin/lcars-agent-hook`, at each step of a session. The card then shows, for each session:
+
+- a line of status: how long it has been working, waiting for you, idle, or compacting; its running subagents; the tool calls its turn has made and how many failed; the background tasks it left running; its permission mode; how long its last turn took; and its model;
+- `WANTS`, the exact command or file behind a permission prompt;
+- `ASKS`, the question it is waiting for you to answer, or the plan it wants approved;
+- `NOW`, the tool it is running;
+- `ASKED`, the first line of your last prompt to it;
+- `LAST`, the end of the message its last turn ended with: its final line, and in an opened entry its last five lines.
+
+Each takes one line, cut short where it is longer. Click a session to open its entry and read them in full, with the kinds of its subagents and background tasks, how long the session has run, and its process id; click again to shut it. On the block, a session that is compacting says `COMPACTING`.
+
+Two things need no hook: the git branch checked out in a session's directory stands beside the directory on the card, and the line of a session that waits for you blinks on the block (the `blink` setting of the `agents` token turns that off).
+
+Hooks are a Claude Code setting, which the set does not touch. Add this to the `hooks` of `~/.claude/settings.json`, and of the `settings.json` in every other configuration directory you use, merging it with any hooks you have:
+
+```json
+{
+  "hooks": {
+    "SessionStart":       [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "UserPromptSubmit":   [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PreToolUse":         [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PermissionRequest":  [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PostToolUse":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PermissionDenied":   [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PostToolBatch":      [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "SubagentStart":      [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "SubagentStop":       [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PreCompact":         [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PostCompact":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "PostModelSwitch":    [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "Stop":               [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "StopFailure":        [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook", "async": true }] }],
+    "SessionEnd":         [{ "hooks": [{ "type": "command", "command": "~/.config/themes/lcars/lcars/bin/lcars-agent-hook" }] }]
+  }
+}
+```
+
+Leave any of them out and the card only lacks what that event tells it. The script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, the last lines of each session's closing message, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
+
+## Your own readout block
+
+A readout runs a command and shows what it prints. As it comes, that is the first line as the value and the next two lines as detail lines; `shape` and `rows`, below, change it. Define it under `readouts` (the example in [Tokens](make-it-yours.md#tokens) defines `load`), then add `readout:load` to a layout.
+
+- `command` is a list of words, or a string that `sh` runs.
+- `interval` is in seconds. The default is 60.
+- `label` is the title. It defaults to the name in capitals.
+- `instance` is an optional word passed to the command, for one script that serves several blocks.
+- `shape` and `rows` choose how the block is drawn and how tall it is; see below.
+- The block is hidden while no readout of that name exists, so a layout can list one that a machine does not define.
+
+You can list as many readouts as the sidebar has room for.
+
+**Shapes.** A readout is drawn in one of four shapes:
+
+| `shape` | What it shows | Height |
+|---|---|---|
+| `value`, the default | The first line large, then up to `rows` small lines (default 2). | Grows with `rows`; `"rows": 0` leaves the large line alone. |
+| `list` | Up to `rows` small lines (default 4) and no large one. | Grows with `rows`. |
+| `line` | The label and the first line side by side, cut short where they do not fit. | One bar. |
+| `meter` | A bar, with the first line beside the label as its reading. | The same as a built-in meter. |
+
+`rows` is at most 12. A command that prints fewer lines gets a shorter block.
+
+**Meters.** A `meter` draws its bar from the first number on the first line, so a command may print `63`, `63%`, or `412 GB free`. Print the number plainly, with no thousands separator: `1,234` reads as 1. A line with no number leaves the bar empty and the block its own colour.
+
+- `min` and `max` are the numbers at the bar's two ends. The defaults are 0 and 100.
+- `unit` is added to a reading that is a bare number: with `"unit": "%"`, a command that prints `63` shows `63%`.
+- `warn` and `crit`, in the command's own numbers, are where the block takes the theme's warning colour and its urgent colour. Leave them out and the block keeps its colour.
+- For a gauge where low is bad, such as a battery or free disk space, give `crit` below `warn`. The block then changes colour as the number falls past them.
+
+```json
+{
+  "readouts": {
+    "gpu":  { "label": "GPU", "shape": "meter", "interval": 5, "unit": "%", "warn": 80, "crit": 95,
+              "command": "nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits" },
+    "cell": { "label": "CELL", "shape": "meter", "warn": 30, "crit": 15,
+              "command": "cat /sys/class/power_supply/BAT0/capacity" },
+    "up":   { "label": "UP", "shape": "line", "command": "uptime -p | cut -d' ' -f2-" },
+    "addr": { "label": "ADDRESSES", "shape": "list", "rows": 4, "command": "ip -br -4 addr | awk '{print $1, $3}'" }
+  }
+}
+```
+
+A meter of your own has no graph: a click on it runs its command, as on any readout.
+
+A click on a readout, or a step of the mouse wheel over it, runs its command again at once, the way i3blocks does. The command finds the button in its environment as `BLOCK_BUTTON`, the name older i3blocks scripts read, and as `button`, the name the current i3blocks uses:
+
+| Button | Value |
+|---|---|
+| Left | 1 |
+| Middle | 2 |
+| Right | 3 |
+| Wheel up | 4 |
+| Wheel down | 5 |
+
+A timed run has neither variable. Every run has the readout's name as `BLOCK_NAME` and `name`, and its `instance` as `BLOCK_INSTANCE` and `instance`. A press while the command is still running is dropped. This volume block turns the wheel into volume steps and a right click into mute:
+
+```json
+{
+  "readouts": {
+    "vol": {
+      "label": "VOLUME",
+      "interval": 5,
+      "command": "case \"$BLOCK_BUTTON\" in 3) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;; 4) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ ;; 5) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;; esac; wpctl get-volume @DEFAULT_AUDIO_SINK@"
+    }
+  }
+}
+```
+
+The output differs from i3blocks in one way: here the lines after the first are more text for the `value` and `list` shapes to show, where i3blocks reads the second and third as a short text and a colour.
+
+## A block of your own
+
+A readout shows what a command prints. For anything more, such as a graph or a layout of your own, write the block: a QML file that gets its own data and draws it. The frame gives it its place in the column, its colour, and in `lcars-borg` its ducts.
+
+Put the file in your overlay, in `~/.config/sway-themectl/lcars/quickshell/lcars/Modules/`, and list it in `modules.json` by its name in lower case. A dash starts a new capital: `uptime` is `Uptime.qml`, and `disk-io` is `DiskIo.qml`. A name may hold lower-case letters, digits, and single dashes, and starts with a letter. Run `sway-themectl apply` once after adding the file, which is when the overlay is laid over the theme. After that the frame reloads by itself when the file is written in place. Many editors save by replacing the file, which the frame does not notice: then restart it with `~/.config/themes/active/bin/lcars-restart.sh`.
+
+This one shows how long the machine has been up:
+
+```qml
+import QtQuick
+import Quickshell.Io
+import "../Sidebar"
+import ".."
+
+// How long the machine has been up. List it as "uptime", or as "uptime:days" to count in days.
+ValueBlock {
+    id: root
+
+    property string arg              // what follows the colon in modules.json
+    property real seconds: 0
+
+    label: "Uptime"
+    value: arg === "days" ? Math.floor(seconds / 86400) + " D" : Math.floor(seconds / 3600) + " H"
+    detail: "Since boot"
+
+    FileView {
+        id: file
+
+        path: "/proc/uptime"
+        onLoaded: root.seconds = parseFloat(text())
+    }
+
+    // Read again each minute, and only while the block is on screen.
+    Timer {
+        interval: 60000
+        running: root.visible
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: file.reload()
+    }
+}
+```
+
+```json
+{ "left": ["meters", "net", "weather", "uptime", "todo", "cascade:procs"] }
+```
+
+What a block can rely on:
+
+- **Its root.** Build on `ValueBlock`, as here, for a large value over one or two small lines, or on `Block` from `../Frame` for anything else. Either gives it the title, the colour, the ducts, and `clicked`, `rightClicked`, `middleClicked`, and `wheel` signals. Give it an `implicitHeight`, which is how the column knows what it needs; `ValueBlock` works its own out.
+- **`arg`.** Whatever follows a colon in the list, as in `uptime:days`, reaches a property called `arg`, if the block has one. List a block twice with different arguments for two of it.
+- **`available`.** Set it to false while the block has nothing to show, and the column gives its place to the blocks after it.
+- **`visible`.** It is false while the block is hidden or dropped for want of room. Poll only while it is true, as the timer here does.
+- **Data.** `Process` runs a command, and `FileView` reads a file, both from `Quickshell.Io`. `SystemStats` has the processor, memory, temperature, fan, and load readings the frame already takes. `Theme.tokens` holds your tokens, for settings of the block's own. Quickshell's services cover sound, the battery, and what is playing.
+
+A block whose file is missing, or does not load, is left out, and the frame's log says so: `qs log -c lcars`. The set's own blocks, in `lcars/quickshell/lcars/Modules/`, are the fuller examples. A file of the same name as one of them replaces it.
