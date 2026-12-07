@@ -2,13 +2,13 @@
 # Try this theme set in a hidden sway session, without touching the desktop you are sitting at.
 #
 # Usage:
-#   stage up [--overlay DIR] [--outputs 1|2] [--size WxH] [--offline]
+#   stage up [--overlay DIR] [--outputs 1|2] [--size WxH] [--offline] [--bus NAME]...
 #                                                           start the hidden session
 #   stage run COMMAND...                                    run a command inside it
 #   stage shot FILE [grim options]                          take a screenshot of it
 #   stage report                                            print its Quickshell warnings and errors
 #   stage down                                              end it
-#   stage try THEME [--overlay DIR] [--outputs N] [--size WxH] [--offline] [--shot FILE] [--wait SECONDS]
+#   stage try THEME [--overlay DIR] [--outputs N] [--size WxH] [--offline] [--bus NAME]... [--shot FILE] [--wait SECONDS]
 #                                                           up, apply THEME, wait, screenshot, report, down
 #
 # The session is a second sway with no screen and no input devices, running with its own home
@@ -18,6 +18,13 @@
 # reboot, or power off the machine. Ending the session ends every process started in it.
 # --offline also gives it a network namespace of its own with no interfaces, so nothing in it,
 # such as the weather block, reaches the network.
+# --bus NAME lets one service of the system bus back in, so that a block which reads hardware
+# shows what this machine really has: `--bus org.freedesktop.UPower` for the battery,
+# `--bus org.bluez` for Bluetooth. Give it once for each name. Everything in the session can
+# then call that service, and no other. The two names that suspend and power off the machine,
+# org.freedesktop.login1 and org.freedesktop.systemd1, are refused. With --bus the session's
+# programs run under your own user id, not as root of the session's namespace, because the
+# system bus turns away a client whose user id differs from the one its socket shows.
 # Every `up` makes a new home under $LCARS_STAGE_DIR/homes (default ~/.cache/lcars-stage/homes)
 # and a new runtime directory under $XDG_RUNTIME_DIR. Nothing is ever deleted: old homes stay
 # until you remove them by hand. Each holds a copy of the set, a few megabytes.
@@ -30,7 +37,8 @@
 # however it went, and exits non-zero if the apply or the screenshot failed. sway's own log is
 # sway.log in the runtime directory, which `up` prints.
 # Needs sway (swayfx for these themes), sway-themectl, quickshell, grim, dbus-run-session, tar, and
-# unshare and nsenter from util-linux with unprivileged user namespaces.
+# unshare and nsenter from util-linux with unprivileged user namespaces. --bus needs
+# xdg-dbus-proxy as well.
 set -euo pipefail
 
 here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
@@ -66,16 +74,40 @@ is_up() {
 # Runs "$@" inside the hidden session: in its namespaces, with its environment, in its home directory.
 inside() {
     load && [[ -s $run/session.env0 && -d /proc/$init ]] || die "no session is up; run: stage up"
-    local -a vars namespaces=(--user --mount --pid)
+    local -a vars entry namespaces=(--user --mount --pid)
     mapfile -d '' -t vars < "$run/session.env0"
     # An offline session's network namespace is its own; the shared one cannot be entered.
     [[ $(readlink "/proc/$init/ns/net") == "$(readlink /proc/self/ns/net)" ]] || namespaces+=(--net)
-    (cd "$home" && nsenter --target "$init" "${namespaces[@]}" --preserve-credentials -- env -i "${vars[@]}" "$@")
+    entry=(env -i "${vars[@]}" "$@")
+    # A session started with --bus runs in a second user namespace, under its first process:
+    # step into that one too, through the first process's oldest child.
+    # shellcheck disable=SC2016  # $(pgrep) and "$@" expand inside the session
+    [[ ! -S $run/system-bus ]] \
+        || entry=(sh -c 'exec nsenter --target "$(pgrep -o -P 1)" --user --preserve-credentials -- "$@"' sh "${entry[@]}")
+    (cd "$home" && nsenter --target "$init" "${namespaces[@]}" --preserve-credentials -- "${entry[@]}")
+}
+
+# Puts a filter in front of the system bus for the session about to start: its socket is
+# $run/system-bus, and only the names given, each as --talk=NAME, pass through it. Leaves file
+# descriptor 9 open for the session to inherit: the filter stops when the last process that
+# holds it has ended, so it never outlives the session.
+filter_bus() {
+    command -v xdg-dbus-proxy > /dev/null || die "up: --bus needs xdg-dbus-proxy"
+    local ready=""
+    mkfifo "$run/system-bus.life"
+    exec 9<> "$run/system-bus.life"
+    setsid xdg-dbus-proxy "${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}" "$run/system-bus" \
+        --filter "$@" --fd=3 3> "$run/system-bus.life" 9<&- > "$run/system-bus.log" 2>&1 < /dev/null &
+    IFS= read -r -N 1 -t 5 -u 9 ready || true       # the filter writes one byte when its socket is there
+    if [[ -z $ready || ! -S $run/system-bus ]]; then
+        exec 9<&-
+        die "the system bus filter did not start; see $run/system-bus.log"
+    fi
 }
 
 up() {
-    local overlay="" outputs=1 size=3440x1440
-    local -a isolate=(--user --map-root-user --mount --pid)
+    local overlay="" outputs=1 size=3440x1440 name enter='exec "$@"'
+    local -a isolate=(--user --map-root-user --mount --pid) talk=() bus_address=()
     local hide=/run/dbus        # directories covered with an empty tmpfs inside the session
     while (( $# )); do
         case $1 in
@@ -84,6 +116,15 @@ up() {
                 isolate+=(--net)
                 [[ ! -d /run/systemd/resolve ]] || hide+=" /run/systemd/resolve"
                 shift
+                ;;
+            --bus)
+                name=${2:-}
+                [[ $name =~ ^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)+$ ]] \
+                    || die "up: --bus takes the name of a system bus service, such as org.freedesktop.UPower"
+                [[ $name != org.freedesktop.login1 && $name != org.freedesktop.systemd1 ]] \
+                    || die "up: --bus $name would let the session suspend or power off this machine"
+                talk+=("--talk=$name")
+                shift 2
                 ;;
             --overlay) overlay=$(readlink -f "$2"); shift 2 ;;
             --outputs) outputs=$2; shift 2 ;;
@@ -106,16 +147,24 @@ output HEADLESS-1 resolution $size position 0 0
 include ~/.config/themes/active/sway/theme.conf
 exec env -0 > "$run/session.env0"
 CONFIG
+    if (( ${#talk[@]} )); then
+        filter_bus "${talk[@]}"
+        bus_address=(DBUS_SYSTEM_BUS_ADDRESS="unix:path=$run/system-bus")
+        # The first process stays, as root of the first user namespace, and runs the session under
+        # your own user id in a second one. The `exit` keeps the shell from becoming its last command.
+        enter="unshare --user --map-user=$(id -u) --map-group=$(id -g) \"\$@\"; exit \$?"
+    fi
     # The first process hides the system bus, then becomes the session; when it ends, the kernel
     # ends everything else in the process namespace with it.
     cd "$home"
     # shellcheck disable=SC2016  # $HIDE expands inside the new namespaces
     HIDE=$hide setsid unshare "${isolate[@]}" --fork --mount-proc \
-        sh -c 'for d in $HIDE; do mount -t tmpfs tmpfs "$d" || exit 1; done; exec "$@"' sh \
-        env -i HOME="$home" PATH="$PATH" LANG="${LANG:-C.UTF-8}" XDG_RUNTIME_DIR="$run" \
+        sh -c 'for d in $HIDE; do mount -t tmpfs tmpfs "$d" || exit 1; done; '"$enter" sh \
+        env -i HOME="$home" PATH="$PATH" LANG="${LANG:-C.UTF-8}" XDG_RUNTIME_DIR="$run" "${bus_address[@]}" \
         WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=gles2 \
         dbus-run-session -- sway -c "$home/.config/sway/config" > "$run/sway.log" 2>&1 &
     local launcher=$! tries
+    exec 9<&-           # the session holds the filter's lifeline now
     for (( tries = 0; tries < 50; tries++ )); do
         init=$(pgrep -P "$launcher" | head -n 1) || true
         if [[ -n $init ]]; then
@@ -180,7 +229,11 @@ try() {
         case $1 in
             --shot) file=$2; shift 2 ;;
             --wait) wait=$2; shift 2 ;;
-            --overlay | --outputs | --size) up_options+=("$1" "$2"); shift 2 ;;
+            --overlay | --outputs | --size | --bus)
+                (( $# > 1 )) || die "try: $1 needs a value"
+                up_options+=("$1" "$2")
+                shift 2
+                ;;
             --offline) up_options+=("$1"); shift ;;
             *) die "try: unknown option $1" ;;
         esac

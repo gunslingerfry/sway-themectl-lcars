@@ -13,6 +13,7 @@ It needs `sway` (swayfx for these themes), [`sway-themectl`](https://gitlab.com/
 ```sh
 tools/stage try lcars --outputs 2 --shot /tmp/lcars.png    # up, apply, wait, screenshot, report, down
 tools/stage try lcars-borg --overlay ~/.config/sway-themectl --offline
+tools/stage try lcars --outputs 1 --bus org.freedesktop.UPower    # on a laptop: the battery block, with its real battery
 ```
 
 Or step by step:
@@ -29,6 +30,7 @@ tools/stage down
 
 - `--overlay DIR` gives the session a copy of that directory as its `~/.config/sway-themectl`. Without it the session has no overlay.
 - `--offline` gives the session no network, so the weather block cannot fetch.
+- `--bus NAME` lets one service of the system bus back in, so a block that reads hardware shows what the machine really has. Give it once for each service: `--bus org.freedesktop.UPower` for the battery block, with `--bus org.freedesktop.UPower.PowerProfiles` for its card's power profile, and `--bus org.bluez` for Bluetooth. Everything in the session can then call those services and no others; the two that suspend and power off the machine are refused. It needs `xdg-dbus-proxy`.
 - `--outputs 1|2` and `--size WxH` choose the screens. The default is one 3440x1440 output.
 - The session runs no PipeWire, so Quickshell logs one PipeWire error. Start `pipewire` inside it with `tools/stage run pipewire &` to silence it.
 - Every `up` makes a new home under `~/.cache/lcars-stage/homes`, with its copy of the set, a few megabytes. Old ones stay until you remove them.
@@ -48,7 +50,7 @@ From the top of the repository:
 python3 -I -m unittest discover -s tests
 ```
 
-`test_render_ship.py` runs the ship drawings. `test_make_emoji_list.py` checks the tool that makes the emoji list, and the list the set ships. `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them. `test_build_shaders.py` runs the shader build with a stand-in for qsb, and checks that the set's record of its compiled shaders matches their sources. `test_lcars_agents.py` runs the agents block's helper against a stand-in for `claude`. `test_lcars_agent_hook.py` feeds the agents hook the events Claude Code sends. `test_lcars_power.py` runs the battery card's helper against a made-up `/sys/class/power_supply`. `test_lcars_lock.py` runs the lock script with stand-ins for Quickshell and swaylock, and locks nothing. `test_build_themes.py` builds every theme with `sway-themectl` in a temporary home directory, on a copy of the set, and is skipped with a message when `sway-themectl` is not on `PATH`, or when `rsvg-convert`, `qsb`, or `bash`, which make the files it checks, is missing:
+`test_render_ship.py` runs the ship drawings. `test_make_emoji_list.py` checks the tool that makes the emoji list, and the list the set ships. `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them. `test_build_shaders.py` runs the shader build with a stand-in for qsb, and checks that the set's record of its compiled shaders matches their sources. `test_lcars_agents.py` runs the agents block's helper against a stand-in for `claude`. `test_lcars_agent_hook.py` feeds the agents hook the events Claude Code sends. `test_lcars_power.py` runs the battery card's helper against a made-up `/sys/class/power_supply`. `test_stage_options.py` checks what `tools/stage` refuses before it starts anything. `test_lcars_lock.py` runs the lock script with stand-ins for Quickshell and swaylock, and locks nothing. `test_build_themes.py` builds every theme with `sway-themectl` in a temporary home directory, on a copy of the set, and is skipped with a message when `sway-themectl` is not on `PATH`, or when `rsvg-convert`, `qsb`, or `bash`, which make the files it checks, is missing:
 
 ```sh
 PATH=/path/to/sway-themectl/bin:$PATH python3 -I -m unittest discover -s tests
