@@ -4,7 +4,7 @@ The overlay: your own tokens, sidebar layout, buttons, tray rules, and sensor na
 
 ## Make it yours: the overlay
 
-Do not edit the set. Put your changes in the overlay, `~/.config/sway-themectl/`, and they survive updates to the set.
+Do not edit the set. Put your changes in the overlay, `~/.config/sway-themectl/`, and they survive updates to the set. The overlay is sway-themectl's, and its [Inheritance and the overlay](https://gitlab.com/slop-machine/sway-themectl/sway-themectl/-/blob/main/docs/writing-a-theme.md#inheritance-and-the-overlay) says exactly how it is merged.
 
 ```
 ~/.config/sway-themectl/
@@ -22,7 +22,7 @@ Do not edit the set. Put your changes in the overlay, `~/.config/sway-themectl/`
 
 A file in `lcars/` replaces the set's file of the same name, and a file the set does not have is added. An overlay on `lcars` reaches every variant, except where the variant has a say of its own: a variant's files win over the `lcars` overlay. So a token that a variant sets itself, such as a colour, a label, or the wallpaper's ship, needs its entry in that variant's overlay directory, or in the top-level `tokens.json`, which wins over every theme. After a change, run `sway-themectl apply <the theme you use>` again. It rebuilds the theme from the merged tokens, and the frame reads the result.
 
-The frame shows your machine's host name in its top-left corner and in the registry strip of each frame, and the lock screen and the login screen show it too. Set `labels.host` (below) to show another name in all of those places, for example in a screenshot. `labels.top_left` replaces only the top-left corner's text.
+The frame shows your machine's host name in its top-left corner and in the registry strip of each screen, and the lock screen and the login screen show it too. Set `labels.host` (below) to show another name in all of those places, for example in a screenshot. `labels.top_left` replaces only the top-left corner's text.
 
 ### Tokens
 
@@ -49,7 +49,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | Token | What it does |
 |---|---|
 | `weather` | The location of the weather block: `lat` and `lon` in decimal degrees as numbers, `label` (default WEATHER), and `unit`, `fahrenheit` (wind in mph, the default) or `celsius` (wind in km/h). Without a location the block asks for one and fetches nothing. Data comes from Open-Meteo, which needs no key, every 10 minutes. A failed fetch keeps the last good reading, and STALE appears after 30 minutes without one. |
-| `readouts` | Your own blocks. See [Your own readout block](blocks.md#your-own-readout-block). |
+| `readouts` | Your own readouts. See [Your own readout block](blocks.md#your-own-readout-block). |
 | `todo.file` | The file that holds the todo block's list. See [The todo block](blocks.md#the-todo-block). |
 | `sensors` | Names for the temperature and fan sensors on your machine. See [The sensor tables](#the-sensor-tables). |
 | `cursor` | `theme` and `size` of the mouse cursor. They reach your sway configuration as `$my_cursor` and `$my_cursor_size`, and the GTK settings files. The defaults are `default` and 24. |
@@ -66,7 +66,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 
 ### The sidebar layout
 
-`modules.json` chooses which blocks each sidebar shows, and in what order. It holds a list per layout: `left` and `right` are the sidebars of a pair of screens, and `away` is the single frame of a lone screen. A layout you leave out keeps its default.
+`modules.json` chooses which blocks each sidebar shows, and in what order. It holds a list per layout: `left` and `right` are the sidebars of a pair of screens, and `away` is the single sidebar of a lone screen. A layout you leave out keeps its default.
 
 ```json
 { "right": ["notify", "tray", "actions", "readout:load", "disks", "audio", "spectrum?", "cascade:counters"] }
@@ -80,7 +80,7 @@ The defaults are:
 | `right` | `notify`, `tray`, `actions`, `disks`, `audio`, `spectrum?`, `cascade:counters` |
 | `away` | `battery`, `notify`, `audio`, `meters`, `net`, `tray?`, `actions?`, `weather?`, `disks?`, `todo?`, `cascade:procs?` |
 
-The notation: a leading `-` hides a block but keeps its place, a trailing `?` lets the frame drop the block when the screen is too short, and `:name` passes an argument. `cascade:procs` and `cascade:counters` fill the height that is left with a process list or with counters. `readout:<name>` is your own block, and a name the set does not know is a block you wrote yourself.
+The notation: a leading `-` hides a block but keeps its place, a trailing `?` lets the frame drop the block when the screen is too short, and `:name` passes an argument. `cascade:procs` and `cascade:counters` fill the height that is left with a process list or with counters. `readout:<name>` is a readout of your own, and a name the set does not know is a QML block you wrote yourself.
 
 The frame reads the file when it changes. You can also change the layout from a shell, and the change is saved to your overlay:
 
@@ -92,7 +92,7 @@ qs ipc -c lcars call slots order right notify,tray,actions,disks,audio,cascade:c
 qs ipc -c lcars call slots fit right     # which blocks fit, and what each needs
 ```
 
-### Your own directives buttons
+### Your own Actions buttons
 
 The Actions block, titled DIRECTIVES in `lcars-borg`, is a row of icon buttons. By default it holds four grimshot screenshot buttons and a record button. Put `actions.json` in `~/.config/sway-themectl/lcars/` to add your own, or to replace the set:
 

@@ -6,11 +6,11 @@ The ten themes and what sets each apart.
 
 | Theme | What it looks like | Ship on the wallpaper |
 |---|---|---|
-| `lcars` | The base: pure black, butterscotch and orange blocks, violet accents, Antonio capitals. | Enterprise-D |
+| `lcars` | The base: pure black, butterscotch and orange frame, violet accents, Antonio capitals. | Enterprise-D |
 | `lcars-voyager` | Command gold and autumn orange, Andorian blue accents, science-blue focus. | Voyager |
 | `lcars-nemesis` | Evening blue frame, wheat and honey accents, tangerine warnings. | Enterprise-E |
 | `lcars-picard` | Blue-grey frame, bright-blue focus, orange-red alerts. | La Sirena |
-| `lcars-lowerdecks` | All-orange blocks, daybreak labels, butter body text, PADD-blue links. | Cerritos |
+| `lcars-lowerdecks` | All-orange frame, daybreak labels, butter body text, PADD-blue links. | Cerritos |
 | `lcars-terok-nor` | Cardassian ochre and brown frame, teal accents, pale-yellow text. | Deep Space Nine |
 | `lcars-first-contact` | Mauve and brown frame, lavender text, olive-gold focus. | Phoenix |
 | `lcars-farpoint` | Canary and tangerine frame, lilac accents, powder-blue focus. | Enterprise-D, dorsal view |

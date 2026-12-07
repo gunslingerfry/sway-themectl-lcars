@@ -22,7 +22,7 @@ Use `low` on a weak machine. `bin/lcars-effects` switches them, and also prints 
 
 It exits 1 with a message when no frame answers, and 2 on a usage error. The choice lasts across restarts and theme switches. It is kept in `~/.local/state/lcars/fx.json`, which wins over the `effects` tokens.
 
-Single settings go through the frame:
+Single keys go through the frame:
 
 ```sh
 qs ipc -c lcars call fx get
@@ -31,13 +31,13 @@ qs ipc -c lcars call fx set fps 20
 
 The keys are `wallpaper` (`animated`, `static`, or `off`), `fps`, `warp`, `sweep`, `drift`, `redalert`, `lockfx`, `drift_depth`, `drift_period`, `strain`, `strain_gain`, `battery_low`, `shift`, `shift_period`, and `shift_fade`. With `strain`, the frame works visibly harder as the load average climbs. With `battery_low`, the frame goes to `low` while on battery and back to `full` on mains. A preset you pick by hand holds until the power source changes.
 
-With `shift`, the sidebars' colour order walks down the column: every `shift_period` seconds (300 by default) each block takes the colour of the block above it, fading over `shift_fade` seconds (30 by default). `lcars-borg` turns it on, so that no one screen is always the bright one. No preset changes it.
+With `shift`, the sidebars' colour order walks down each sidebar: every `shift_period` seconds (300 by default) each block takes the colour of the block above it, fading over `shift_fade` seconds (30 by default). `lcars-borg` turns it on, so that no one screen is always the bright one. No preset changes it.
 
 ## Launcher, menus, screenshots, and recording
 
-- **Launcher.** `$menu` opens an overlay of your applications. Type to filter, Up, Down, Tab, and Shift+Tab move, Enter starts the application, Escape or a click outside closes. Applications you use most come first. The history is `~/.local/state/lcars/launcher.json`; delete it to forget it. Icons come from Papirus-Dark. A rofi window that is already open in this sway session, such as an emoji picker, is closed first.
+- **Launcher.** `$menu` opens a list of your applications. Type to filter, Up, Down, Tab, and Shift+Tab move, Enter starts the application, Escape or a click outside closes. Applications you use most come first. The history is `~/.local/state/lcars/launcher.json`; delete it to forget it. Icons come from Papirus-Dark. A rofi window that is already open in this sway session, such as an emoji picker, is closed first.
 - **Power menu.** `$powermenu`, or a click on the PWR block. LOCK, LOGOUT, SUSPEND, REBOOT, and SHUTDOWN. The last three run `systemctl`.
-- **Screenshot menu.** `$shotmenu`. ACTIVE, SCREEN, OUTPUT, AREA, and WINDOW, each run with `grimshot --notify save`. It shows "GRIMSHOT IS NOT INSTALLED" and no entries without grimshot.
+- **Screenshot menu.** `$shotmenu`. ACTIVE, SCREEN, OUTPUT, AREA, and WINDOW, each run with `grimshot --notify save`. It shows "GRIMSHOT IS NOT INSTALLED" and no items without grimshot.
 - **Clipboard page.** `$clipmenu` lists what `cliphist` has stored, the newest first. Type to filter, and Enter copies that item back. A picture shows as cliphist's one-line note about it, and copies back as the picture. The page shows "NOTHING COPIED YET" while cliphist has stored nothing, which is also what you see if its watcher is not running.
 - **Emoji page.** `$emojimenu` lists every emoji with its name and group, in Unicode's order. Type part of a name to filter, and Enter copies the emoji. The list is `lcars/emoji/emoji.tsv`, made from Unicode's own list by `tools/make-emoji-list`.
 - **Screenshot buttons.** The Actions block has four, each of which saves a file and copies it. grimshot chooses the directory: `XDG_SCREENSHOTS_DIR`, else `XDG_PICTURES_DIR`, from your environment or `~/.config/user-dirs.dirs`, else your home directory. The area and window buttons need `slurp` as well, and are left out without it.
@@ -92,7 +92,7 @@ If that fails, end the session: `swaymsg -s "$(ls /run/user/$(id -u)/sway-ipc.*.
 
 `lcars/sddm/lcars` is an SDDM theme. It is plain QtQuick and needs SDDM built for Qt 6. Each variant builds its own copy with its own colours, wallpaper, and ship into its `sddm/lcars/` directory. The login screen is self-contained because the `sddm` user cannot read your home directory.
 
-`sway-themectl` never runs anything as root. To install the login screen, let it print the commands and run them yourself:
+`sway-themectl` never runs anything as root. To install the login screen, let it print the commands and run them yourself, as its [login screen](https://gitlab.com/slop-machine/sway-themectl/sway-themectl/-/blob/main/docs/how-it-works.md#the-login-screen) section describes:
 
 ```sh
 sway-themectl apply lcars --system

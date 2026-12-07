@@ -17,7 +17,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `cliphist` | The clipboard page shows "CLIPHIST IS NOT INSTALLED". |
 | `wl-copy` | The clipboard page and the emoji page show "WL-COPY IS NOT INSTALLED". |
 | A colour emoji font | The emoji page lists the names, with an empty box or nothing where each emoji should be. |
-| `slurp` or `wf-recorder` | The record button is left out. Without `wf-recorder`, the mark's config and `record-screend` are not installed either. Without `slurp`, the area and window screenshot buttons are left out too, and the screenshot menu's AREA and WINDOW entries take no picture. |
+| `slurp` or `wf-recorder` | The record button is left out. Without `wf-recorder`, the mark's config and `record-screend` are not installed either. Without `slurp`, the area and window screenshot buttons are left out too, and the screenshot menu's AREA and WINDOW items take no picture. |
 | `notify-send` | Recordings still work, with no message of where the file went. |
 | `cava` | The spectrum block is hidden. It also hides while cava cannot run, and comes back when cava plays again. |
 | `wpctl` | A click on the audio block does nothing. |
@@ -36,7 +36,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 
 ## When something does not show
 
-Start with what the tool knows:
+Start with what [sway-themectl](https://gitlab.com/slop-machine/sway-themectl/sway-themectl/-/blob/main/docs/commands.md) knows:
 
 ```sh
 sway-themectl check lcars     # what is installed, and what is missing

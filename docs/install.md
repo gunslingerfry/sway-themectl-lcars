@@ -4,11 +4,11 @@ What the set needs, how to put it in place, how to hook it into sway, and what a
 
 ## What it needs
 
-The set is a theme set for **sway-themectl**, a separate program that builds, switches, and takes off themes. Install it first, as its own README describes; the set needs version 0.2.1 or newer. It is one Python script and needs Python 3.11 or newer. Put it on the `PATH` that sway starts with, not only the one your shell sets up, because sway runs `sway-themectl start` (see [Hook it into sway](#hook-it-into-sway)).
+The set is a theme set for [**sway-themectl**](https://gitlab.com/slop-machine/sway-themectl/sway-themectl), a separate program that builds, switches, and takes off themes. Install it first, as its [getting started](https://gitlab.com/slop-machine/sway-themectl/sway-themectl/-/blob/main/docs/getting-started.md) page describes; the set needs version 0.2.1 or newer. It is one Python script and needs Python 3.11 or newer. Put it on the `PATH` that sway starts with, not only the one your shell sets up, because sway runs `sway-themectl start` (see [Hook it into sway](#hook-it-into-sway)).
 
 `sway-themectl check lcars` prints this list for your machine, one line each, with `found` or `missing` and what follows from it. Run it first.
 
-`sway-themectl packages lcars` then prints the packages that provide what is missing, one to a line, so you can hand them to your package manager. Name the repository to look in:
+`sway-themectl packages lcars` then prints the packages that provide what is missing, one to a line, so you can hand them to your package manager. Name the package repository to look in:
 
 ```sh
 sudo pacman -S --needed $(sway-themectl packages lcars arch)   # Arch's own repositories
@@ -158,7 +158,7 @@ The theme binds these itself, in `sway/theme.conf`. That file is included after 
 | Keys | Action |
 |---|---|
 | `$mod+b` | Show or hide the frame. |
-| `$mod+g` | Switch the effects between `low` and `full`. |
+| `$mod+g` | Switch the effect preset between `low` and `full`. |
 | `$mod+Ctrl+r` | Restart the frame. |
 | `$mod+x` | Do not disturb on or off. |
 | `$mod+Shift+x` | Dismiss every notification and clear the red alert. |
@@ -178,7 +178,7 @@ systemctl --user mask mako.service swaync.service
 busctl --user status org.freedesktop.Notifications | grep Comm    # qs is the set's server
 ```
 
-The notification centre survives a restart of the server. It saves its entries, with their text, to `~/.local/state/lcars/notify-history.json`, which only you can read, as the server makes both the file and its directory private at each start, and the next start brings them back, read or unread as they were. An entry that comes back has no action buttons, since its sender is no longer listening for them, and a very long body is cut at 2000 characters. A notification that its sender marked transient is never saved. The `notifications.history` token sets how many entries the file keeps: the default is 100, and 0 keeps none.
+The notification centre survives a restart of the server. It saves its notifications, with their text, to `~/.local/state/lcars/notify-history.json`, which only you can read, as the server makes both the file and its directory private at each start, and the next start brings them back, read or unread as they were. A notification that comes back has no action buttons, since its sender is no longer listening for them, and a very long body is cut at 2000 characters. A notification that its sender marked transient is never saved. The `notifications.history` token sets how many notifications the file keeps: the default is 100, and 0 keeps none.
 
 ## Apply a theme
 
@@ -208,6 +208,6 @@ sway-themectl rollback             # takes the theme off again
 | Processes | the frame, the notification server, `swayidle`, and the recording follower `record-screend` | `swayidle`, `wf-recorder` for the last two |
 | gsettings | `org.gnome.desktop.interface`: `gtk-theme`, `icon-theme`, `font-name`, `color-scheme`; `org.gnome.desktop.sound`: `event-sounds` and `input-feedback-sounds`, both off | `gsettings` |
 
-`rollback` puts back what `apply` replaced and stops the theme's programs. It leaves the lines you added to your sway configuration, your overlay, each theme's `generated/` directory, and what the frame remembers in `~/.local/state/lcars/`: remove those yourself to be rid of the set.
+`rollback` puts back what `apply` replaced and stops the theme's programs; sway-themectl's [How it works](https://gitlab.com/slop-machine/sway-themectl/sway-themectl/-/blob/main/docs/how-it-works.md#rollback) has every step. It leaves the lines you added to your sway configuration, your overlay, each theme's `generated/` directory, and what the frame remembers in `~/.local/state/lcars/`: remove those yourself to be rid of the set.
 
 Where a file of yours is already in place, sway-themectl renames it to `<name>.bak` first and never deletes it. Konsole does not start using the new profile by itself: choose LCARS in its settings, or set `DefaultProfile=LCARS.profile` in `~/.config/konsolerc`.

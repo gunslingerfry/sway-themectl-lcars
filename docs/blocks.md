@@ -19,7 +19,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `actions` | The buttons. |
 | `battery` | The battery. It is part of the `away` layout. Hidden without a laptop battery. |
 | `bluetooth` | The Bluetooth adapter and its connected devices. A click opens `blueman-manager`. Hidden without an adapter. In no layout by default. |
-| `readout:<name>` | Your own block. A click or the wheel runs its command again, with the button in its environment. |
+| `readout:<name>` | Your own readout. A click or the wheel runs its command again, with the button in its environment. |
 | `agents` | Claude Code's sessions and what each is doing. Hidden without `claude`. In no layout by default. See [The agents block](#the-agents-block). |
 | `todo` | The count of open items on your to-do list, and the item you marked to show. Click it for the list. See [The todo block](#the-todo-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
@@ -51,11 +51,11 @@ The IPC targets that show and hide something call that `open` and `close`, becau
 
 ## The todo block
 
-![The todo block in lcars-borg with its window open beside it](../pictures/borg-todo.jpg)
+![The todo block in lcars-borg with its card open beside it](../pictures/borg-todo.jpg)
 
-`todo` is a list of things to do. The block shows how many items are open. An item you mark in its window shows above the count, on up to two lines. A click opens the window:
+`todo` is a list of things to do. The block shows how many items are open. An item you mark on its card shows above the count, on up to two lines. A click opens the card:
 
-- Type on the `ADD` line and press Enter to add an item at the end. The window has the keyboard while it is open, and Escape closes it.
+- Type on the `ADD` line and press Enter to add an item at the end. The card has the keyboard while it is open, and Escape closes it.
 - Click an item to check it off, which takes it out of the list.
 - Hover an item and click `SHOW` at the end of its row to mark it as the one the block shows. Click `SHOWN` to clear the mark. One item at a time can have it. When you check off the marked item, the mark passes to the item at the top of the list, and `UNDO` gives it back.
 - `UNDO` appears once something has been checked off, and puts the last item back where it was. It reaches back through the last fifty items checked off since the frame started.
@@ -105,9 +105,9 @@ If you run Claude Code under more than one configuration directory, chosen with 
 - `ASKED`, the first line of your last prompt to it;
 - `LAST`, the end of the message its last turn ended with: its final line, and in an opened entry its last five lines.
 
-Each takes one line, cut short where it is longer. Click a session to open its entry and read them in full, with the kinds of its subagents and background tasks, how long the session has run, and its process id; click again to shut it. On the block, a session that is compacting says `COMPACTING`.
+Each takes one line, cut short where it is longer. Click a session to open its entry and read them in full, with the kinds of its subagents and background tasks, how long the session has run, and its process id; click again to close it. On the block, a session that is compacting says `COMPACTING`.
 
-Two things need no hook: the git branch checked out in a session's directory stands beside the directory on the card, and the line of a session that waits for you blinks on the block (the `blink` setting of the `agents` token turns that off).
+Two things need no hook: the git branch checked out in a session's directory stands beside the directory on the card, and the line of a session that waits for you blinks on the block (the `blink` key of the `agents` token turns that off).
 
 Hooks are a Claude Code setting, which the set does not touch. Add this to the `hooks` of `~/.claude/settings.json`, and of the `settings.json` in every other configuration directory you use, merging it with any hooks you have:
 
@@ -210,7 +210,7 @@ The output differs from i3blocks in one way: here the lines after the first are 
 
 ## A block of your own
 
-A readout shows what a command prints. For anything more, such as a graph or a layout of your own, write the block: a QML file that gets its own data and draws it. The frame gives it its place in the column, its colour, and in `lcars-borg` its ducts.
+A readout shows what a command prints. For anything more, such as a graph or a layout of your own, write the block: a QML file that gets its own data and draws it. The frame gives it its place in the sidebar, its colour, and in `lcars-borg` its ducts.
 
 Put the file in your overlay, in `~/.config/sway-themectl/lcars/quickshell/lcars/Modules/`, and list it in `modules.json` by its name in lower case. A dash starts a new capital: `uptime` is `Uptime.qml`, and `disk-io` is `DiskIo.qml`. A name may hold lower-case letters, digits, and single dashes, and starts with a letter. Run `sway-themectl apply` once after adding the file, which is when the overlay is laid over the theme. After that the frame reloads by itself when the file is written in place. Many editors save by replacing the file, which the frame does not notice: then restart it with `~/.config/themes/active/bin/lcars-restart.sh`.
 
@@ -257,9 +257,9 @@ ValueBlock {
 
 What a block can rely on:
 
-- **Its root.** Build on `ValueBlock`, as here, for a large value over one or two small lines, or on `Block` from `../Frame` for anything else. Either gives it the title, the colour, the ducts, and `clicked`, `rightClicked`, `middleClicked`, and `wheel` signals. Give it an `implicitHeight`, which is how the column knows what it needs; `ValueBlock` works its own out.
+- **Its root.** Build on `ValueBlock`, as here, for a large value over one or two small lines, or on `Block` from `../Frame` for anything else. Either gives it the title, the colour, the ducts, and `clicked`, `rightClicked`, `middleClicked`, and `wheel` signals. Give it an `implicitHeight`, which is how the sidebar knows what it needs; `ValueBlock` works its own out.
 - **`arg`.** Whatever follows a colon in the list, as in `uptime:days`, reaches a property called `arg`, if the block has one. List a block twice with different arguments for two of it.
-- **`available`.** Set it to false while the block has nothing to show, and the column gives its place to the blocks after it.
+- **`available`.** Set it to false while the block has nothing to show, and the sidebar gives its place to the blocks after it.
 - **`visible`.** It is false while the block is hidden or dropped for want of room. Poll only while it is true, as the timer here does.
 - **Data.** `Process` runs a command, and `FileView` reads a file, both from `Quickshell.Io`. `SystemStats` has the processor, memory, temperature, fan, and load readings the frame already takes. `Theme.tokens` holds your tokens, for settings of the block's own. Quickshell's services cover sound, the battery, and what is playing.
 

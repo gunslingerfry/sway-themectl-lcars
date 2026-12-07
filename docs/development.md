@@ -8,7 +8,7 @@ Trying a change without touching your desktop, the tests, and what is not built 
 
 The session works on a copy of the set, made when it starts, without the `generated/` directories, and on a copy of the overlay you give it. So nothing it builds, switches, or saves reaches the set, the directory the set sits in, your overlay, or the `active` link of your desktop, wherever the set is installed. Start a new session to try an edit.
 
-It needs `sway` (swayfx for these themes), `sway-themectl`, `qs`, `grim`, `dbus-run-session`, `tar`, and `unshare` and `nsenter` from util-linux with unprivileged user namespaces. It must be able to find `sway-themectl` on `PATH`.
+It needs `sway` (swayfx for these themes), [`sway-themectl`](https://gitlab.com/slop-machine/sway-themectl/sway-themectl), `qs`, `grim`, `dbus-run-session`, `tar`, and `unshare` and `nsenter` from util-linux with unprivileged user namespaces. It must be able to find `sway-themectl` on `PATH`.
 
 ```sh
 tools/stage try lcars --outputs 2 --shot /tmp/lcars.png    # up, apply, wait, screenshot, report, down
