@@ -39,8 +39,11 @@ CardOverlay {
         if (d.energyCapacity > 0) {
             out.push({ "name": "Energy", "value": d.energy.toFixed(1) + " of " + d.energyCapacity.toFixed(1) + " Wh" });
         }
-        if (d.healthSupported && d.healthPercentage > 0) {
-            const health = d.healthPercentage <= 1 ? d.healthPercentage * 100 : d.healthPercentage;   // either scale
+        // Health: what it holds when full against what it held when new. The kernel's two capacities
+        // say it; UPower's own figure is absent from its combined device, and is the fallback.
+        const told = d.healthSupported && d.healthPercentage > 0 ? (d.healthPercentage <= 1 ? d.healthPercentage * 100 : d.healthPercentage) : 0;   // either scale
+        const health = x.design_wh > 0 && x.full_wh > 0 ? Math.min(100, x.full_wh / x.design_wh * 100) : told;
+        if (health > 0) {
             out.push({ "name": "Health", "value": Math.round(health) + "% of new" + (x.design_wh > 0 ? ", " + x.design_wh.toFixed(1) + " Wh" : "") });
         }
         if (x.stop > 0 && (x.stop < 100 || x.start > 0)) {

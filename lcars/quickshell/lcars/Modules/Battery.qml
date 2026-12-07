@@ -12,8 +12,8 @@ import ".."
 // reports no laptop battery, so it can sit in any frame. `calm` is the block's colour while
 // nothing is wrong.
 //
-// The charge, its state, the times, the rate, and the health come from UPower. What UPower does
-// not pass on (voltage, cycles, the charge limits, what is plugged in) comes from
+// The charge, its state, the times, and the rate come from UPower. What UPower does not pass on
+// (the capacities that give its health, voltage, cycles, the charge limits, what is plugged in) comes from
 // bin/lcars-power, asked twice a minute while the block shows; `extras` is its answer.
 MeterCell {
     id: root

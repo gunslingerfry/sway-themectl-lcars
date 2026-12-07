@@ -66,7 +66,7 @@ A click opens its card, which you can pin like any other. It shows what is known
 
 A laptop with two batteries is shown as one: the capacities are added, and a figure that differs between the two, such as cycles, is left out.
 
-The charge, the times, the rate, and the health come from UPower. The rest is read from `/sys/class/power_supply` by `lcars/bin/lcars-power`, which prints it as JSON if you want it for something else; it never reads a battery's serial number.
+The charge, the times, and the rate come from UPower. The rest, health included, is read from `/sys/class/power_supply` by `lcars/bin/lcars-power`, which prints it as JSON if you want it for something else; it never reads a battery's serial number.
 
 ```sh
 qs ipc -c lcars call battery toggle     # the card, open or shut
