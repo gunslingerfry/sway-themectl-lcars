@@ -57,7 +57,7 @@ The pictures on this page were taken on one 1920×1080 screen, with a made-up ho
 
 ## What it needs
 
-The set is a theme set for **sway-themectl**, a separate program that builds, switches, and takes off themes. Install it first, as its own README describes; the set needs version 0.2.0 or newer. It is one Python script and needs Python 3.11 or newer. Put it on the `PATH` that sway starts with, not only the one your shell sets up, because sway runs `sway-themectl start` (see [Hook it into sway](#hook-it-into-sway)).
+The set is a theme set for **sway-themectl**, a separate program that builds, switches, and takes off themes. Install it first, as its own README describes; the set needs version 0.2.1 or newer. It is one Python script and needs Python 3.11 or newer. Put it on the `PATH` that sway starts with, not only the one your shell sets up, because sway runs `sway-themectl start` (see [Hook it into sway](#hook-it-into-sway)).
 
 `sway-themectl check lcars` prints this list for your machine, one line each, with `found` or `missing` and what follows from it. Run it first.
 
@@ -838,7 +838,7 @@ Nothing at all after you log in, though `sway-themectl apply` from a terminal wo
 
 | File | Use |
 |---|---|
-| `generated/wezterm-colors.lua` | A wezterm colour table. `wezterm/theme.lua` in the theme loads it for you: `dofile(os.getenv('HOME') .. '/.config/themes/active/wezterm/theme.lua')` in your `wezterm.lua` returns that table, or an empty one when the file is missing. |
+| `generated/wezterm-colors.lua` | A wezterm colour table. `wezterm/theme.lua` in the theme loads it for you: `dofile(os.getenv('HOME') .. '/.config/themes/active/wezterm/theme.lua')` in your `wezterm.lua` returns that table, or an empty one when the file is missing. Its open windows follow a theme switch: the loader has WezTerm watch `~/.local/state/sway-themectl/current`, which the tool writes again at each switch. A WezTerm that was started before your first `apply` has to be restarted once, or told to reload, before it does. |
 | `generated/nvim-base16.lua` | A table of base16 colours, written for base16-nvim. |
 | `generated/p10k-lcars.zsh` | Source it right after `~/.p10k.zsh` for LCARS pill segments in powerlevel10k. |
 | `generated/colors.rasi` | The colours the rofi theme reads. |
