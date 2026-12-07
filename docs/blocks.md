@@ -17,7 +17,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `notify` | The unread notification count. Click it for the centre. |
 | `tray` | Status-notifier icons. A right click opens an icon's menu. A submenu starts closed, and a click on its row opens and closes it. A menu taller than half the screen scrolls, and fades at the edge that hides rows. |
 | `actions` | The buttons. |
-| `battery` | The battery. It is part of the `away` layout. Hidden without a laptop battery. |
+| `battery` | The battery: a meter of the charge, with the time left, or until it is full. A click opens a card with the rest. It is part of the `away` layout. Hidden without a laptop battery. |
 | `bluetooth` | The Bluetooth adapter and its connected devices. A click opens `blueman-manager`. Hidden without an adapter. In no layout by default. |
 | `readout:<name>` | Your own readout. A click or the wheel runs its command again, with the button in its environment. |
 | `agents` | Claude Code's sessions and what each is doing. Hidden without `claude`. In no layout by default. See [The agents block](#the-agents-block). |
@@ -48,6 +48,29 @@ qs ipc -c lcars call popups pinned          # the pinned cards, as a JSON list
 The frame also has a clock card, a PWR block that opens the power menu, a workspace indicator, a now-playing block and a binding-mode block in the bar, and a memorial card, `qs ipc -c lcars call tribute open`.
 
 The IPC targets that show and hide something call that `open` and `close`, because `qs ipc` reads `show` as a command of its own.
+
+## The battery block
+
+On a laptop the `battery` block shows the charge as a meter, and beside its label the charge and the time left, as in `BATT 62% 3:07`; while it charges the time is the time until full, as in `+0:45`. On battery the block turns to the warning colour below 20% and to the urgent colour below 10%.
+
+A click opens its card, which you can pin like any other. It shows what is known of the battery, each line only where the machine reports it:
+
+- what it is doing, and the rate in watts at which it drains or charges;
+- the energy it holds and its capacity, in watt-hours;
+- its health: today's capacity against what it held when new;
+- the charge limits, where the machine has them, with the upper one marked on the meter;
+- charge cycles, voltage, and the cell's chemistry and model;
+- what is plugged in, and for a USB supply the watts it offers;
+- the power profile, where `power-profiles-daemon` is running: the one in force is lit, and a click on another chooses it;
+- the charge of other devices that report one, such as a mouse or a headset.
+
+A laptop with two batteries is shown as one: the capacities are added, and a figure that differs between the two, such as cycles, is left out.
+
+The charge, the times, the rate, and the health come from UPower. The rest is read from `/sys/class/power_supply` by `lcars/bin/lcars-power`, which prints it as JSON if you want it for something else; it never reads a battery's serial number.
+
+```sh
+qs ipc -c lcars call battery toggle     # the card, open or shut
+```
 
 ## The todo block
 

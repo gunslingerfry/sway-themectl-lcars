@@ -242,6 +242,17 @@ ShellRoot {
         }
     }
 
+    // qs ipc -c lcars call battery toggle: the battery block's card, open or shut.
+    IpcHandler {
+        target: "battery"
+
+        function toggle(): void {
+            if (PopupState.isOpen("battery") || PopupState.blocks("battery").some(block => block.present)) {
+                PopupState.toggle("battery");
+            }
+        }
+    }
+
     // qs ipc -c lcars call meters open cpu|mem|temp, and close. The target lives here, not in the
     // meters block: a layout may show that block on more than one sidebar, and a target can have
     // only one handler.

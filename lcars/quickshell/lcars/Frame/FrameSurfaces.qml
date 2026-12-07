@@ -104,4 +104,8 @@ Scope {
     AgentsPopup {
         screen: root.screen
     }
+
+    BatteryPopup {
+        screen: root.screen
+    }
 }

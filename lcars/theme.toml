@@ -35,7 +35,7 @@ packages = { arch = "librsvg", debian = "librsvg2-bin", ubuntu = "librsvg2-bin",
 
 [[optional]]
 name = "python3"
-note = "the build draws the wallpaper ship, and bin/lcars-fetch runs on it"
+note = "the build draws the wallpaper ship, and bin/lcars-fetch, the agents block, and the details on the battery block's card run on it"
 hint = "install python 3"
 packages = { arch = "python", debian = "python3", ubuntu = "python3", fedora = "python3" }
 
@@ -166,6 +166,12 @@ name = "pactl"
 note = "the audio block's click also moves streams that were sent to another output; a recording with the sound of what is playing needs it too"
 hint = "install pactl (libpulse, or pipewire-pulse's tools)"
 packages = { arch = "libpulse", debian = "pulseaudio-utils", ubuntu = "pulseaudio-utils", fedora = "pulseaudio-utils" }
+
+[[optional]]
+name = "powerprofilesctl"
+note = "the battery block's card shows the power profile and changes it at a click; without it, or where its service does not run, the card leaves that row out"
+hint = "install power-profiles-daemon"
+packages = { arch = "power-profiles-daemon", debian = "power-profiles-daemon", ubuntu = "power-profiles-daemon", fedora = "power-profiles-daemon" }
 
 [[optional]]
 name = "curl"

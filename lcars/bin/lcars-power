@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Print what the kernel says of a battery and of what feeds it, as one JSON object.
+
+Usage: lcars-power [--root DIR] [BATTERY]
+
+For the battery block's card: the facts that UPower does not pass on. BATTERY is a name under
+/sys/class/power_supply, such as BAT0. Without one, every system battery there is taken, and a
+machine with two is told as one: their capacities are added, and any other value is given only
+where both have the same. --root DIR reads DIR in place of /sys/class/power_supply.
+
+The object:
+  battery     the battery's name, several joined by "+", or "" when there is none
+  voltage     volts across it now, or 0
+  cycles      charge cycles it has been through, or 0 where the kernel does not count them
+  design_wh   what it held when new, in watt-hours, or 0
+  full_wh     what it holds now when full, in watt-hours, or 0
+  technology  its chemistry as the kernel names it ("Li-poly", "Li-ion"), or ""
+  model       its model name, or ""
+  maker       its manufacturer, or ""
+  start       the charge, in percent, below which charging begins again, or 0 where none is set
+  stop        the charge, in percent, at which charging stops, or 0 where none is set
+  supplies    what is plugged in and delivering, each {"name", "kind", "watts"}: kind is "usb" or
+              "mains", and watts is the most it offers, or 0 where the kernel does not say
+
+A value the kernel does not give is 0 or "". The battery's serial number is never read.
+Exits 0, or 2 on a wrong argument.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+SYSFS = Path("/sys/class/power_supply")
+
+
+def text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def number(path: Path) -> float:
+    """The file's number, or 0."""
+    try:
+        return float(text(path))
+    except ValueError:
+        return 0.0
+
+
+def watt_hours(supply: Path, what: str) -> float:
+    """`what` ("full" or "full_design") in watt-hours, from the energy file or from charge times voltage."""
+    energy = number(supply / f"energy_{what}")              # microwatt-hours
+    if energy > 0:
+        return round(energy / 1e6, 2)
+    charge = number(supply / f"charge_{what}")              # microampere-hours
+    volts = number(supply / "voltage_min_design") or number(supply / "voltage_now")
+    return round(charge * volts / 1e12, 2)
+
+
+def is_system_battery(supply: Path) -> bool:
+    """A battery that powers the machine, not one inside a mouse or a headset."""
+    return text(supply / "type") == "Battery" and text(supply / "scope") != "Device"
+
+
+def supplies(root: Path) -> list[dict]:
+    found = []
+    for supply in sorted(root.iterdir()) if root.is_dir() else []:
+        kind = {"Mains": "mains", "USB": "usb"}.get(text(supply / "type"))
+        if kind is None or number(supply / "online") != 1:
+            continue
+        watts = number(supply / "voltage_now") * number(supply / "current_max") / 1e12
+        found.append({"name": supply.name, "kind": kind, "watts": round(watts)})
+    return found
+
+
+NONE = {"battery": "", "voltage": 0, "cycles": 0, "design_wh": 0, "full_wh": 0, "technology": "", "model": "",
+        "maker": "", "start": 0, "stop": 0}
+ADDED = ("design_wh", "full_wh")
+
+
+def pack(battery: Path) -> dict:
+    """One battery's facts."""
+    return {
+        "battery": battery.name,
+        "voltage": round(number(battery / "voltage_now") / 1e6, 2),
+        "cycles": int(number(battery / "cycle_count")),
+        "design_wh": watt_hours(battery, "full_design"),
+        "full_wh": watt_hours(battery, "full"),
+        "technology": text(battery / "technology"),
+        "model": text(battery / "model_name")[:60],
+        "maker": text(battery / "manufacturer")[:60],
+        "start": int(number(battery / "charge_control_start_threshold")),
+        "stop": int(number(battery / "charge_control_end_threshold")),
+    }
+
+
+def together(packs: list[dict]) -> dict:
+    """Several batteries told as one: capacities add up, and another value stays only where all agree."""
+    told = {}
+    for key, value in packs[0].items():
+        if key == "battery":
+            told[key] = "+".join(each[key] for each in packs)
+        elif key in ADDED:
+            told[key] = round(sum(each[key] for each in packs), 2)
+        else:
+            told[key] = value if all(each[key] == value for each in packs) else NONE[key]
+    return told
+
+
+def describe(root: Path, name: str) -> dict:
+    if name:
+        named = root / name if "/" not in name and not name.startswith(".") else None
+        batteries = [named] if named is not None and is_system_battery(named) else []
+    else:
+        batteries = [supply for supply in sorted(root.iterdir()) if is_system_battery(supply)] if root.is_dir() else []
+    told = together([pack(battery) for battery in batteries]) if batteries else dict(NONE)
+    told["supplies"] = supplies(root)
+    return told
+
+
+def main(argv: list[str]) -> int:
+    args = argv[1:]
+    root = SYSFS
+    if args[:1] == ["--root"] and len(args) >= 2:
+        root, args = Path(args[1]), args[2:]
+    if len(args) > 1 or any(arg.startswith("-") for arg in args):
+        print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
+        return 2
+    print(json.dumps(describe(root, args[0] if args else "")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
