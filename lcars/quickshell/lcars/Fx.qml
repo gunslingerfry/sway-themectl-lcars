@@ -217,7 +217,7 @@ Singleton {
     }
 
     // Re-apply the compositor blur state for the effective preset at startup: sway's reload sets
-    // 'blur enable' from theme.conf, which would silently undo a saved 'low' preset.
+    // 'blur enable' from fx.conf, which would silently undo a saved 'low' preset.
     Component.onCompleted: {
         if (batteryLow && UPower.onBattery && preset !== "low") {
             setPreset("low");

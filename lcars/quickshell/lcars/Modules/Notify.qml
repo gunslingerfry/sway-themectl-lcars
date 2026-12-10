@@ -16,6 +16,9 @@ Block {
 
     label: "Notify"
     hoverable: true
+    // Shown only while the set's notification service is in use: sway-themectl records that as the
+    // `notifications` offer. A machine with no such record has always run the service, so it shows.
+    available: Theme.lookup("offers", "notifications", true) === true
     // The flag line above the label line, which carries the count at its other end.
     implicitHeight: dndText.implicitHeight + labelHeight + 2 * padding
     onClicked: Quickshell.execDetached(["qs", "ipc", "-c", "lcars-notify", "call", "notifs", "toggleCenter"])

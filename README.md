@@ -12,18 +12,19 @@ It is designed for two screens side by side. One screen is a secondary goal: it 
 
 ## Quick start
 
-You need [sway-themectl](https://gitlab.com/slop-machine/sway-themectl/sway-themectl) 0.2.1 or newer, Quickshell, and SwayFX in place of sway.
+You need [sway-themectl](https://gitlab.com/slop-machine/sway-themectl/sway-themectl) 0.3.0 or newer, Quickshell, and sway. With SwayFX in place of sway you also get rounded corners, blur, and shadows.
 
 ```sh
 git clone https://gitlab.com/slop-machine/sway-themectl/lcars.git ~/.config/themes/lcars
 
 sway-themectl check lcars                # what is installed, and what is missing
 sway-themectl packages lcars             # the packages for what is missing, for your package manager
-sway-themectl include lcars              # hook it into sway, or add three lines by hand
-sway-themectl apply lcars                # and lcars-borg, lcars-voyager, ... to switch
+sway-themectl setup lcars                # asks what to turn on, then switches to the theme
+sway-themectl apply lcars-borg           # or lcars-voyager, hairline, ... to switch
+sway-themectl uninstall                  # takes everything off again
 ```
 
-[Install](docs/install.md) explains each step, including what to do where a distribution does not carry Quickshell or SwayFX.
+`setup` changes nothing in your own sway configuration: it writes one file of its own, hides sway's bar, and lists what the set offers, each off until you turn it on. [Install](docs/install.md) explains each step, including what to do where a distribution does not carry Quickshell.
 
 ## Documentation
 

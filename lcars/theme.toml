@@ -18,14 +18,20 @@ hint = "install quickshell"
 packages = { arch = "quickshell", fedora = "quickshell" }
 
 [[requires]]
-name = "swayfx"
+name = "sway"
 command = "sway"
-test = ["sh", "-c", "sway --version 2>&1 | grep -qi swayfx"]
-note = "the compositor; the rounded corners, blur, shadows, and layer effects are swayfx commands"
-hint = "install swayfx in place of sway"
-packages = { aur = "swayfx" }
+note = "the compositor; stock sway will do, and swayfx adds the effects below"
+hint = "install sway, or swayfx in its place"
+packages = { arch = "sway", debian = "sway", ubuntu = "sway", fedora = "sway" }
 
 # Optional: an entry that needs one of these is skipped when it is missing.
+
+[[optional]]
+name = "swayfx"
+test = ["sh", "-c", "sway --version 2>&1 | grep -qi swayfx"]
+note = "rounded corners, blur, shadows, and the dimming of unfocused windows; without it the windows are square and plain"
+hint = "install swayfx in place of sway"
+packages = { aur = "swayfx" }
 
 [[optional]]
 name = "rsvg-convert"
@@ -121,7 +127,7 @@ packages = { arch = "wf-recorder", debian = "wf-recorder", ubuntu = "wf-recorder
 [[optional]]
 name = "cliphist"
 note = "the clipboard page lists what it has stored"
-hint = "install cliphist, and start its watcher from your sway configuration: exec wl-paste --watch cliphist store"
+hint = "install cliphist; the clipboard offer starts its watcher, or add to your sway configuration: exec wl-paste --watch cliphist store"
 packages = { arch = "cliphist", debian = "cliphist", ubuntu = "cliphist", fedora = "cliphist" }
 
 [[optional]]
@@ -357,8 +363,84 @@ dest = "~/.local/share/konsole/LCARS.profile"
 needs = "konsole"
 
 [sway]
-vars = "sway/vars.conf"
-theme = "sway/theme.conf"
+vars = "sway/names.conf"
+theme = "sway/look.conf"
+fx = "sway/fx.conf"
+
+# The frame is a bar and more, so sway's own bar is hidden while a theme of this set is applied, and
+# any other bar on screen is pointed out. These are the names of the frame's own surfaces.
+[frame]
+bar = true
+surfaces = ["lcars-*", "quickshell"]
+
+# What the set offers beyond the frame. sway-themectl writes each into its own sway file, switched
+# off; `sway-themectl setup` asks about them, and uncommenting a line there turns it on.
+[[offer]]
+name = "launcher"
+about = "Open the application launcher with a key."
+note = ["Your own launcher keeps its key unless you choose the same one here."]
+sway = ["bindsym --no-warn $mod+d exec ~/.config/themes/active/bin/lcars-launch.sh"]
+
+[[offer]]
+name = "clipboard"
+about = "Pick from what you copied earlier (needs cliphist and wl-clipboard)."
+note = ["The second line records what you copy. Leave it off if your configuration already runs it."]
+sway = [
+    "bindsym --no-warn $mod+c exec ~/.config/themes/active/bin/clipboard-menu.sh",
+    "exec wl-paste --watch cliphist store",
+]
+
+[[offer]]
+name = "emoji"
+about = "Pick an emoji to copy (needs wl-clipboard)."
+sway = ["bindsym --no-warn $mod+z exec ~/.config/themes/active/bin/emoji-menu.sh"]
+
+[[offer]]
+name = "power"
+about = "Open the power menu: lock, log out, suspend, reboot, shut down."
+note = ["sway's own configuration puts its exit prompt on this key."]
+sway = ["bindsym --no-warn $mod+Shift+e exec ~/.config/themes/active/bin/power-menu.sh"]
+
+[[offer]]
+name = "screenshot"
+about = "Open the screenshot menu (needs grimshot)."
+sway = ["bindsym --no-warn Shift+Print exec ~/.config/themes/active/bin/screenshot-menu.sh"]
+
+[[offer]]
+name = "lock"
+about = "Lock the screen with the theme's lock screen."
+sway = ["bindsym --no-warn $mod+F1 exec ~/.config/themes/active/bin/lcars-lockman.sh"]
+
+[[offer]]
+name = "frame-keys"
+about = "Keys for the frame: hide or show it, switch its effects, restart it."
+note = ["sway's own configuration uses $mod+b to split a container."]
+sway = [
+    "bindsym --no-warn $mod+b exec qs ipc -c lcars call frame toggle",
+    "bindsym --no-warn $mod+g exec qs ipc -c lcars call fx toggle",
+    "bindsym --no-warn $mod+Ctrl+r exec ~/.config/themes/active/bin/lcars-restart.sh",
+]
+
+[[offer]]
+name = "notifications"
+about = "Use the set's notification service, with its pop-ups, its centre, and the volume display."
+note = [
+    "Remove whatever starts your own notification daemon first: the service waits while another one answers.",
+    "The keys open the centre, switch do-not-disturb, and dismiss everything.",
+]
+process = "lcars-notify"
+bus_name = "org.freedesktop.Notifications"
+sway = [
+    "bindsym --no-warn $mod+Shift+n exec qs ipc -c lcars-notify call notifs toggleCenter",
+    "bindsym --no-warn $mod+x exec qs ipc -c lcars-notify call notifs dnd",
+    'bindsym --no-warn $mod+Shift+x exec sh -c "qs ipc -c lcars-notify call notifs dismissAll; qs ipc -c lcars call fx ack"',
+]
+
+[[offer]]
+name = "idle"
+about = "Let the set lock the screen and turn it off when the machine is idle."
+note = ["Remove whatever starts your own swayidle first, or both will run."]
+process = "swayidle"
 
 [gsettings."org.gnome.desktop.interface"]
 gtk-theme = "adw-gtk3-dark"

@@ -1,10 +1,57 @@
 # Install
 
-What the set needs, how to put it in place, how to hook it into sway, and what a first apply does.
+## In short
+
+```sh
+# 1. The tool, then the set
+git clone https://gitlab.com/slop-machine/sway-themectl/sway-themectl.git && install -Dm755 sway-themectl/bin/sway-themectl ~/.local/bin/sway-themectl
+git clone https://gitlab.com/slop-machine/sway-themectl/lcars.git ~/.config/themes/lcars
+
+# 2. What is missing, and the packages for it (arch, aur, debian, ubuntu, or fedora)
+sway-themectl check lcars
+sudo pacman -S --needed $(sway-themectl packages lcars arch)
+
+# 3. Set it up: asks what to turn on, then switches to the theme
+sway-themectl setup lcars
+```
+
+`setup` changes nothing in your own sway configuration, and `sway-themectl uninstall` takes everything off again. One thing it may ask of you first: your sway configuration has to read `~/.config/sway/config.d`, which sway's stock one does not. `setup` then stops and prints the line to add. It needs sway-themectl 0.3.0 or newer, Quickshell, and sway; with swayfx in place of sway you also get rounded corners, blur, and shadows.
+
+## What `setup` does
+
+It writes one file of its own, `~/.config/sway/config.d/zz-sway-themectl.conf`, which sway reads last. The file:
+
+- gives sway the theme's look: fonts, borders, gaps, and colours;
+- starts the frame each time sway starts;
+- hides sway's own bar, since the frame is the bar;
+- lists everything else the set offers, each **off** until you turn it on.
+
+| Offer | What you get | Its key |
+|---|---|---|
+| `launcher` | The application launcher. | `$mod+d` |
+| `clipboard` | What you copied earlier, to copy again. | `$mod+c` |
+| `emoji` | Every emoji, to copy one. | `$mod+z` |
+| `power` | Lock, log out, suspend, reboot, shut down. | `$mod+Shift+e` |
+| `screenshot` | The screenshot menu. | `Shift+Print` |
+| `lock` | The lock screen, now. | `$mod+F1` |
+| `frame-keys` | Hide or show the frame, switch its effects, restart it. | `$mod+b`, `$mod+g`, `$mod+Ctrl+r` |
+| `notifications` | The set's notification service, with its centre and the volume display. | `$mod+Shift+n`, `$mod+x`, `$mod+Shift+x` |
+| `idle` | Locks the screen and turns it off when the machine is idle. | |
+
+`setup` asks about each one. Later, turn one on with `sway-themectl setup --on launcher`; `--off` turns it off, and `--yes` turns on everything. Or remove the `#` from its lines in that file and apply the theme again (`sway-themectl apply lcars`). To use another key, change it in the file: your change is kept. A key you turn on there takes that key from your own configuration, which is otherwise left as it is.
+
+**Your old bar.** If another bar still shows, remove whatever starts it. Under swayfx, `apply` names the bar and a warning names it at login; stock sway does not tell the tool which bars are showing. The tool does not go looking for what starts it: it may be a line in your sway configuration, a script that line runs, or a service (`systemctl --user disable --now waybar.service`).
+
+**Your old notification daemon.** Before you turn `notifications` on, remove whatever starts mako, dunst, or swaync. The file names any service on your machine that could bring one back, with the line to run, such as `systemctl --user mask --now mako.service`. Check who answers with `busctl --user status org.freedesktop.Notifications | grep Comm`: `qs` is the set's. If another daemon answers at login, a warning says so.
+
+**If `setup` stops.** It needs your sway configuration to read `~/.config/sway/config.d`. When it does not, add this as its last line: `include ~/.config/sway/config.d/*`. With no `~/.config/sway/config` at all, sway is running from `/etc/sway/config`: copy that file there first.
+
+**Quickshell used before?** A `shell.qml` directly in `~/.config/quickshell` hides every named configuration, the frame's included. `apply` moves it aside to `shell.qml.bak` and `rollback` puts it back.
+
 
 ## What it needs
 
-The set is a theme set for [**sway-themectl**](https://gitlab.com/slop-machine/sway-themectl/sway-themectl), a separate program that builds, switches, and takes off themes. Install it first, as its [getting started](https://gitlab.com/slop-machine/sway-themectl/sway-themectl/-/blob/main/docs/getting-started.md) page describes; the set needs version 0.2.1 or newer. It is one Python script and needs Python 3.11 or newer. Put it on the `PATH` that sway starts with, not only the one your shell sets up, because sway runs `sway-themectl start` (see [Hook it into sway](#hook-it-into-sway)).
+The set is a theme set for [**sway-themectl**](https://gitlab.com/slop-machine/sway-themectl/sway-themectl), a separate program that builds, switches, and takes off themes. Install it first, as its [getting started](https://gitlab.com/slop-machine/sway-themectl/sway-themectl/-/blob/main/docs/getting-started.md) page describes; the set needs version 0.3.0 or newer. It is one Python script and needs Python 3.11 or newer. Put it on the `PATH` that sway starts with, not only the one your shell sets up, because sway runs `sway-themectl start` (`setup` writes the tool's full path into its file for that reason).
 
 `sway-themectl check lcars` prints this list for your machine, one line each, with `found` or `missing` and what follows from it. Run it first.
 
@@ -24,12 +71,13 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | Program | Why |
 |---|---|
 | `qs` (Quickshell) | Draws the frame, the notifications, and the lock screen. The set was built and tried on Quickshell 0.3.2. |
-| swayfx | The compositor. The rounded corners, blur, shadows, and layer effects are swayfx commands. Plain sway does not parse them. The check looks for "swayfx" in `sway --version`. |
+| `sway` | The compositor. Stock sway will do. |
 
 **Optional.** An entry that needs one of these is skipped when it is missing, and `apply` says which. Everything else works.
 
 | Program | What it adds |
 |---|---|
+| swayfx, in place of sway | Rounded corners, blur, shadows, and the dimming of unfocused windows. Without it the windows are square and plain; the frame is the same. |
 | `rsvg-convert` | The build renders the still wallpapers, the wallpaper ship, and the login screen's wallpaper from SVG. It comes with librsvg (`librsvg2-bin` on Debian). Without it the frame shows its stars and no ship, the still wallpaper of the `low` preset is black, and so is the login screen behind its frame. |
 | `python3` | The build draws the wallpaper ship with it, and `bin/lcars-fetch` runs on it. sway-themectl needs it too, so it is normally there. |
 | `qsb` | The build compiles a shader again when you have changed its source, or when your Qt cannot load the compiled copy the set ships. It is part of the Qt 6 shader tools. The check also accepts the file named by the `QSB` variable, or `/usr/lib/qt6/bin/qsb`. Without it the frame uses the compiled shaders the set ships. |
@@ -41,7 +89,7 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | `konsole` | A colour scheme and a profile named LCARS. |
 | `rofi` | An LCARS theme for rofi. The set's own menus are Quickshell pages and do not use rofi. |
 | `grimshot` | The screenshot buttons and the screenshot menu. |
-| `cliphist` | The clipboard page, which lists what it has stored. Start its watcher from your sway configuration: `exec wl-paste --watch cliphist store`. |
+| `cliphist` | The clipboard page, which lists what it has stored. The `clipboard` offer starts its watcher; by hand, add `exec wl-paste --watch cliphist store` to your sway configuration. |
 | `wl-copy` (wl-clipboard) | The clipboard page and the emoji page copy with it. |
 | A colour emoji font | The emoji page draws each emoji with it. Noto Color Emoji is one. |
 | `slurp` | Picks the area for a screen recording, and the area or window for grimshot's screenshots. |
@@ -73,7 +121,8 @@ The bars also show sway's binding mode while one is active, and the notification
 
 For the login screen you also need SDDM built for Qt 6. Install the Antonio font system-wide for it as well; without it the login screen falls back to Fira Sans Condensed, as the frame does.
 
-## Install
+## Put the set in place
+
 
 sway-themectl reads theme sets from `~/.config/themes/`. Put the set there under the name `lcars`, by a clone or by copying a download of the repository:
 
@@ -89,96 +138,37 @@ If you have used Quickshell before, look at the last line of `check`. Quickshell
 
 Keep the set's `generated/` directories out of version control. The set's `.gitignore` already does.
 
-## Hook it into sway
+## By hand, without `setup`
 
-sway-themectl never edits your sway configuration. Add two include lines and one `exec` line, once. Everything else in the file stays yours. Or let the tool write the three lines to a file of its own: see the end of this section.
+Before sway-themectl 0.3 the set was hooked in by three lines of your own, and that still works, on swayfx only:
 
 ```
 # ~/.config/sway/config
 include ~/.config/themes/active/sway/vars.conf
 
-# ... your configuration, which may use the variables below ...
+# ... your configuration ...
 
 include ~/.config/themes/active/sway/theme.conf
 exec sway-themectl start
 ```
 
-Write the paths with `~` or `$HOME`, as above. `exec sway-themectl start` starts the theme's programs, the frame and the notification server among them, each time sway starts. sway runs that line with the `PATH` your session began with, which may lack `~/.local/bin` even when your shell has it: if nothing starts at login, write the full path, `exec ~/.local/bin/sway-themectl start`.
+`theme.conf` is the whole look, swayfx lines included, with the five `frame-keys` and notification keys bound. Every process starts, the notification service among them. Remove your `bar { }` block yourself; without `setup`'s file nothing hides it, and nothing warns about another bar or notification daemon. `vars.conf` sets `$mod` to the logo key, unless a `set $mod` of your own follows it, and defines a variable for each menu, for bindings of your own after it:
 
-If you have no `~/.config/sway/config` yet, sway is running from `/etc/sway/config`. Copy that file first and add the lines to the copy, since a file with only these lines in it would leave you no key bindings:
-
-```sh
-mkdir -p ~/.config/sway && cp /etc/sway/config ~/.config/sway/config
-```
-
-sway's default configuration starts swaybar, in a `bar { ... }` block. Remove that block, or swaybar shows as well as the frame.
-
-**Without touching your configuration.** If it already includes a directory of your own, as with a last line `include ~/.config/sway/config.d/*`, this writes the same three lines to `~/.config/sway/config.d/sway-themectl.conf`:
-
-```sh
-sway-themectl include lcars
-```
-
-`rollback` removes that file again. One thing differs from adding the lines by hand: the theme's variables are then defined at the place where your configuration includes the directory, so a key binding of your own that uses one of them (next section) has to come after that line, or in a file of that directory that sorts after `sway-themectl.conf`.
-
-### Variables for your key bindings
-
-`sway/vars.conf` defines these. Use them in your own bindings.
-
-| Variable | Value |
+| Variable | Runs |
 |---|---|
-| `$mod` | `Mod4`. Define your own `set $mod` after the `vars.conf` include to change it; one before it is overwritten. The theme's own bindings use `$mod` too. |
-| `$menu` | The launcher: `bin/lcars-launch.sh`. |
-| `$powermenu` | The power menu: `bin/power-menu.sh`. |
-| `$lockman` | Locks the screen now: `bin/lcars-lockman.sh`. |
-| `$shotmenu` | The screenshot menu: `bin/screenshot-menu.sh`. |
-| `$clipmenu` | The clipboard page: `bin/clipboard-menu.sh`. |
-| `$emojimenu` | The emoji page: `bin/emoji-menu.sh`. |
-| `$recorder` | Starts recording an area, or stops the recording in progress: `bin/lcars-record`. |
+| `$menu` | The launcher. |
+| `$powermenu` | The power menu. |
+| `$lockman` | The lock screen, now. |
+| `$shotmenu` | The screenshot menu. |
+| `$clipmenu` | The clipboard page. |
+| `$emojimenu` | The emoji page. |
+| `$recorder` | Starts recording an area, or stops the recording in progress. |
 | `$notifcenter` | Opens or closes the notification centre. |
-| `$my_cursor`, `$my_cursor_size` | From the `cursor` token. Use them in `seat * xcursor_theme $my_cursor $my_cursor_size`. |
-| `$term-float` | From the `terminal.float` token. The command a floating-terminal binding runs. |
-| `$lc_*`, `$lr_*`, `$lg_*` | The theme's colours by name (`$lc_orange`), by role (`$lr_focus`), and its geometry (`$lg_border`), for your own borders and rules. |
+| `$my_cursor`, `$my_cursor_size` | The `cursor` token, for `seat * xcursor_theme $my_cursor $my_cursor_size`. |
+| `$term-float` | The `terminal.float` token: the command for a floating-terminal binding. |
+| `$lc_*`, `$lr_*`, `$lg_*` | The theme's colours by name and by role, and its sizes, for your own borders and rules. |
 
-sway keeps the last `set` of a variable. So a `set $menu ...` of your own, or of any other variable here, after the `vars.conf` include replaces the theme's, and one before it is overwritten. sway's default configuration sets `$menu` itself: remove that line, or keep it before the include, to use the LCARS launcher.
-
-A few bindings, using them:
-
-```
-bindsym $mod+d exec $menu
-bindsym $mod+Shift+e exec $powermenu
-bindsym $mod+F1 exec $lockman
-bindsym $mod+Shift+n exec $notifcenter
-bindsym Shift+Print exec $shotmenu
-bindsym $mod+Return exec $term-float
-```
-
-The theme binds these itself, in `sway/theme.conf`. That file is included after your configuration, so these replace any binding of yours on the same keys. sway's default configuration binds `$mod+b` to `splith`; give that one another key.
-
-| Keys | Action |
-|---|---|
-| `$mod+b` | Show or hide the frame. |
-| `$mod+g` | Switch the effect preset between `low` and `full`. |
-| `$mod+Ctrl+r` | Restart the frame. |
-| `$mod+x` | Do not disturb on or off. |
-| `$mod+Shift+x` | Dismiss every notification and clear the red alert. |
-
-The theme also sets fonts, borders, gaps, the dim of inactive windows, shadows, blur, and layer effects for its own surfaces. `sway/theme.conf` is the place to read what it changes.
-
-The frame draws its own wallpaper, so you need no wallpaper program. The set paints the sway background black behind it.
-
-### Notifications
-
-The set's notification server takes the `org.freedesktop.Notifications` name. Stop mako, dunst, or any other daemon first. While another daemon holds the name, the set's server waits and takes it over when it is released.
-
-A daemon that is only installed can take the name too. mako and swaync each install a D-Bus service for it, so a notification that arrives while the set's server is not up, at login or during a restart, starts one of them, and it keeps the name. Mask the unit of each one you have installed, then check who holds the name:
-
-```sh
-systemctl --user mask mako.service swaync.service
-busctl --user status org.freedesktop.Notifications | grep Comm    # qs is the set's server
-```
-
-The notification centre survives a restart of the server. It saves its notifications, with their text, to `~/.local/state/lcars/notify-history.json`, which only you can read, as the server makes both the file and its directory private at each start, and the next start brings them back, read or unread as they were. A notification that comes back has no action buttons, since its sender is no longer listening for them, and a very long body is cut at 2000 characters. A notification that its sender marked transient is never saved. The `notifications.history` token sets how many notifications the file keeps: the default is 100, and 0 keeps none.
+The frame draws its own wallpaper, so you need no wallpaper program. The notification centre keeps its notifications across a restart, in `~/.local/state/lcars/notify-history.json`, which only you can read.
 
 ## Apply a theme
 
