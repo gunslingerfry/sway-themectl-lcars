@@ -5,7 +5,8 @@ import ".."
 // One gauge cell: thin pill meter on top, "NAME reading" label in the bottom corner.
 // level is 0..100, or NaN for no reading: an empty meter that raises no alarm. The block turns
 // warning past warnAt and urgent past critAt: above them while `rising`, below them otherwise,
-// for a gauge where low is bad.
+// for a gauge where low is bad. In a cell too narrow for the label at Block's size, as in a
+// sidebar row, the label shrinks until it would fit a reading of 100.
 Block {
     id: root
 
@@ -19,15 +20,31 @@ Block {
     readonly property int meterHeight: 12
     readonly property real fraction: isFinite(level) ? Math.max(0, Math.min(1, level / 100)) : 0
 
+    // The label with a reading of 100, at Block's label size.
+    TextMetrics {
+        id: widest
+
+        font.family: Theme.displayFamily
+        font.hintingPreference: Font.PreferFullHinting
+        font.pixelSize: Math.min(21, Math.round(Theme.geometry("h") * 0.75))
+        text: Theme.relabel(root.label).replace(/\d+/, "100").toUpperCase()
+    }
+
     FontMetrics {
         id: labelMetrics
 
         font.family: Theme.displayFamily
         font.hintingPreference: Font.PreferFullHinting
-        font.pixelSize: root.labelSize
+        font.pixelSize: widest.font.pixelSize     // a shrunken label leaves the height as it is
     }
 
     label: Theme.relabel(name) + " " + reading
+    labelSize: {
+        const room = width - 2 * padding - 1;
+        const full = widest.font.pixelSize;
+        return room > 0 && widest.advanceWidth > room ? Math.max(8, Math.floor(full * room / widest.advanceWidth)) : full;
+    }
+    implicitWidth: widest.advanceWidth + 2 * padding     // not from the label, whose size follows the width
     // A NaN threshold never trips, and a NaN level trips none.
     fill: (rising ? level > critAt : level < critAt) ? Theme.role("urgent")
         : (rising ? level > warnAt : level < warnAt) ? Theme.role("warning") : baseFill

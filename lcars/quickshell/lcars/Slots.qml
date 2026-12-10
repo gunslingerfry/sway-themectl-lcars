@@ -3,120 +3,123 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "Frame/Rows.js" as Rows
 
 // Which modules each sidebar shows, in what order: the defaults below, overlaid per layout by the
-// active theme's modules.json, ~/.config/themes/active/modules.json, which a sway-themectl overlay
-// provides. It is watched, so edits apply live, and read again when the theme changes. Entries are
-// module names with a small notation: a leading "-" hides the module but keeps its place, a
-// trailing "?" lets the height fit drop it, and ":arg" passes a parameter (Cascade's mode, or the
-// name of a readout). A missing or unreadable file changes nothing.
+// active theme's modules.json, ~/.config/themes/active/modules.json, and over that by yours: the
+// active theme's modules.json in the sway-themectl overlay when there is one, else lcars/'s. Yours
+// is read from the overlay itself, since a theme that ships its own file (hairline) hides lcars/'s
+// from `active`. Each file is watched, so edits apply live, and read again when the theme changes.
+// Entries are module names with a small notation (Frame/Rows.js): a leading "-" hides the module
+// but keeps its place, a trailing "?" lets the height fit drop it, ":arg" passes a parameter
+// (Cascade's mode, the metric of meters, or the name of a readout), and a list of names, or names
+// joined by "+", is a row of blocks side by side. A missing or unreadable file changes nothing.
 //
-// toggle() and order() save to that file, through its link into the overlay. When the active theme
-// has none, they save to ~/.config/sway-themectl/lcars/modules.json, the overlay of the lcars theme,
-// which every LCARS theme reads after the next sway-themectl apply.
+// toggle() and order() save to your file. When you have none they create one: lcars/'s, which every
+// LCARS theme reads at once, or, under a theme that ships layouts of its own, that theme's, holding
+// all its layouts as they stand, so the change stays with the theme.
 //
-// IPC target "slots": get(), toggle(layout, name), order(layout, "a,b,c"), fit(layout).
+// IPC target "slots": get(), toggle(layout, name), order(layout, "a,b+c"), fit(layout).
 Singleton {
     id: root
 
     readonly property string path: Quickshell.env("HOME") + "/.config/themes/active/modules.json"
     readonly property string overlayDir: Quickshell.env("HOME") + "/.config/sway-themectl/lcars"
+    readonly property string themeOverlayDir: Quickshell.env("HOME") + "/.config/sway-themectl/" + (Theme.tokens.name || "lcars")
     readonly property var layouts: ["left", "right", "away"]
     readonly property var defaults: ({
         "left": ["meters", "net", "weather", "todo", "cascade:procs"],
         "right": ["notify", "tray", "actions", "disks", "audio", "spectrum?", "cascade:counters"],
         "away": ["battery", "notify", "audio", "meters", "net", "tray?", "actions?", "weather?", "disks?", "todo?", "cascade:procs?"]
     })
-    property var overrides: ({})
     property var reports: ({})   // layout -> the last fit report from its SideStack
     property string lastWritten: ""
-    property bool present: false    // the active theme has a modules.json
-    property bool unseen: false     // a change was saved to the overlay that the active theme does not show yet
 
-    // Entry strings of a layout, the file's list when it has one.
+    // The active theme ships layouts of its own: its file shows through `active` and is not lcars/'s.
+    readonly property bool shipsOwn: themeOwn.path !== lcarsOwn.path && themeFile.present
+        && JSON.stringify(themeFile.lists) !== JSON.stringify(lcarsOwn.lists)
+
+    // Your file: the active theme's own in the overlay when there is one, else lcars/'s.
+    function own() {
+        return (themeOwn.present || themeOwn.pending) && themeOwn.path !== lcarsOwn.path ? themeOwn : lcarsOwn;
+    }
+
+    // The file a change is saved to: yours, or the one to create when you have none.
+    function target() {
+        return own() === lcarsOwn && shipsOwn ? themeOwn : own();
+    }
+
+    // Items of a layout as its file holds them, strings and lists: yours, else the theme's, else
+    // the default.
     function list(layout) {
-        const custom = overrides[layout];
-        return Array.isArray(custom) ? custom : (defaults[layout] ?? []);
+        for (const lists of [own().lists, themeFile.lists]) {
+            if (Array.isArray(lists[layout])) {
+                return lists[layout];
+            }
+        }
+        return defaults[layout] ?? [];
     }
 
-    // Parsed entries of a layout: [{name, hidden, optional, arg}].
+    // Parsed entries of a layout: [{members: [{name, hidden, optional, arg}]}].
     function entries(layout) {
-        return list(layout).map(parse);
+        return Rows.entries(list(layout));
     }
 
-    function parse(text) {
-        let s = String(text).trim();
-        const hidden = s.startsWith("-");
-        if (hidden) {
-            s = s.slice(1);
-        }
-        const optional = s.endsWith("?");
-        if (optional) {
-            s = s.slice(0, -1);
-        }
-        const colon = s.indexOf(":");
-        return {
-            "name": colon < 0 ? s : s.slice(0, colon),
-            "hidden": hidden,
-            "optional": optional,
-            "arg": colon < 0 ? "" : s.slice(colon + 1)
-        };
-    }
-
-    function format(entry) {
-        return (entry.hidden ? "-" : "") + entry.name + (entry.arg ? ":" + entry.arg : "") + (entry.optional ? "?" : "");
-    }
-
-    // JSON of every layout's effective list.
+    // JSON of every layout's effective list, a row written a+b.
     function snapshot() {
         const all = {};
-        layouts.forEach(l => all[l] = list(l));
+        layouts.forEach(l => all[l] = entries(l).map(Rows.format));
         return JSON.stringify(all);
     }
 
-    // Flips a module's hidden flag. `name` may carry its argument, as in "readout:load"; without
-    // one it names the first module of that name. Returns "" on success, else the reason it was
-    // refused.
+    // Flips a module's hidden flag, a module in a row included. `name` may carry its argument, as
+    // in "readout:load"; without one it names the first module of that name. Returns "" on success,
+    // else the reason it was refused.
     function toggle(layout, name) {
         if (!layouts.includes(layout)) {
             return "unknown layout '" + layout + "'";
         }
-        const parsed = entries(layout);
-        const wanted = parse(name);
-        const hit = parsed.find(e => e.name === wanted.name && (wanted.arg === "" || e.arg === wanted.arg));
-        if (!hit) {
+        const result = Rows.toggle(list(layout), name);
+        if (result.error === "missing") {
             return "no module '" + name + "' in " + layout;
         }
-        hit.hidden = !hit.hidden;
-        commit(layout, parsed.map(format));
+        if (result.error === "row") {
+            return "'" + name + "' is a row: toggle one module of it";
+        }
+        commit(layout, result.list);
         return "";
     }
 
-    // Replaces a layout's list from comma-separated entries. Returns "" on success, else the reason.
+    // Replaces a layout's list from comma-separated entries, a row written a+b. Returns "" on
+    // success, else the reason.
     function order(layout, text) {
         if (!layouts.includes(layout)) {
             return "unknown layout '" + layout + "'";
         }
-        const items = String(text).split(",").map(s => s.trim()).filter(s => s !== "");
-        if (items.length === 0) {
-            return "empty list";
+        const result = Rows.order(text);
+        if (result.error) {
+            return result.error;
         }
-        commit(layout, items);
+        commit(layout, result.list);
         return "";
     }
 
     function commit(layout, items) {
-        const next = Object.assign({}, overrides);
+        const file = target();
+        const next = Object.assign({}, file.lists);
+        if (file !== own()) {
+            layouts.forEach(l => next[l] = list(l));    // a new file for this theme starts as what the theme shows now
+        }
         next[layout] = items;
-        overrides = next;
-        lastWritten = JSON.stringify(overrides, null, 2) + "\n";
-        if (present) {
+        file.lists = next;
+        lastWritten = JSON.stringify(next, null, 2) + "\n";
+        if (file.present) {
             file.setText(lastWritten);
             return;
         }
-        unseen = true;
+        file.pending = true;
         Quickshell.execDetached(["sh", "-c", 'mkdir -p "$1" && printf "%s" "$2" > "$1/modules.json.new" && mv -f "$1/modules.json.new" "$1/modules.json"',
-            "sh", overlayDir, lastWritten]);
+            "sh", file === themeOwn ? themeOverlayDir : overlayDir, lastWritten]);
     }
 
     function report(layout, data) {
@@ -125,34 +128,54 @@ Singleton {
         reports = next;
     }
 
-    FileView {
-        id: file
+    // One modules.json, parsed. `pending` while a list saved to it by the shell has not been read back.
+    component Layouts: FileView {
+        property var lists: ({})
+        property bool present: false
+        property bool pending: false
 
-        path: root.path
         atomicWrites: true
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
         onLoadFailed: {
-            root.present = false;
-            if (!root.unseen) {
-                root.overrides = ({});
+            present = false;
+            if (!pending) {
+                lists = ({});
             }
         }
         onLoaded: {
-            root.present = true;
-            root.unseen = false;
+            present = true;
+            pending = false;
             if (text() === root.lastWritten) {
                 return;
             }
             try {
                 const parsed = JSON.parse(text());
-                root.overrides = parsed && typeof parsed === "object" ? parsed : {};
+                lists = parsed && typeof parsed === "object" ? parsed : {};
             } catch (e) {
-                console.warn("Slots: invalid " + root.path + ": " + e);
-                root.overrides = {};
+                console.warn("Slots: invalid " + path + ": " + e);
+                lists = {};
             }
         }
+    }
+
+    Layouts {
+        id: themeFile
+
+        path: root.path
+    }
+
+    Layouts {
+        id: lcarsOwn
+
+        path: root.overlayDir + "/modules.json"
+    }
+
+    Layouts {
+        id: themeOwn
+
+        path: root.themeOverlayDir + "/modules.json"
     }
 
     // A theme switch retargets `active`, which the file watch does not see.
@@ -160,7 +183,9 @@ Singleton {
         target: Theme
 
         function onRevisionChanged() {
-            file.reload();
+            themeFile.reload();
+            lcarsOwn.reload();
+            themeOwn.reload();
         }
     }
 

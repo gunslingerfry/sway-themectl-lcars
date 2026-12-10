@@ -1,0 +1,4 @@
+{
+  "left": [["meters:cpu", "meters:mem"], "meters:temp", "net", "weather", "todo", "cascade:procs"],
+  "away": ["battery", "notify", "audio", ["meters:cpu", "meters:mem"], "meters:temp", "net", "tray?", "actions?", "weather?", "disks?", "todo?", "cascade:procs?"]
+}

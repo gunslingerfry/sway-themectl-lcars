@@ -5,6 +5,7 @@ import "../Frame"
 import "../Popups"
 import ".."
 import "History.js" as History
+import "../Frame/Rows.js" as Rows
 
 // Detail card of one metric beside the sidebar: its history graph with summary readouts, then for a
 // metric whose view is "cores" the per-thread load list fed by `cores` and `coreTotal`, and for one
@@ -85,10 +86,10 @@ PanelWindow {
         }
     }
 
-    // Puts the card beside anchorItem, level with its top, kept on screen: to its right, or to
-    // its left when the meter stands on the right-hand sidebar. In a conduit theme it stands off
-    // by the length of the duct that joins it to the meter, and is told where the meter is.
-    // A card that has been dragged is only kept on screen.
+    // Puts the card beside anchorItem, level with its top, kept on screen: to the right of the
+    // sidebar row that holds it, or to its left when the meter stands on the right-hand sidebar.
+    // In a conduit theme it stands off by the length of the duct that joins it to the meter, and
+    // is told where the meter is. A card that has been dragged is only kept on screen.
     function place() {
         if (card.moved) {
             card.keepOn();
@@ -98,10 +99,12 @@ PanelWindow {
             return;
         }
         const near = anchorItem.mapToItem(null, 0, 0);
-        const far = near.x + anchorItem.width;
+        const span = Rows.span(anchorItem);
+        const side = span.mapToItem(null, 0, 0);
+        const far = side.x + span.width;
         const gap = card.piped ? reach + card.standoff : grout;
-        mirrored = near.x + anchorItem.width / 2 > (screen?.width ?? width) / 2;
-        card.x = mirrored ? near.x - gap - cardWidth : far + gap;
+        mirrored = side.x + span.width / 2 > (screen?.width ?? width) / 2;
+        card.x = mirrored ? side.x - gap - cardWidth : far + gap;
         const all = card.bounds;        // the card with its pin's tab
         card.y = Math.max(-all.y, Math.min(near.y, (screen?.height ?? height) - all.y - all.height));
         card.reach = gap - card.standoff;

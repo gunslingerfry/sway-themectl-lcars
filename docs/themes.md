@@ -27,7 +27,7 @@ Each variant directory holds a `VARIANT-NOTES.md` with its palette, the contrast
 
 `hairline` is the same frame, with the same blocks, cards, launcher, notifications, and lock screen, drawn as thin outlined panels with corner brackets in place of solid blocks. It is in the manner of the instrument screens of science-fiction films, in pale cyan and cream on near-black with one orange-red accent.
 
-- The meters are ring gauges with the reading beside them, and bars are rows of tick marks.
+- The meters are ring gauges with the reading beside them, CPU and memory side by side, and bars are rows of tick marks.
 - A block in alarm turns orange-red and fills with diagonal hatching.
 - The swept elbows are two hairlines meeting in an arc.
 - The wallpaper is a contour-line survey with a reticle ring, in place of a ship. It stands as tall as the screen and fills one of any shape up to 2.6:1.

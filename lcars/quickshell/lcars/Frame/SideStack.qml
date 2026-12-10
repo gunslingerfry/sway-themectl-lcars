@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import ".."
+import "Rows.js" as Rows
 
 // The sidebar column of one layout: the modules Slots lists for it, in order, one grout apart,
 // coloured by visible slot (and by the slow walk of that order, where a theme turns it on). Optional entries drop out lowest-priority-last when the column cannot
@@ -10,6 +11,10 @@ import ".."
 // with its `available` property (Frame/Block.qml), and the column leaves it out.
 // A name the catalog lacks is a block of the user's own, a file in Modules/ that an overlay lays
 // over the theme: see describe(). One whose file is missing or does not load is left out.
+// An entry may be a row of blocks side by side (Frame/Rows.js): the blocks shown share the width,
+// one grout apart, and take the height of the tallest. The fit takes the row as one unit, and its
+// blocks take the next colours in order. A conduit theme stacks a row's blocks at full width, as if
+// they were listed one after the other.
 Item {
     id: root
 
@@ -24,7 +29,7 @@ Item {
         "audio": { "source": "../Modules/Audio.qml" },
         "bluetooth": { "source": "../Modules/Bluetooth.qml" },
         "spectrum": { "source": "../Modules/Spectrum.qml" },
-        "meters": { "source": "../Modules/Meters.qml" },
+        "meters": { "source": "../Modules/Meters.qml", "argProperty": "only" },
         "net": { "source": "../Modules/Net.qml" },
         "tray": { "source": "../Modules/Tray.qml" },
         "actions": { "source": "../Modules/Actions.qml" },
@@ -35,15 +40,29 @@ Item {
         "readout": { "source": "../Modules/Readout.qml", "argProperty": "key" },
         "cascade": { "source": "../Modules/Cascade.qml", "fills": true, "argProperty": "mode" }
     })
-    readonly property var entries: Slots.entries(layout).filter(entry => {
-        if (describe(entry.name)) {
-            return true;
-        }
-        console.warn("SideStack: '" + entry.name + "' in " + layout + " is not a block's name");
-        return false;
-    })
-    property var shown: []    // per entry, the fit's verdict
-    property var slotOf: []   // per entry, its visible index for the colour rotation, -1 when off
+    readonly property var rows: {
+        const out = [];
+        Slots.entries(layout).forEach(entry => {
+            const members = entry.members.filter(member => {
+                if (describe(member.name)) {
+                    return true;
+                }
+                console.warn("SideStack: '" + member.name + "' in " + layout + " is not a block's name");
+                return false;
+            });
+            if (members.length > 1 && stacked) {
+                members.forEach(member => out.push({ "members": [member] }));
+            } else if (members.length > 0) {
+                out.push({ "members": members });
+            }
+        });
+        return out;
+    }
+    property var shown: []    // per row, the fit's verdict
+    property var slotOf: []   // per row, each block's visible index for the colour rotation, -1 when off
+    // Whether a row's blocks stand one above the other: Theme.conduit, followed one turn of the event
+    // loop late, so that the blocks a switch destroys have finished placing themselves.
+    property bool stacked: Theme.conduit
 
     // What the column needs to know of the module called `name`: the catalog's entry, or for any
     // other name the user's own block of that name. Its file is Modules/<Name>.qml, the name with
@@ -65,7 +84,16 @@ Item {
     }
 
     onHeightChanged: schedule()
-    onEntriesChanged: schedule()
+    onRowsChanged: schedule()
+    Component.onCompleted: stacked = Theme.conduit      // from here on, set by `restack`
+
+    Connections {
+        target: Theme
+
+        function onConduitChanged() {
+            restack.restart();
+        }
+    }
 
     // Deferred through a child timer rather than Qt.callLater, so nothing fires on a stack that a
     // layout switch has already torn down. Delegates poke the timer directly rather than calling
@@ -74,65 +102,53 @@ Item {
         refit.restart();
     }
 
-    // Mandatory modules first, then optional ones in list order while they fit beside the
-    // filling module's reserve. A filling module marked optional gives way first: it reserves
-    // nothing, takes whatever height is left over, and goes when that is under `cascadeLeastRows`.
-    // Publishes the verdicts and a report for `slots fit`.
+    // Mandatory rows first, then optional ones in list order while they fit beside the filling
+    // module's reserve. A filling module marked optional gives way first: it reserves nothing,
+    // takes whatever height is left over, and goes when that is under `cascadeLeastRows`
+    // (Rows.fit()). Publishes the verdicts and a report for `slots fit`.
     function recompute() {
-        const count = entries.length;
-        const needs = [];
-        const present = [];
-        let reserve = 0;
-        for (let i = 0; i < count; i++) {
-            const slot = repeater.itemAt(i);
-            needs.push(slot ? slot.need : 0);
-            present.push(slot ? slot.present : true);
-            if (!entries[i].hidden && !entries[i].optional && describe(entries[i].name).fills) {
-                reserve += cascadeMinRows * cascadeRowHeight;
-            }
-        }
-        const flags = [];
-        let used = 0;
-        for (let i = 0; i < count; i++) {
-            const entry = entries[i];
-            if (entry.hidden || !present[i]) {
-                flags.push(false);
-            } else if (describe(entry.name).fills) {
-                flags.push(true);
-            } else if (!entry.optional) {
-                flags.push(true);
-                used += needs[i] + grout;
-            } else {
-                flags.push(null);
-            }
-        }
-        for (let i = 0; i < count; i++) {
-            if (flags[i] === null) {
-                flags[i] = used + needs[i] + grout + reserve <= height;
-                if (flags[i]) {
-                    used += needs[i] + grout;
-                }
-            }
-        }
-        for (let i = 0; i < count; i++) {
-            if (flags[i] === true && entries[i].optional && describe(entries[i].name).fills) {
-                flags[i] = height - used - grout >= cascadeLeastRows * cascadeRowHeight;
-            }
-        }
-        let index = 0;
-        shown = flags;
-        slotOf = flags.map(on => on ? index++ : -1);
+        const units = rows.map((row, r) => {
+            const slot = repeater.itemAt(r);
+            return {
+                "members": row.members.map((member, m) => {
+                    const cell = slot ? slot.cells.itemAt(m) : null;
+                    return {
+                        "need": cell ? cell.need : 0,
+                        "hidden": member.hidden,
+                        "optional": member.optional,
+                        "present": cell ? cell.present : true,
+                        "fills": describe(member.name).fills === true
+                    };
+                })
+            };
+        });
+        const verdict = Rows.fit(units, height, grout, cascadeMinRows * cascadeRowHeight, cascadeLeastRows * cascadeRowHeight);
+        shown = verdict.shown;
+        slotOf = verdict.slotOf;
+        // A block as before; a row as its blocks joined by "+", with each of them below it.
+        const describeMember = (member, unit, on) => ({
+            "name": member.name + (member.arg ? ":" + member.arg : ""),
+            "need": unit.need,
+            "shown": on,
+            "hidden": member.hidden,
+            "optional": member.optional
+        });
         Slots.report(layout, {
             "height": height,
-            "reserve": reserve,
-            "used": used,
-            "modules": entries.map((entry, i) => ({
-                "name": entry.name + (entry.arg ? ":" + entry.arg : ""),
-                "need": needs[i],
-                "shown": flags[i],
-                "hidden": entry.hidden,
-                "optional": entry.optional
-            }))
+            "reserve": verdict.reserve,
+            "used": verdict.used,
+            "modules": rows.map((row, r) => {
+                if (row.members.length === 1) {
+                    return describeMember(row.members[0], units[r].members[0], verdict.shown[r]);
+                }
+                return {
+                    "name": row.members.map(member => member.name + (member.arg ? ":" + member.arg : "")).join("+"),
+                    "need": verdict.needs[r],
+                    "shown": verdict.shown[r],
+                    "optional": row.members.every(member => member.hidden || member.optional),
+                    "members": row.members.map((member, m) => describeMember(member, units[r].members[m], verdict.slotOf[r][m] >= 0))
+                };
+            })
         });
     }
 
@@ -143,61 +159,87 @@ Item {
         Repeater {
             id: repeater
 
-            model: root.entries
+            model: root.rows
 
             delegate: Item {
                 id: slot
 
                 required property int index
                 required property var modelData
-                readonly property var meta: root.describe(modelData.name)
-                readonly property bool on: root.shown[index] ?? !modelData.hidden
-                readonly property bool first: root.slotOf[index] === 0
-                readonly property bool present: loader.status !== Loader.Error && (loader.item?.available ?? true)
-                readonly property real need: loader.item ? loader.item.implicitHeight : 0
+                readonly property bool sidebarRow: true     // the span a card from any block in it stands clear of (Rows.span)
+                readonly property var slots: root.slotOf[index] ?? null
+                readonly property bool on: root.shown[index] ?? modelData.members.some(member => !member.hidden)
+                readonly property bool first: slots !== null && slots.indexOf(0) >= 0
+                // Per block, whether it shows: the fit's verdict, or until there is one, not hidden.
+                readonly property var showing: modelData.members.map((member, m) => slots !== null ? slots[m] >= 0 : !member.hidden)
+                readonly property var spans: Rows.split(width, root.grout, showing)
+                readonly property bool fills: modelData.members.some((member, m) => showing[m] && root.describe(member.name).fills === true)
+                readonly property real need: {
+                    let most = 0;
+                    for (let i = 0; i < children.length; i++) {
+                        if (children[i].showing === true) {
+                            most = Math.max(most, children[i].need);
+                        }
+                    }
+                    return most;
+                }
                 readonly property int lead: first ? 0 : root.grout
+                property alias cells: cellRepeater
 
                 Layout.fillWidth: true
-                Layout.fillHeight: meta.fills === true && on
+                Layout.fillHeight: fills && on
                 Layout.preferredHeight: on ? need + lead : 0
-                Layout.minimumHeight: meta.fills ? 0 : Layout.preferredHeight
-                onNeedChanged: refit.restart()
-                onPresentChanged: refit.restart()
+                Layout.minimumHeight: fills ? 0 : Layout.preferredHeight
 
-                Loader {
-                    id: loader
+                Repeater {
+                    id: cellRepeater
 
-                    anchors {
-                        left: parent.left
-                        right: parent.right
-                        top: parent.top
-                        topMargin: slot.lead
-                    }
-                    height: slot.meta.fills ? Math.max(0, slot.height - slot.lead) : slot.need
-                    visible: slot.on
-                    Component.onCompleted: {
-                        const props = {};
-                        if (slot.meta.argProperty && slot.modelData.arg) {
-                            props[slot.meta.argProperty] = slot.modelData.arg;
+                    model: slot.modelData.members
+
+                    delegate: Loader {
+                        id: loader
+
+                        required property int index
+                        required property var modelData
+                        readonly property var meta: root.describe(modelData.name)
+                        readonly property bool showing: slot.showing[index] === true
+                        readonly property bool present: status !== Loader.Error && (item?.available ?? true)
+                        readonly property real need: item ? item.implicitHeight : 0
+                        // Shown, as tall as its row; not shown, as tall as it is, as a dropped block always was.
+                        readonly property bool stretched: showing ? slot.fills : meta.fills === true
+
+                        x: slot.spans[index].x
+                        y: slot.lead
+                        width: slot.spans[index].width
+                        height: stretched ? Math.max(0, slot.height - slot.lead) : showing ? slot.need : need
+                        visible: showing
+                        clip: slot.modelData.members.length > 1 && width < slot.width   // a block beside another keeps to its own rectangle
+                        onNeedChanged: refit.restart()
+                        onPresentChanged: refit.restart()
+                        Component.onCompleted: {
+                            const props = {};
+                            if (meta.argProperty && modelData.arg) {
+                                props[meta.argProperty] = modelData.arg;
+                            }
+                            setSource(meta.source, props);
                         }
-                        setSource(slot.meta.source, props);
-                    }
-                    onLoaded: {
-                        // A block of the user's own takes its colour and its argument only if it
-                        // has the properties for them.
-                        const tint = slot.meta.color ?? "fill";
-                        if (!slot.meta.own || tint in item) {
-                            item[tint] = Qt.binding(() => Surge.sideColor(Math.max(0, root.slotOf[slot.index] ?? slot.index)));
-                        }
-                        if (slot.meta.own && slot.modelData.arg && "arg" in item) {
-                            item.arg = slot.modelData.arg;      // with no colon, the block keeps its own
-                        }
-                        refit.restart();
-                    }
-                    onStatusChanged: {
-                        if (status === Loader.Error) {
-                            console.warn("SideStack: no block '" + slot.modelData.name + "' in " + root.layout + ": " + slot.meta.source.slice(3) + " did not load");
+                        onLoaded: {
+                            // A block of the user's own takes its colour and its argument only if it
+                            // has the properties for them.
+                            const tint = meta.color ?? "fill";
+                            if (!meta.own || tint in item) {
+                                item[tint] = Qt.binding(() => Surge.sideColor(Math.max(0, (root.slotOf[slot.index] ?? [])[loader.index] ?? slot.index)));
+                            }
+                            if (meta.own && modelData.arg && "arg" in item) {
+                                item.arg = modelData.arg;      // with no colon, the block keeps its own
+                            }
                             refit.restart();
+                        }
+                        onStatusChanged: {
+                            if (status === Loader.Error) {
+                                console.warn("SideStack: no block '" + modelData.name + "' in " + root.layout + ": " + meta.source.slice(3) + " did not load");
+                                refit.restart();
+                            }
                         }
                     }
                 }
@@ -210,5 +252,12 @@ Item {
 
         interval: 0
         onTriggered: root.recompute()
+    }
+
+    Timer {
+        id: restack
+
+        interval: 0
+        onTriggered: root.stacked = Theme.conduit
     }
 }

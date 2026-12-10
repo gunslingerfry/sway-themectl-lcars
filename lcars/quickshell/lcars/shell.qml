@@ -200,11 +200,12 @@ ShellRoot {
         // "" when pinned, else why not.
         function pin(kind: string): string {
             if (kind === "meters") {
-                const blocks = PopupState.blocks("meters");
-                if (blocks.length === 0) {
+                // The first meters block of the layout that has something to show; the newest is listed first.
+                const block = PopupState.blocks("meters").slice().reverse().find(b => b.metrics.length > 0);
+                if (!block) {
                     return "no meters block";
                 }
-                blocks[0].pin();
+                block.pin();
                 return "";
             }
             return PopupState.pin(kind) ? "" : "no card '" + kind + "'";
@@ -261,9 +262,10 @@ ShellRoot {
 
         function open(metric: string): void {
             const blocks = PopupState.blocks("meters");
-            if (blocks.length > 0) {
-                blocks.slice(1).forEach(block => block.hide());     // one card at a time
-                blocks[0].show(metric);
+            const target = blocks.find(block => block.metrics.some(m => m.key === metric)) ?? blocks[0];
+            if (target) {
+                blocks.filter(block => block !== target).forEach(block => block.hide());     // one card at a time
+                target.show(metric);
             }
         }
 

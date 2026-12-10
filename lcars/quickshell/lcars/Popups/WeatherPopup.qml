@@ -43,7 +43,7 @@ CardOverlay {
 
     anchorItem: PopupState.anchorOn(kind, screen)
     visible: PopupState.isOpen(kind) && anchorItem !== null
-    placement: "beside"
+    placement: anchorItem?.mirrored ? "left" : "beside"
     cardWidth: 460
     cardHeight: 4 * grout + stripY + stripHeight
     onDismissed: PopupState.hide(kind)

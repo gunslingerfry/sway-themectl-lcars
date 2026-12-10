@@ -80,15 +80,26 @@ The defaults are:
 | `right` | `notify`, `tray`, `actions`, `disks`, `audio`, `spectrum?`, `cascade:counters` |
 | `away` | `battery`, `notify`, `audio`, `meters`, `net`, `tray?`, `actions?`, `weather?`, `disks?`, `todo?`, `cascade:procs?` |
 
+A theme may ship layouts of its own: `hairline` puts the CPU and memory meters side by side. Your `modules.json` still wins over the theme's, layout by layout.
+
 The notation: a leading `-` hides a block but keeps its place, a trailing `?` lets the frame drop the block when the screen is too short, and `:name` passes an argument. `cascade:procs` and `cascade:counters` fill the height that is left with a process list or with counters. `readout:<name>` is a readout of your own, and a name the set does not know is a QML block you wrote yourself.
 
-The frame reads the file when it changes. You can also change the layout from a shell, and the change is saved to your overlay:
+A list inside the list is a row: its blocks stand side by side and share the sidebar's width. The same row can be one string with its blocks joined by `+`, as in `"meters:cpu+meters:mem"`.
+
+```json
+{ "left": [["meters:cpu", "meters:mem"], "meters:temp", "net", "weather", "todo", "cascade:procs"] }
+```
+
+Each block in a row keeps its own `-`, `?`, and argument. A row is as tall as its tallest block, and a block that is hidden or absent gives its width to the others. The frame drops a row for want of room only when every block in it is marked `?`. A row's blocks take the next colours in turn. In `lcars-borg`, whose ducts need the width, they stand one above the other instead. [Blocks side by side](blocks.md#blocks-side-by-side) says which blocks suit half a sidebar.
+
+The frame reads the file when it changes. You can also change the layout from a shell, and the change is saved to your overlay. Under a theme that ships layouts of its own, and with no file of yours for it, the change goes to that theme's directory of the overlay (`~/.config/sway-themectl/hairline/modules.json`), so the other themes keep their layout:
 
 ```sh
-qs ipc -c lcars call slots get
+qs ipc -c lcars call slots get                         # a row prints as a+b
 qs ipc -c lcars call slots toggle right disks
 qs ipc -c lcars call slots toggle right readout:load   # a block with an argument; plain `readout` is the first one
-qs ipc -c lcars call slots order right notify,tray,actions,disks,audio,cascade:counters
+qs ipc -c lcars call slots toggle left meters:mem      # a block in a row, where the layout has that row
+qs ipc -c lcars call slots order right notify+audio,tray,actions,disks,cascade:counters
 qs ipc -c lcars call slots fit right     # which blocks fit, and what each needs
 ```
 

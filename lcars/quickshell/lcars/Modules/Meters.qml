@@ -5,6 +5,7 @@ import "../Sidebar"
 import "../Sidebar/Sensors.js" as Sensors
 import "../Popups"
 import ".."
+import "../Frame/Rows.js" as Rows
 
 // CPU, MEM and TEMP gauges stacked as three cells; clicking one opens its card: the 10-minute history
 // graph, then for CPU the per-thread load list and for TEMP every sensor plus the fan speed graph.
@@ -12,15 +13,20 @@ import ".."
 // The card can be pinned (PopupState kind "meters"): it then stays open, a click on another cell
 // switches its metric, and a click on the cell of the metric it shows closes and unpins it.
 // fill colours the first cell; the rest continue down the sidebar rotation.
+// `only` ("meters:cpu" in modules.json) shows that one metric's cell. A block is not `available`
+// with no cell to show, such as "temp" without the sensor. Meters blocks on one screen open one
+// card at a time between them.
 Item {
     id: root
 
     property color fill
+    property string only    // "cpu", "mem", or "temp"; empty for all three
     property string shownKey
     readonly property var screen: QsWindow.window?.screen ?? null
     readonly property real tempMax: 100     // top of the TEMP gauge and graph
     readonly property int sampleMs: 2000
-    readonly property var metrics: allMetrics.filter(m => m.key !== "temp" || !SystemStats.tempMissing)
+    readonly property var metrics: allMetrics.filter(m => (m.key !== "temp" || !SystemStats.tempMissing) && (only === "" || m.key === only))
+    readonly property bool available: metrics.length > 0
     readonly property var allMetrics: [
         {
             "key": "cpu",
@@ -61,10 +67,14 @@ Item {
     function show(key) {
         const index = metrics.findIndex(m => m.key === key);
         if (index >= 0) {
+            // The cells beside this block in its row stay clickable too.
             const origin = mapToItem(null, 0, 0);
-            popup.cutout = Qt.rect(origin.x, origin.y, width, height);
+            const span = Rows.span(root);
+            const side = span.mapToItem(null, 0, 0);
+            popup.cutout = Qt.rect(side.x, origin.y, span.width, height);
             popup.anchorItem = cells.itemAt(index);
             shownKey = key;
+            PopupState.blocks("meters").filter(block => block !== root && block.screen === root.screen).forEach(block => block.hide());
         }
     }
 
@@ -72,13 +82,13 @@ Item {
         shownKey = "";
     }
 
-    // Pins the card, opening it on CPU if none is shown. The pin is set first, so that a card
-    // opened here appears on its pinned layer: a layer asked for in the same moment as the
-    // window appears is not applied.
+    // Pins the card, opening it on the first metric if none is shown. The pin is set first, so
+    // that a card opened here appears on its pinned layer: a layer asked for in the same moment as
+    // the window appears is not applied.
     function pin() {
         PopupState.setPinned("meters", true);
-        if (shownKey === "") {
-            show("cpu");
+        if (shownKey === "" && metrics.length > 0) {
+            show(metrics[0].key);
         }
     }
 
@@ -135,6 +145,7 @@ Item {
         id: column
 
         width: parent.width
+        height: parent.height       // as tall as a row may make the block, its cells sharing the extra
         spacing: Theme.geometry("g")
 
         Repeater {
@@ -160,6 +171,7 @@ Item {
                 hoverable: true
                 cracked: index === 0          // conduit themes: the first gauge's screen is always broken
                 Layout.fillWidth: true
+                Layout.fillHeight: true
                 onClicked: root.toggle(modelData.key)
             }
         }

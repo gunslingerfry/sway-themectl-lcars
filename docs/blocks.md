@@ -8,7 +8,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 
 | Block | Shows |
 |---|---|
-| `meters` | CPU, memory, and temperature meters. A temperature that cannot be read is left out. Click one for its graph. |
+| `meters` | CPU, memory, and temperature meters. A temperature that cannot be read is left out. Click one for its graph. `meters:cpu`, `meters:mem`, or `meters:temp` shows that one meter. |
 | `net` | Network traffic. |
 | `weather` | The weather block. Click it for the next 24 hours. Hidden without `curl`. |
 | `disks` | Mounted filesystems and their use. Click to switch between percent and size. |
@@ -26,6 +26,10 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
 
 A hidden block, or one the height fit drops, polls nothing until it shows again.
+
+### Blocks side by side
+
+A row in `modules.json` gives each of its blocks half the sidebar's width, or less in a row of three. The single meters, `notify`, `audio`, `tray`, `todo`, `agents`, and a readout suit a half. `weather`, `net`, and `disks` work there but cut more of their text short, `actions` wraps its buttons onto more lines, and the lists of `cascade` want the whole width. A block too wide for its place is cut at its edge.
 
 ### Pinning a card
 
@@ -284,6 +288,7 @@ What a block can rely on:
 - **`arg`.** Whatever follows a colon in the list, as in `uptime:days`, reaches a property called `arg`, if the block has one. List a block twice with different arguments for two of it.
 - **`available`.** Set it to false while the block has nothing to show, and the sidebar gives its place to the blocks after it.
 - **`visible`.** It is false while the block is hidden or dropped for want of room. Poll only while it is true, as the timer here does.
+- **Its width.** In a row it gets half the sidebar or less. Lay it out from its `width` and elide long text, so that it still reads there.
 - **Data.** `Process` runs a command, and `FileView` reads a file, both from `Quickshell.Io`. `SystemStats` has the processor, memory, temperature, fan, and load readings the frame already takes. `Theme.tokens` holds your tokens, for settings of the block's own. Quickshell's services cover sound, the battery, and what is playing.
 
 A block whose file is missing, or does not load, is left out, and the frame's log says so: `qs log -c lcars`. The set's own blocks, in `lcars/quickshell/lcars/Modules/`, are the fuller examples. A file of the same name as one of them replaces it.

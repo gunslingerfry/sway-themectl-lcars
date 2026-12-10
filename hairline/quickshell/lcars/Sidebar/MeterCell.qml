@@ -7,7 +7,8 @@ import ".."
 // centred on it. A cell too short for a ring shows a tick bar along
 // its top instead. level is 0..100, or NaN for no reading: an empty ring that raises no alarm.
 // The block turns warning past warnAt and urgent past critAt: above them while `rising`, below
-// them otherwise, for a gauge where low is bad.
+// them otherwise, for a gauge where low is bad. In a narrow cell, as in a sidebar row, the ring
+// shrinks to leave a reading of 100 its full size.
 // Keeps the members of lcars/Sidebar/MeterCell.qml; its implicit height grows to `hairline.ring`.
 Block {
     id: root
@@ -37,10 +38,19 @@ Block {
     // At least the base's height, and tall enough for the theme's ring.
     implicitHeight: Math.max(2 * padding + meterHeight + labelMetrics.height, 2 * padding + Theme.lookup("hairline", "ring", 54))
 
+    TextMetrics {
+        id: widest
+
+        font.family: Theme.displayFamily
+        font.pixelSize: Theme.lookup("hairline", "reading_size", 22)
+        text: root.reading.replace(/\d+/, "100")
+    }
+
     Item {
         id: gauge
 
-        readonly property int ring: Math.min(root.height - 2 * root.padding, Math.floor(root.width / 2), Theme.lookup("hairline", "ring_max", 60))
+        readonly property int ring: Math.min(root.height - 2 * root.padding, Math.floor(root.width / 2), Theme.lookup("hairline", "ring_max", 60),
+            Math.max(28, Math.floor(root.width - 3 * root.padding - widest.advanceWidth)))
         readonly property bool fits: ring >= 24
 
         anchors.fill: parent

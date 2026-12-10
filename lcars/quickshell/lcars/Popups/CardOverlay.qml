@@ -3,11 +3,13 @@ import Quickshell.Wayland
 import QtQuick
 import "../Frame"
 import ".."
+import "../Frame/Rows.js" as Rows
 
 // A card (Popups/PopupCard) on a full-screen transparent overlay, placed against anchorItem. Children
 // go into the card's content area (contentWidth wide, cardHeight - 4 grout tall). In a conduit theme
 // the card stands off its block by the length of the duct that joins the two; `hostItem` names that
-// block when the anchor is something inside it, as a tray icon is.
+// block when the anchor is something inside it, as a tray icon is. A card at the side stands clear of
+// the whole sidebar row that holds the block (Frame/Rows.js span()).
 // The whole file is the one copy of these mechanics but for Sidebar/MeterGraphPopup, which has its own. The overlay lets a click outside the
 // card, or Escape, close it; the `cutout` rect (this window's coordinates) stays clickable underneath.
 // Wayland has no click pass-through: the input region is the whole screen minus the cutout, so the
@@ -66,7 +68,7 @@ PanelWindow {
         if (!anchorItem) {
             return;
         }
-        const host = hostItem ?? anchorItem;
+        const host = Rows.span(hostItem ?? anchorItem);
         const at = anchorItem.mapToItem(null, 0, 0);
         const from = host.mapToItem(null, 0, 0);
         if (!isFinite(at.x) || !isFinite(at.y) || !isFinite(from.x)) {
