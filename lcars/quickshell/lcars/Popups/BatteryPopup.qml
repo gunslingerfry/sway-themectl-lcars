@@ -139,7 +139,7 @@ CardOverlay {
             height: 14
 
             SegmentMeter {
-                visible: Theme.conduit
+                visible: Theme.plates
                 anchors.fill: parent
                 fraction: root.percent / 100
                 rising: false
@@ -148,7 +148,7 @@ CardOverlay {
             }
 
             Rectangle {
-                visible: !Theme.conduit
+                visible: !Theme.plates
                 anchors.fill: parent
                 radius: height / 2
                 color: Qt.alpha(root.tone, 0.25)

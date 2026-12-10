@@ -111,6 +111,14 @@ Singleton {
     readonly property color blockInk: lookup("role", "text_on_block", role("text_on_color"))
     // Themes with the `conduit` geometry token draw pipes and bare screens in place of flat fills.
     readonly property bool conduit: geometry("conduit") > 0
+    // Themes whose blocks are dark outlined panels that hold their content, in place of solid fills
+    // with the content beside them: every conduit theme, and any theme that sets the `panels`
+    // geometry token.
+    readonly property bool panels: conduit || geometry("panels") > 0
+    // Themes whose small shapes (title tabs, day cells, list rows, the search field) are dark outlined
+    // plates, and whose bars are segmented, in place of solid pills: every theme with panels, and any
+    // theme that sets the `plates` geometry token.
+    readonly property bool plates: panels || geometry("plates") > 0
     // The pipes' own colour; what glows at their joints is each piece's frame colour.
     readonly property color metal: lookup("role", "conduit", "#3a3f3c")
 

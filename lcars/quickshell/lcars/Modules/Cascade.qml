@@ -14,7 +14,7 @@ Item {
     readonly property bool mirrored: spine.mirrored
 
     Rectangle {
-        visible: !Theme.conduit
+        visible: !Theme.panels
         anchors.fill: parent
         color: Theme.color("black")
     }
@@ -28,9 +28,9 @@ Item {
             left: root.mirrored ? undefined : parent.left
             right: root.mirrored ? parent.right : undefined
         }
-        // In a conduit theme the readout is one big bare screen, so the block spans the module
-        // and the list sits inside its panel.
-        width: Theme.conduit ? parent.width : root.spineWidth
+        // Where blocks are panels (Theme.panels) the readout is one panel: the block spans the
+        // module and the list sits inside it.
+        width: Theme.panels ? parent.width : root.spineWidth
         fill: root.fill
         tilt: Theme.conduit ? (root.mode === "counters" ? -0.5 : 0.8) : 0   // knocked about, each its own way
     }
@@ -43,17 +43,17 @@ Item {
         layer.enabled: spine.tilt !== 0
         layer.smooth: true
         layer.sourceRect: Qt.rect(-2, -2, width + 4, height + 4)   // a clear rim, so the edge itself is filtered
-        readonly property int housing: Theme.conduit ? spine.spine + spine.hang + spine.padding : 0
+        readonly property int housing: Theme.panels ? spine.spine + spine.hang + spine.padding : 0
 
         anchors {
             top: parent.top
             bottom: parent.bottom
-            left: root.mirrored || Theme.conduit ? parent.left : spine.right
-            right: !root.mirrored || Theme.conduit ? parent.right : spine.left
-            leftMargin: Theme.conduit ? (root.mirrored ? 2 * spine.padding : housing) : spine.padding
-            rightMargin: Theme.conduit ? (root.mirrored ? housing : 2 * spine.padding) : spine.padding
-            topMargin: Theme.conduit ? spine.padding : 0
-            bottomMargin: Theme.conduit ? spine.padding : 0
+            left: root.mirrored || Theme.panels ? parent.left : spine.right
+            right: !root.mirrored || Theme.panels ? parent.right : spine.left
+            leftMargin: Theme.panels ? (root.mirrored ? 2 * spine.padding : housing) : spine.padding
+            rightMargin: Theme.panels ? (root.mirrored ? housing : 2 * spine.padding) : spine.padding
+            topMargin: Theme.panels ? spine.padding : 0
+            bottomMargin: Theme.panels ? spine.padding : 0
         }
         clip: true
         sourceComponent: root.mode === "counters" ? counters : procs

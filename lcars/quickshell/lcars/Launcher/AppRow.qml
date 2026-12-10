@@ -21,7 +21,7 @@ Rectangle {
     readonly property int padding: Theme.geometry("h") / 2
     readonly property int iconSize: 32
     readonly property int nameSize: 22
-    readonly property bool plate: Theme.conduit
+    readonly property bool plate: Theme.plates
     readonly property color tint: Theme.role("focus")
     readonly property color textColor: !selected ? Theme.role("text_label") : plate ? Qt.lighter(tint, 1.2) : Theme.role("text_on_color")
 

@@ -133,17 +133,17 @@ CardOverlay {
             y: root.gridY + Math.floor(index / root.columns) * (root.pillHeight + root.grout)
             width: root.columnWidth(index % root.columns)
             height: root.pillHeight
-            // Conduit themes: square cells, today a lit plate.
-            radius: Theme.conduit ? 2 : height / 2
-            color: !isToday ? (Theme.conduit ? "transparent" : Theme.color("black"))
-                 : Theme.conduit ? Qt.rgba(Theme.role("focus").r * 0.3, Theme.role("focus").g * 0.3, Theme.role("focus").b * 0.3, 1) : Theme.role("focus")
-            border.width: Theme.conduit ? (modelData.inMonth ? 1 : 0) : modelData.inMonth && !isToday ? Theme.geometry("border") : 0
-            border.color: Theme.conduit && isToday ? Theme.role("focus") : Theme.role("inactive")
+            // Themes with plates: square cells, today a lit plate.
+            radius: Theme.plates ? 2 : height / 2
+            color: !isToday ? (Theme.plates ? "transparent" : Theme.color("black"))
+                 : Theme.plates ? Qt.rgba(Theme.role("focus").r * 0.3, Theme.role("focus").g * 0.3, Theme.role("focus").b * 0.3, 1) : Theme.role("focus")
+            border.width: Theme.plates ? (modelData.inMonth ? 1 : 0) : modelData.inMonth && !isToday ? Theme.geometry("border") : 0
+            border.color: Theme.plates && isToday ? Theme.role("focus") : Theme.role("inactive")
 
             PopupText {
                 anchors.centerIn: parent
                 text: day.modelData.day
-                color: day.isToday ? (Theme.conduit ? Qt.lighter(Theme.role("focus"), 1.2) : Theme.role("text_on_color")) : day.modelData.inMonth ? Theme.color("almond") : Theme.role("text_dim")
+                color: day.isToday ? (Theme.plates ? Qt.lighter(Theme.role("focus"), 1.2) : Theme.role("text_on_color")) : day.modelData.inMonth ? Theme.color("almond") : Theme.role("text_dim")
             }
         }
     }

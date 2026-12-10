@@ -6,7 +6,7 @@ import "Format.js" as Format
 
 // Stardate; clicked() is emitted by Block and wired by the left frame.
 Block {
-    label: "Stardate " + Format.stardate(clock.date)
+    label: Theme.label("stardate", "Stardate") + " " + Format.stardate(clock.date)
     implicitHeight: Theme.geometry("h")
 
     SystemClock {

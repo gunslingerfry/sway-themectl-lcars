@@ -339,7 +339,7 @@ CardOverlay {
                                 }
                                 width: chipText.implicitWidth + 2 * root.grout
                                 height: root.lineHeight - 2
-                                radius: Theme.conduit ? 2 : height / 2
+                                radius: Theme.plates ? 2 : height / 2
                                 color: "transparent"
                                 border.width: line.waits ? 1 : 0
                                 border.color: line.toned ? line.tone : "transparent"

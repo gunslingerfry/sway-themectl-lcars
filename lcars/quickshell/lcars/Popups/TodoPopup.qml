@@ -195,7 +195,7 @@ CardOverlay {
                     width: parent.width - root.grout
                     height: 20
                     visible: tag.on || row.hot
-                    radius: Theme.conduit ? 2 : height / 2
+                    radius: Theme.plates ? 2 : height / 2
                     color: tag.containsMouse ? Theme.color("black") : "transparent"
                     border.width: 1
                     border.color: tag.containsMouse || !row.hot ? Theme.role("focus") : Theme.role("text_on_color")

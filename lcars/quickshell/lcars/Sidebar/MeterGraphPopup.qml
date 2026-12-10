@@ -261,9 +261,9 @@ PanelWindow {
 
                     width: titleText.implicitWidth + root.pillHeight
                     height: root.pillHeight
-                    radius: Theme.conduit ? 2 : height / 2
-                    color: Theme.conduit ? Qt.rgba(Theme.role("focus").r * 0.14, Theme.role("focus").g * 0.14, Theme.role("focus").b * 0.14, 1) : Theme.role("focus")
-                    border.width: Theme.conduit ? 1 : 0
+                    radius: Theme.plates ? 2 : height / 2
+                    color: Theme.plates ? Qt.rgba(Theme.role("focus").r * 0.14, Theme.role("focus").g * 0.14, Theme.role("focus").b * 0.14, 1) : Theme.role("focus")
+                    border.width: Theme.plates ? 1 : 0
                     border.color: Theme.role("focus")
 
                     Text {
@@ -271,7 +271,7 @@ PanelWindow {
 
                         anchors.centerIn: parent
                         text: Theme.relabel(root.metric.name) + " · " + root.minutes + " MIN" + (root.withCores ? " · " + root.coreLabel : "")
-                        color: Theme.conduit ? Qt.lighter(Theme.role("focus"), 1.2) : Theme.role("text_on_color")
+                        color: Theme.plates ? Qt.lighter(Theme.role("focus"), 1.2) : Theme.role("text_on_color")
                         font.family: Theme.displayFamily
                         font.hintingPreference: Font.PreferFullHinting
                         font.pixelSize: root.textSize
@@ -330,9 +330,9 @@ PanelWindow {
                     y: root.fanTitleY
                     width: fanTitle.implicitWidth + root.pillHeight
                     height: root.pillHeight
-                    radius: Theme.conduit ? 2 : height / 2
-                    color: Theme.conduit ? Qt.rgba(Theme.role("focus").r * 0.14, Theme.role("focus").g * 0.14, Theme.role("focus").b * 0.14, 1) : Theme.role("focus")
-                    border.width: Theme.conduit ? 1 : 0
+                    radius: Theme.plates ? 2 : height / 2
+                    color: Theme.plates ? Qt.rgba(Theme.role("focus").r * 0.14, Theme.role("focus").g * 0.14, Theme.role("focus").b * 0.14, 1) : Theme.role("focus")
+                    border.width: Theme.plates ? 1 : 0
                     border.color: Theme.role("focus")
 
                     Text {
@@ -340,7 +340,7 @@ PanelWindow {
 
                         anchors.centerIn: parent
                         text: root.fan ? root.fan.label + " · " + root.fan.value + " RPM" : ""
-                        color: Theme.conduit ? Qt.lighter(Theme.role("focus"), 1.2) : Theme.role("text_on_color")
+                        color: Theme.plates ? Qt.lighter(Theme.role("focus"), 1.2) : Theme.role("text_on_color")
                         font.family: Theme.displayFamily
                         font.hintingPreference: Font.PreferFullHinting
                         font.pixelSize: root.textSize

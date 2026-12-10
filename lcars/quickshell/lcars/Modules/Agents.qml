@@ -178,7 +178,7 @@ Block {
                 readonly property bool toned: tone !== ""
                 // On a toned line: dark letters on the colour, or in a conduit theme the
                 // colour's own light on a dark plate. Elsewhere the block's ink.
-                readonly property color ink: !toned ? Theme.blockInk : Theme.conduit ? Qt.lighter(tone, 1.2) : Theme.role("text_on_color")
+                readonly property color ink: !toned ? Theme.blockInk : Theme.plates ? Qt.lighter(tone, 1.2) : Theme.role("text_on_color")
 
                 width: parent.width
                 height: root.rowHeight
@@ -190,10 +190,10 @@ Block {
                         topMargin: 1
                         bottomMargin: 1
                     }
-                    radius: Theme.conduit ? 2 : height / 2
+                    radius: Theme.plates ? 2 : height / 2
                     opacity: row.session !== null && row.session.state === "waiting" && !root.beat ? 0.4 : 1
-                    color: !row.toned ? "transparent" : Theme.conduit ? Qt.rgba(Qt.lighter(row.tone, 1).r * 0.16, Qt.lighter(row.tone, 1).g * 0.16, Qt.lighter(row.tone, 1).b * 0.16, 1) : row.tone
-                    border.width: Theme.conduit ? 1 : 0
+                    color: !row.toned ? "transparent" : Theme.plates ? Qt.rgba(Qt.lighter(row.tone, 1).r * 0.16, Qt.lighter(row.tone, 1).g * 0.16, Qt.lighter(row.tone, 1).b * 0.16, 1) : row.tone
+                    border.width: Theme.plates ? 1 : 0
                     border.color: row.toned ? row.tone : "transparent"
                 }
 

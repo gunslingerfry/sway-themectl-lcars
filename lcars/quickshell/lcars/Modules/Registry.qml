@@ -13,6 +13,6 @@ Block {
 
     ElidedLabel {
         mirrored: !root.mirrored
-        text: [root.screen.width + "×" + root.screen.height, "Sector 001"].join(" · ")
+        text: [root.screen.width + "×" + root.screen.height, Theme.label("sector", "Sector 001")].join(" · ")
     }
 }

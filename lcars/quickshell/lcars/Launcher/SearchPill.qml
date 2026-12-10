@@ -2,7 +2,7 @@ import QtQuick
 import ".."
 
 // Butterscotch pill holding a black prompt and the entry field. Navigation keys are reported, not handled.
-// In a conduit theme it is a plate instead: square, dark, outlined, and lettered in its colour.
+// In a theme with plates (Theme.plates) it is a plate instead: square, dark, outlined, and lettered in its colour.
 // The entry field exists only while `active`: a TextInput sets the pointer cursor, and Quickshell 0.3 aborts
 // at exit when it tears down an item that was the last cursor owner of a window (QPixmap after QGuiApplication).
 Rectangle {
@@ -23,9 +23,9 @@ Rectangle {
     }
 
     implicitHeight: Theme.geometry("pill_h")
-    radius: Theme.conduit ? 2 : height / 2
-    color: Theme.conduit ? Qt.rgba(tint.r * 0.14, tint.g * 0.14, tint.b * 0.14, 1) : tint
-    border.width: Theme.conduit ? 1 : 0
+    radius: Theme.plates ? 2 : height / 2
+    color: Theme.plates ? Qt.rgba(tint.r * 0.14, tint.g * 0.14, tint.b * 0.14, 1) : tint
+    border.width: Theme.plates ? 1 : 0
     border.color: tint
 
     Text {
@@ -37,7 +37,7 @@ Rectangle {
             verticalCenter: parent.verticalCenter
         }
         text: root.prompt
-        color: Theme.conduit ? Qt.lighter(root.tint, 1.2) : Theme.role("text_on_color")
+        color: Theme.plates ? Qt.lighter(root.tint, 1.2) : Theme.role("text_on_color")
         font.family: Theme.displayFamily
         font.hintingPreference: Font.PreferFullHinting
         font.pixelSize: Theme.font("size_label")
@@ -55,9 +55,9 @@ Rectangle {
             bottom: parent.bottom
             margins: root.inset
         }
-        radius: Theme.conduit ? 0 : height / 2
+        radius: Theme.plates ? 0 : height / 2
         color: Theme.color("black")
-        border.width: Theme.conduit ? 1 : 0
+        border.width: Theme.plates ? 1 : 0
         border.color: Qt.darker(root.tint, 2)
         clip: true
 
