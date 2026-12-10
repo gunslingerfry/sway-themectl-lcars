@@ -30,7 +30,7 @@ Each variant directory holds a `VARIANT-NOTES.md` with its palette, the contrast
 - The meters are ring gauges with the reading beside them, and bars are rows of tick marks.
 - A block in alarm turns orange-red and fills with diagonal hatching.
 - The swept elbows are two hairlines meeting in an arc.
-- The wallpaper is a contour-line survey with a reticle ring, in place of a ship.
+- The wallpaper is a contour-line survey with a reticle ring, in place of a ship. It stands as tall as the screen and fills one of any shape up to 2.6:1.
 - The labels are set in Michroma, which the theme carries (`hairline/fonts/`, under the SIL Open Font License) and links into `~/.local/share/fonts/hairline/` while it is applied.
 
 The login screen is not redrawn yet: under `hairline` it is the LCARS one in this theme's colours. How a theme replaces the frame's drawing is in [Working on the set](development.md#a-theme-that-draws-the-frame-its-own-way).

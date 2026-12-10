@@ -6,10 +6,11 @@ Usage: render-ship.py GENERATED_DIR
 Reads GENERATED_DIR/theme.json. `wallpaper.ship` names a drawing: ships/draw-<name>.py beside this
 script, which prints an SVG and takes --line, --accent, and --pale colours. Those come from the
 roles frame_primary, focus, and text_body unless `wallpaper.ship_line`, `ship_accent`, or
-`ship_pale` names another role or gives a #rrggbb value. A theme that names no ship gets none, and
-a ship.png left by an earlier build is removed. Exits non-zero, leaving any existing ship.png
-alone, if theme.json is unreadable, the drawing is unknown, a colour does not resolve, or the
-drawing or rsvg-convert fails.
+`ship_pale` names another role or gives a #rrggbb value. The image has the drawing's own size
+unless `wallpaper.ship_pixels` gives its height in pixels, for a drawing shown larger than it is
+drawn. A theme that names no ship gets none, and a ship.png left by an earlier build is removed.
+Exits non-zero, leaving any existing ship.png alone, if theme.json is unreadable, the drawing is
+unknown, a colour or `ship_pixels` does not resolve, or the drawing or rsvg-convert fails.
 """
 import json
 import os
@@ -20,6 +21,7 @@ import tempfile
 from pathlib import Path
 
 DEFAULT_ROLES = {"line": "frame_primary", "accent": "focus", "pale": "text_body"}
+PIXELS = range(64, 4321)        # the heights `ship_pixels` may ask for
 OUTPUT = "ship.png"
 
 
@@ -66,11 +68,15 @@ def main():
     command = [sys.executable, "-I", str(drawing)]
     for part in DEFAULT_ROLES:
         command += ["--" + part, colour_for(tokens, part)]
+    pixels = tokens.get("wallpaper", {}).get("ship_pixels")
+    if pixels is not None and (isinstance(pixels, bool) or not isinstance(pixels, int) or pixels not in PIXELS):
+        fail(f"ship_pixels: {pixels!r} is not a whole number from {PIXELS.start} to {PIXELS.stop - 1}")
+    size = [] if pixels is None else ["--height", str(pixels), "--keep-aspect-ratio"]
     svg = run(command, f"drawing '{name}'")
     handle, scratch = tempfile.mkstemp(prefix=OUTPUT + ".", dir=generated)
     os.close(handle)
     try:
-        run(["rsvg-convert", "--format", "png", "--output", scratch], "rsvg-convert", input=svg)
+        run(["rsvg-convert", "--format", "png", *size, "--output", scratch], "rsvg-convert", input=svg)
         os.chmod(scratch, 0o644)
         os.replace(scratch, output)
     finally:

@@ -6,6 +6,7 @@ The cases that produce an image need rsvg-convert, as the build does, and are sk
 
 import json
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -61,6 +62,15 @@ class RenderShip(unittest.TestCase):
         self.assertNotEqual(usual, by_role)
         self.assertEqual(by_role, by_value)
 
+    @NEEDS_RSVG
+    def test_ship_pixels_sets_the_height_of_the_image(self):
+        self.render({"ship": "shuttlecraft"})
+        own = struct.unpack(">II", self.ship.read_bytes()[16:24])
+        self.render({"ship": "shuttlecraft", "ship_pixels": 300})
+        width, height = struct.unpack(">II", self.ship.read_bytes()[16:24])
+        self.assertEqual(height, 300)
+        self.assertAlmostEqual(width / height, own[0] / own[1], places=1)
+
     def test_theme_without_a_ship_loses_a_stale_image(self):
         for wallpaper in (None, {}, {"ship": ""}):
             with self.subTest(wallpaper=wallpaper):
@@ -75,6 +85,8 @@ class RenderShip(unittest.TestCase):
             "name outside ships/": ({"ship": "../render-ship"}, "no drawing for ship"),
             "unknown role": ({"ship": "shuttlecraft", "ship_line": "no_such_role"}, "ship_line"),
             "malformed colour": ({"ship": "shuttlecraft", "ship_pale": "#12"}, "ship_pale"),
+            "height that is no number": ({"ship": "shuttlecraft", "ship_pixels": "tall"}, "ship_pixels"),
+            "height out of range": ({"ship": "shuttlecraft", "ship_pixels": 20000}, "ship_pixels"),
         }
         for label, (wallpaper, message) in cases.items():
             with self.subTest(label):

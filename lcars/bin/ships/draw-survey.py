@@ -1,24 +1,28 @@
 #!/usr/bin/env python3
 """Draw a terrain survey as an SVG on stdout: contour lines over a made-up landscape, a thin
-reticle ring over one hill, tick scales along two edges, and a bracket at each corner.
+reticle ring over one hill, and a tick scale along the bottom.
 
 Usage: draw-survey.py [--line COLOR] [--accent COLOR] [--pale COLOR] > survey.svg
 
---line is the contours and scales, --accent the reticle, --pale the spot heights. The 1800x1000
-canvas has a transparent background and no text; the contours fade out towards its edges. The
-landscape comes from a fixed seed, so the SVG is the same on every run.
+--line is the contours and the scale, --accent the reticle, --pale the spot heights. The 2600x1000
+canvas has a transparent background and no text. It is a field, not an object: made to stand as
+tall as the screen (`ship_height` 1) and lose its two ends beyond the screen's sides, so the
+reticle and the scale keep to the middle 1600 px, which a screen as narrow as 16:10 still shows.
+The contours fade out at the two ends, for a screen wider than the canvas. The landscape comes
+from a fixed seed, so the SVG is the same on every run.
 """
 import argparse
 import math
 import random
 import re
 
-WIDTH, HEIGHT = 1800, 1000
+WIDTH, HEIGHT = 2600, 1000
 STEP = 8                        # grid pitch the contours are traced on, px
 LEVELS = 22                     # contour lines between the lowest and highest ground
 INDEX_EVERY = 5                 # every fifth contour is an index contour, drawn heavier
-RETICLE = (1035.0, 430.0, 190.0)    # centre x, centre y, radius
-MARGIN = 60                     # the corner brackets and scales stand this far in
+RETICLE = (1440.0, 430.0, 150.0)    # centre x, centre y, radius
+MARGIN = 60                     # the scale stands this far above the bottom edge
+SCALE = 1200                    # its length, centred
 
 
 def colour(text):
@@ -31,8 +35,8 @@ def landscape(seed=4211):
     """The ground: a few hills and hollows, and a gentle swell across it, as a function of px."""
     rng = random.Random(seed)
     bumps = []
-    for _ in range(11):
-        bumps.append((rng.uniform(0.1, 1.7), rng.uniform(0.1, 0.9),
+    for _ in range(16):
+        bumps.append((rng.uniform(0.1, WIDTH / HEIGHT - 0.1), rng.uniform(0.1, 0.9),
                       rng.uniform(0.07, 0.26), rng.uniform(-0.55, 1.0)))
     bumps.append((RETICLE[0] / HEIGHT, RETICLE[1] / HEIGHT, 0.12, 1.1))     # the surveyed hill
     # Rough ground: waves in random directions, each octave finer and fainter than the last.
@@ -44,7 +48,7 @@ def landscape(seed=4211):
 
     def height(x, y):
         u, v = x / HEIGHT, y / HEIGHT
-        h = 0.12 * u
+        h = 0.08 * u
         for f, cu, cv, phase, a in waves:
             h += a * math.sin(f * (u * cu + v * cv) + phase)
         for cx, cy, s, a in bumps:
@@ -154,25 +158,13 @@ def reticle():
 
 
 def scales():
-    """A tick scale along the bottom and one down the left, and a bracket at each corner."""
-    parts = []
+    """A tick scale along the bottom, centred."""
     y = HEIGHT - MARGIN
-    x0, x1 = MARGIN + 40, WIDTH - MARGIN - 40
-    parts.append('<path d="M%d %dL%d %d" stroke-opacity="0.5"/>' % (x0, y, x1, y))
+    x0, x1 = (WIDTH - SCALE) // 2, (WIDTH + SCALE) // 2
+    parts = ['<path d="M%d %dL%d %d" stroke-opacity="0.5"/>' % (x0, y, x1, y)]
     for n, x in enumerate(range(x0, x1 + 1, 20)):
         length = 12 if n % 10 == 0 else 7 if n % 5 == 0 else 4
         parts.append('<path d="M%d %dL%d %d"/>' % (x, y, x, y - length))
-    x = MARGIN
-    y0, y1 = MARGIN + 40, HEIGHT - MARGIN - 40
-    parts.append('<path d="M%d %dL%d %d" stroke-opacity="0.5"/>' % (x, y0, x, y1))
-    for n, y in enumerate(range(y0, y1 + 1, 20)):
-        length = 12 if n % 10 == 0 else 7 if n % 5 == 0 else 4
-        parts.append('<path d="M%d %dL%d %d"/>' % (x, y, x + length, y))
-    arm = 26
-    for cx, sx in ((MARGIN - 20, 1), (WIDTH - MARGIN + 20, -1)):
-        for cy, sy in ((MARGIN - 20, 1), (HEIGHT - MARGIN + 20, -1)):
-            parts.append('<path d="M%d %dL%d %dL%d %d" stroke-width="2"/>'
-                         % (cx + sx * arm, cy, cx, cy, cx, cy + sy * arm))
     return parts
 
 
@@ -180,9 +172,10 @@ def draw(line, accent, pale):
     height, peaks = landscape()
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">'
            % (WIDTH, HEIGHT, WIDTH, HEIGHT), "<defs>",
-           '<radialGradient id="fade" cx="0.5" cy="0.5" r="0.5">'
-           '<stop offset="0.55" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/>'
-           "</radialGradient>",
+           '<linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">'
+           '<stop offset="0" stop-color="#000000"/><stop offset="0.05" stop-color="#ffffff"/>'
+           '<stop offset="0.95" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/>'
+           "</linearGradient>",
            '<mask id="edge" maskUnits="userSpaceOnUse" x="0" y="0" width="%d" height="%d">'
            '<rect width="%d" height="%d" fill="url(#fade)"/></mask>' % (WIDTH, HEIGHT, WIDTH, HEIGHT),
            "</defs>"]
@@ -192,8 +185,8 @@ def draw(line, accent, pale):
         target = index if (k + 1) % INDEX_EVERY == 0 else plain
         target += [polyline(p) for p in level if len(p) > 2]
     out.append('<g mask="url(#edge)" fill="none" stroke="%s" stroke-linejoin="round">' % line)
-    out.append('<path stroke-width="0.8" stroke-opacity="0.26" d="%s"/>' % "".join(plain))
-    out.append('<path stroke-width="1.3" stroke-opacity="0.5" d="%s"/>' % "".join(index))
+    out.append('<path stroke-width="0.6" stroke-opacity="0.3" d="%s"/>' % "".join(plain))
+    out.append('<path stroke-width="1" stroke-opacity="0.5" d="%s"/>' % "".join(index))
     out.append("</g>")
 
     out.append('<g fill="none" stroke="%s" stroke-width="1" stroke-opacity="0.55">' % line)
