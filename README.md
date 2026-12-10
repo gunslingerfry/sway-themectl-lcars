@@ -1,6 +1,6 @@
 # lcars
 
-Ten LCARS desktop themes for [sway-themectl](https://gitlab.com/slop-machine/sway-themectl/sway-themectl), with a Quickshell frame, a lock screen, a notification server, a launcher, and a login screen.
+Ten LCARS desktop themes, and one drawn in thin lines, for [sway-themectl](https://gitlab.com/slop-machine/sway-themectl/sway-themectl), with a Quickshell frame, a lock screen, a notification server, a launcher, and a login screen.
 
 ![The lcars theme on one screen: the frame, its sidebar blocks, and the ship in the wallpaper](pictures/lcars.jpg)
 
@@ -28,7 +28,7 @@ sway-themectl apply lcars                # and lcars-borg, lcars-voyager, ... to
 ## Documentation
 
 - [Install](docs/install.md): what the set needs, putting it in place, hooking it into sway, and the first apply.
-- [The themes](docs/themes.md): the ten themes.
+- [The themes](docs/themes.md): the eleven themes.
 - [Make it yours](docs/make-it-yours.md): your own tokens, sidebar layout, buttons, and tray rules, kept apart from the set.
 - [Blocks](docs/blocks.md): the sidebar's blocks, their cards, the todo and agents blocks, and readouts and blocks of your own.
 - [Features](docs/features.md): effects, the launcher, screenshots and recording, the lock and login screens, and colours for other programs.

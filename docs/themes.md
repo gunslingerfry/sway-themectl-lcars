@@ -1,8 +1,8 @@
 # The themes
 
-The ten themes and what sets each apart.
+The eleven themes and what sets each apart: ten LCARS themes, and `hairline`, which draws the same frame another way.
 
-![All ten themes, each on one screen](../pictures/themes.jpg)
+![The ten LCARS themes, each on one screen](../pictures/themes.jpg)
 
 | Theme | What it looks like | Ship on the wallpaper |
 |---|---|---|
@@ -20,5 +20,19 @@ The ten themes and what sets each apart.
 Each variant directory holds a `VARIANT-NOTES.md` with its palette, the contrast of each colour, and where the colours came from.
 
 ![The lcars-borg theme: exposed ductwork, bare screens, and the cube in the wallpaper](../pictures/lcars-borg.jpg)
+
+## hairline
+
+![The hairline theme: outlined panels with corner brackets, ring gauges, and a contour-line survey in the wallpaper](../pictures/hairline.jpg)
+
+`hairline` is the same frame, with the same blocks, cards, launcher, notifications, and lock screen, drawn as thin outlined panels with corner brackets in place of solid blocks. It is in the manner of the instrument screens of science-fiction films, in pale cyan and cream on near-black with one orange-red accent.
+
+- The meters are ring gauges with the reading beside them, and bars are rows of tick marks.
+- A block in alarm turns orange-red and fills with diagonal hatching.
+- The swept elbows are two hairlines meeting in an arc.
+- The wallpaper is a contour-line survey with a reticle ring, in place of a ship.
+- The labels are set in Michroma, which the theme carries (`hairline/fonts/`, under the SIL Open Font License) and links into `~/.local/share/fonts/hairline/` while it is applied.
+
+The login screen is not redrawn yet: under `hairline` it is the LCARS one in this theme's colours. How a theme replaces the frame's drawing is in [Working on the set](development.md#a-theme-that-draws-the-frame-its-own-way).
 
 The pictures on this page were taken on one 1920×1080 screen, with a made-up host name, Greenwich for the weather, and one readout block added.

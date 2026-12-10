@@ -1,0 +1,94 @@
+import QtQuick
+import "../Frame"
+import ".."
+
+// Hairline theme: one gauge cell, a ring gauge on the side away from the label, the meter's NAME
+// as the label in the bottom corner, and the reading in the display face beside the ring,
+// centred on it. A cell too short for a ring shows a tick bar along
+// its top instead. level is 0..100, or NaN for no reading: an empty ring that raises no alarm.
+// The block turns warning past warnAt and urgent past critAt: above them while `rising`, below
+// them otherwise, for a gauge where low is bad.
+// Keeps the members of lcars/Sidebar/MeterCell.qml; its implicit height grows to `hairline.ring`.
+Block {
+    id: root
+
+    property color baseFill
+    property string name
+    property string reading
+    property real level: 0
+    property real warnAt: 70
+    property real critAt: 90
+    property bool rising: true
+    readonly property int meterHeight: 12
+    readonly property real fraction: isFinite(level) ? Math.max(0, Math.min(1, level / 100)) : 0
+
+    FontMetrics {
+        id: labelMetrics
+
+        font.family: Theme.lookup("hairline", "label_font", Theme.displayFamily)
+        font.hintingPreference: Font.PreferFullHinting
+        font.pixelSize: root.labelSize
+    }
+
+    label: Theme.relabel(name)
+    // A NaN threshold never trips, and a NaN level trips none.
+    fill: (rising ? level > critAt : level < critAt) ? Theme.role("urgent")
+        : (rising ? level > warnAt : level < warnAt) ? Theme.role("warning") : baseFill
+    // At least the base's height, and tall enough for the theme's ring.
+    implicitHeight: Math.max(2 * padding + meterHeight + labelMetrics.height, 2 * padding + Theme.lookup("hairline", "ring", 54))
+
+    Item {
+        id: gauge
+
+        readonly property int ring: Math.min(root.height - 2 * root.padding, Math.floor(root.width / 2), Theme.lookup("hairline", "ring_max", 60))
+        readonly property bool fits: ring >= 24
+
+        anchors.fill: parent
+
+        RingGauge {
+            visible: gauge.fits
+            x: root.mirrored ? parent.width - width - root.padding : root.padding
+            y: root.padding
+            width: gauge.ring
+            height: gauge.ring
+            fraction: isFinite(root.level) ? root.fraction : NaN
+            warnAt: root.warnAt / 100
+            critAt: root.critAt / 100
+            rising: root.rising
+            tone: root.tone
+        }
+
+        Text {
+            visible: gauge.fits
+            x: root.mirrored ? root.padding : gauge.ring + 2 * root.padding
+            width: parent.width - gauge.ring - 3 * root.padding
+            y: root.padding + (gauge.ring - height) / 2
+            text: root.reading
+            textFormat: Text.PlainText
+            horizontalAlignment: root.mirrored ? Text.AlignRight : Text.AlignLeft
+            color: root.tone
+            font.family: Theme.displayFamily
+            font.pixelSize: Theme.lookup("hairline", "reading_size", 22)
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 12
+            elide: Text.ElideRight
+        }
+
+        // The tick bar stands in only where the cell is too short for a ring, so it is not built otherwise.
+        Loader {
+            active: !gauge.fits
+            x: root.padding
+            y: root.padding
+            width: parent.width - 2 * root.padding
+            height: root.meterHeight
+
+            sourceComponent: SegmentMeter {
+                fraction: root.fraction
+                warnAt: root.warnAt / 100
+                critAt: root.critAt / 100
+                rising: root.rising
+                lit: root.tone
+            }
+        }
+    }
+}

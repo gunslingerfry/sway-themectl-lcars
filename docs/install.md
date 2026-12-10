@@ -83,7 +83,7 @@ sway-themectl list
 sway-themectl check lcars
 ```
 
-`list` shows all ten themes as `lcars/<theme>`. A bare name such as `lcars-borg` works while no other set has a theme of that name.
+`list` shows all eleven themes as `lcars/<theme>`. A bare name such as `lcars-borg` works while no other set has a theme of that name.
 
 If you have used Quickshell before, look at the last line of `check`. Quickshell takes a `shell.qml` that lies directly in `~/.config/quickshell` for its only configuration, and then finds neither of the two named ones the set links beside it: the frame never appears, and its log says `Could not find "lcars" config directory`. `check` reports such a file as `in the way`. `apply` renames it to `shell.qml.bak`, and `sway-themectl rollback` puts it back.
 

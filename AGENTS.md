@@ -1,6 +1,6 @@
 # For agents working in this repository
 
-This is a theme set for sway-themectl: `lcars` and nine themes that extend it. Each theme is a directory with a `theme.toml`. The set's templates are in `templates/`, the desktop frame is QML for Quickshell under `lcars/quickshell/`, the helper scripts are in `lcars/bin/`, and the documentation is `README.md` and `docs/`.
+This is a theme set for sway-themectl: `lcars` and ten themes that extend it: nine LCARS variants that change tokens only, and `hairline`, which also replaces some of the frame's QML files (see docs/development.md). Each theme is a directory with a `theme.toml`. The set's templates are in `templates/`, the desktop frame is QML for Quickshell under `lcars/quickshell/`, the helper scripts are in `lcars/bin/`, and the documentation is `README.md` and `docs/`.
 
 ## Run the tests
 

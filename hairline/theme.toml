@@ -1,0 +1,39 @@
+schema = 1
+name = "hairline"
+description = "Thin outlined panels with corner brackets and ring gauges, pale cyan and cream lines on near-black with one orange-red accent."
+extends = "lcars"
+
+# The lettering is Michroma, carried in fonts/ under its own licence (fonts/OFL.txt), and linked
+# into the user's font directory while this theme is applied.
+[[link]]
+src = "fonts/Michroma-Regular.ttf"
+dest = "~/.local/share/fonts/hairline/Michroma-Regular.ttf"
+
+# This theme replaces some of the frame's QML files, and a running shell keeps the files it loaded. So
+# the two shells are declared again with a start line that differs from the parent's (one inert
+# variable), which makes a switch to or from this theme stop them and start them afresh. Everything
+# else about them is the parent's.
+[[process]]
+name = "lcars-notify"
+start = ["env", "LCARS_DRAWING=hairline", "qs", "-c", "lcars-notify", "-n", "-d"]
+stop = ["qs", "kill", "-c", "lcars-notify"]
+alive = ["qs", "ipc", "-c", "lcars-notify", "show"]
+pid = ["sh", "-c", "qs list --all | awk '/Process ID/{pid=$3} index($0, \"/quickshell/lcars-notify/shell.qml\"){print pid; exit}'"]
+reload = ["qs", "ipc", "-c", "lcars-notify", "call", "theme", "reload"]
+
+[[process]]
+name = "lcars-shell"
+start = ["env", "LCARS_DRAWING=hairline", "qs", "-c", "lcars", "-n", "-d"]
+stop = ["qs", "kill", "-c", "lcars"]
+alive = ["qs", "ipc", "-c", "lcars", "show"]
+pid = ["sh", "-c", "qs list --all | awk '/Process ID/{pid=$3} index($0, \"/quickshell/lcars/shell.qml\"){print pid; exit}'"]
+reload = ["qs", "ipc", "-c", "lcars", "call", "theme", "reload"]
+
+# Build hooks run in this theme's own directory, which has no bin/ of its own, so they call the
+# parent's scripts by path.
+[build]
+post = [
+    ["bash", "../lcars/bin/render-wallpaper.sh", "generated"],
+    ["bash", "../lcars/bin/build-shaders.sh"],
+    ["sh", "-c", "mkdir -p sddm/lcars && exec bash ../lcars/bin/sync-sddm.sh"],
+]

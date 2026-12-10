@@ -46,7 +46,7 @@ class BuildEveryTheme(unittest.TestCase):
 
     def test_the_set_has_themes(self):
         self.assertIn("lcars", THEMES)
-        self.assertEqual(len(THEMES), 10)
+        self.assertEqual(len(THEMES), 11)
 
     def test_every_theme_builds_with_its_files(self):
         for theme in THEMES:

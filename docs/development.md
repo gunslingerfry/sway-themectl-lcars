@@ -56,6 +56,18 @@ python3 -I -m unittest discover -s tests
 PATH=/path/to/sway-themectl/bin:$PATH python3 -I -m unittest discover -s tests
 ```
 
+## A theme that draws the frame its own way
+
+A theme that extends `lcars` can replace any of the frame's QML files: a file at `<theme>/quickshell/lcars/Frame/Block.qml` is used in place of `lcars/quickshell/lcars/Frame/Block.qml`, for the whole frame, and every other file is the base's. The same holds under `quickshell/lcars-notify` and `quickshell/lcars-lock`. `hairline` is built this way.
+
+- **Keep the interface.** A replacement declares every property, signal, and function its base file declares, since the blocks and cards use them. Members that only Borg's pipes need stay as plain properties with the base's defaults.
+- **Keep where things go.** A block's label stays in its bottom outer corner and its content in the same place, because the blocks lay themselves out around them.
+- **New helper files** go in a directory with no `qmldir` (`Frame/`, `Sidebar/`, or a new subdirectory). A type added beside a `qmldir` is not found.
+- **Restart on a switch.** A running shell keeps the files it loaded. So the theme declares the `lcars-shell` and `lcars-notify` processes again with a start line that differs from the parent's, which makes a switch stop and start them. See `hairline/theme.toml`.
+- **Two base switches help.** `Theme.panels` (the `panels` geometry token) says blocks are outlined panels that hold their content, and `Theme.plates` (`plates`, on wherever `panels` is) says small shapes such as title tabs and day cells are outlined plates. Borg has both through `conduit`.
+
+Check a replacement in the hidden session after a switch in each direction, and again with a card open.
+
 ## To do
 
 Not built yet:

@@ -62,7 +62,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `relabel` | Renames a block's title, in capitals: `{ "CPU": "PROCESSING POWER" }`. `lcars-borg` uses this. |
 | `effects` | Starting values for the [effects](features.md#effects). |
 | `color`, `role`, `font`, `geometry` | The palette, the colour roles, the fonts and sizes, and the frame's measurements. Read `lcars/tokens.json` for the names. |
-| `wallpaper` | The ship. `ship` names a drawing: `enterprise-d`, `enterprise-d-dorsal`, `enterprise-e`, `phoenix`, `voyager`, `la-sirena`, `cerritos`, `deep-space-nine`, `shuttlecraft`, or `borg-cube`. `ship_height` is its height as a share of the screen's (0.42 in `lcars`; each variant sets its own), `ship_x` and `ship_y` its centre as shares of the right-hand screen (default 0.47 and 0.5), `ship_screens` is `left` (default), `right`, or `both`, and `ship_line`, `ship_accent`, and `ship_pale` name a role or give a `#rrggbb` colour. A theme with no `ship` shows stars only. |
+| `wallpaper` | The ship. `ship` names a drawing: `enterprise-d`, `enterprise-d-dorsal`, `enterprise-e`, `phoenix`, `voyager`, `la-sirena`, `cerritos`, `deep-space-nine`, `shuttlecraft`, `borg-cube`, or `survey` (a contour-line survey, not a ship). `ship_height` is its height as a share of the screen's (0.42 in `lcars`; each variant sets its own), `ship_x` and `ship_y` its centre as shares of the right-hand screen (default 0.47 and 0.5), `ship_screens` is `left` (default), `right`, or `both`, and `ship_line`, `ship_accent`, and `ship_pale` name a role or give a `#rrggbb` colour. A theme with no `ship` shows stars only. |
 
 ### The sidebar layout
 
