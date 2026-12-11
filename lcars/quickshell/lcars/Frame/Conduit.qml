@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import QtQuick.Shapes
 import ".."
+import "Later.js" as Later
 
 // Ductwork filling the item: a large duct that runs the whole length, a small duct beside it laid
 // in sections with flanged ends, and flex hoses that leave the large duct, run alongside it in a
@@ -58,8 +59,11 @@ Item {
         }
     }
 
-    onAlongChanged: Qt.callLater(locate)
-    Component.onCompleted: Qt.callLater(locate)
+    property bool gone: false     // being destroyed: a place found now would be thrown away
+
+    onAlongChanged: Qt.callLater(Later.locate, root)
+    Component.onCompleted: Qt.callLater(Later.locate, root)
+    Component.onDestruction: gone = true
 
     function whole(along) {
         return [{ "start": 0, "length": along, "openStart": false, "openEnd": false }];
