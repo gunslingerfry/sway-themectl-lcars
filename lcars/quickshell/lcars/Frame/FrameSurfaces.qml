@@ -62,6 +62,13 @@ Scope {
         }
     }
 
+    // Keeps this screen from going idle while AwakeState.on. sway honours an inhibitor only while its
+    // surface is mapped, so it sits on a probe, which stays mapped while the art is hidden.
+    IdleInhibitor {
+        window: down
+        enabled: AwakeState.on
+    }
+
     Probe {
         id: across
 

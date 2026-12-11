@@ -29,8 +29,8 @@ Singleton {
     readonly property var layouts: ["left", "right", "away"]
     readonly property var defaults: ({
         "left": ["meters", "net", "weather", "todo", "cascade:procs"],
-        "right": ["notify", "tray", "actions", "disks", "audio", "spectrum?", "cascade:counters"],
-        "away": ["battery", "notify", "audio", "meters", "net", "tray?", "actions?", "weather?", "disks?", "todo?", "cascade:procs?"]
+        "right": ["notify", "privacy", "tray", "actions", "disks", "audio", "spectrum?", "cascade:counters"],
+        "away": ["battery", "notify", "privacy", "audio", "meters", "net", "tray?", "actions?", "weather?", "disks?", "todo?", "cascade:procs?"]
     })
     property var reports: ({})   // layout -> the last fit report from its SideStack
     property string lastWritten: ""

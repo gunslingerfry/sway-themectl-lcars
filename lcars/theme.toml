@@ -51,6 +51,12 @@ note = "the agents block lists Claude Code's sessions with it; without it that b
 hint = "install Claude Code, or leave the block out of your layout"
 
 [[optional]]
+name = "systemctl"
+note = "the units block lists failed systemd units with it, through bin/lcars-units, which needs python3; without it that block is hidden"
+hint = "it comes with systemd; without systemd, leave the block out of your layout"
+packages = { arch = "systemd", debian = "systemd", ubuntu = "systemd", fedora = "systemd" }
+
+[[optional]]
 name = "qsb"
 test = ["sh", "-c", "command -v qsb >/dev/null || test -x \"${QSB:-/usr/lib/qt6/bin/qsb}\""]
 note = "the build compiles a shader again when its source has changed or your Qt cannot read the shipped copy; without it the frame uses the compiled copies the set ships"
@@ -145,7 +151,7 @@ packages = { arch = "noto-fonts-emoji", debian = "fonts-noto-color-emoji", ubunt
 
 [[optional]]
 name = "notify-send"
-note = "bin/lcars-record says where each recording was saved"
+note = "bin/lcars-record says where each recording was saved, and the timer block says when it is done"
 hint = "install libnotify"
 packages = { arch = "libnotify", debian = "libnotify-bin", ubuntu = "libnotify-bin", fedora = "libnotify" }
 

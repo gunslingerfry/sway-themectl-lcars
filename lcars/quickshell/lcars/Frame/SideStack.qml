@@ -26,6 +26,7 @@ Item {
     readonly property var catalog: ({
         "battery": { "source": "../Modules/Battery.qml", "color": "calm" },
         "notify": { "source": "../Modules/Notify.qml" },
+        "privacy": { "source": "../Modules/Privacy.qml", "color": "slotFill" },
         "audio": { "source": "../Modules/Audio.qml" },
         "bluetooth": { "source": "../Modules/Bluetooth.qml" },
         "spectrum": { "source": "../Modules/Spectrum.qml" },
@@ -37,6 +38,9 @@ Item {
         "disks": { "source": "../Modules/Disks.qml" },
         "todo": { "source": "../Modules/Todo.qml" },
         "agents": { "source": "../Modules/Agents.qml" },
+        "awake": { "source": "../Modules/Awake.qml", "color": "calm" },
+        "units": { "source": "../Modules/Units.qml", "color": "calm" },
+        "timer": { "source": "../Modules/Countdown.qml", "color": "calm" },
         "readout": { "source": "../Modules/Readout.qml", "argProperty": "key" },
         "cascade": { "source": "../Modules/Cascade.qml", "fills": true, "argProperty": "mode" }
     })

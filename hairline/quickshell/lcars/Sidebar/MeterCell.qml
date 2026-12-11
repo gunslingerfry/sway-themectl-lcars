@@ -49,8 +49,11 @@ Block {
     Item {
         id: gauge
 
-        readonly property int ring: Math.min(root.height - 2 * root.padding, Math.floor(root.width / 2), Theme.lookup("hairline", "ring_max", 60),
+        readonly property int most: Math.min(root.height - 2 * root.padding, Math.floor(root.width / 2), Theme.lookup("hairline", "ring_max", 60),
             Math.max(28, Math.floor(root.width - 3 * root.padding - widest.advanceWidth)))
+        // A ring that would reach over the label, as in a narrow cell with a short reading, stops above it.
+        readonly property int ring: most > root.width - 3 * root.padding - root.labelItem.width
+            ? Math.min(most, Math.floor(root.height - 2 * root.padding - root.labelHeight)) : most
         readonly property bool fits: ring >= 24
 
         anchors.fill: parent

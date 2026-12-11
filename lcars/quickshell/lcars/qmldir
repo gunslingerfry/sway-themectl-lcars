@@ -7,4 +7,6 @@ singleton Alert 1.0 Alert.qml
 singleton SystemStats 1.0 Sidebar/SystemStats.qml
 singleton Surge 1.0 Surge.qml
 singleton Menus 1.0 Menus.qml
+singleton AwakeState 1.0 AwakeState.qml
+singleton TimerState 1.0 TimerState.qml
 ProgramCheck 1.0 ProgramCheck.qml

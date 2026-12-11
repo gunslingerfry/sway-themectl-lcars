@@ -51,11 +51,14 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `weather` | The location of the weather block: `lat` and `lon` in decimal degrees as numbers, `label` (default WEATHER), and `unit`, `fahrenheit` (wind in mph, the default) or `celsius` (wind in km/h). Without a location the block asks for one and fetches nothing. Data comes from Open-Meteo, which needs no key, every 10 minutes. A failed fetch keeps the last good reading, and STALE appears after 30 minutes without one. |
 | `readouts` | Your own readouts. See [Your own readout block](blocks.md#your-own-readout-block). |
 | `todo.file` | The file that holds the todo block's list. See [The todo block](blocks.md#the-todo-block). |
+| `awake.limits` | The time limits a right click on the awake block steps through, in minutes, where 0 means until turned off. The default is `[0, 30, 60, 120]`. See [The awake block](blocks.md#the-awake-block). |
+| `timer.minutes` | The length a click on the timer block starts, in minutes. The default is 25. See [The timer block](blocks.md#the-timer-block). |
 | `sensors` | Names for the temperature and fan sensors on your machine. See [The sensor tables](#the-sensor-tables). |
 | `cursor` | `theme` and `size` of the mouse cursor. They reach your sway configuration as `$my_cursor` and `$my_cursor_size`, and the GTK settings files. The defaults are `default` and 24. |
 | `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
 | `recording.audio` | The sound a screen recording takes: `none` (the default), `mic`, `playing`, or `both`. See [Sound in a recording](features.md#launcher-menus-screenshots-and-recording). |
 | `agents` | For the agents block: `interval`, the seconds between its looks (default 5); `rows`, how many lines its list may take (default 6); `config_dirs`, other Claude Code configuration directories to ask; and `blink`, `false` to keep the line of a session that waits for you steady (default `true`). See [The agents block](blocks.md#the-agents-block). |
+| `units` | For the units block: `interval`, the seconds between its looks (default 60), and `ignore`, shell patterns for units it does not count. See [The units block](blocks.md#the-units-block). |
 | `popups.pinned_layer` | Where a pinned card sits: `top` (the default), above ordinary windows and below fullscreen ones, or `overlay`, above those too. See [Pinning a card](blocks.md#pinning-a-card). |
 | `notifications.history` | How many notifications the server saves, with their text, to bring back after a restart. The default is 100, and 0 saves none. The file is `~/.local/state/lcars/notify-history.json`. |
 | `labels` | Replaces frame text: `host` (the host name wherever it is shown; empty keeps the real one), `top_left`, `top_right`, `registry`, `locked`, and `recording` (the word on the recording clock). `"time": "unix"` shows seconds since the epoch in the clock corner, and as the clock of the lock screen and the login screen, in the mono face with no date line. |
@@ -77,8 +80,8 @@ The defaults are:
 | Layout | Blocks |
 |---|---|
 | `left` | `meters`, `net`, `weather`, `todo`, `cascade:procs` |
-| `right` | `notify`, `tray`, `actions`, `disks`, `audio`, `spectrum?`, `cascade:counters` |
-| `away` | `battery`, `notify`, `audio`, `meters`, `net`, `tray?`, `actions?`, `weather?`, `disks?`, `todo?`, `cascade:procs?` |
+| `right` | `notify`, `privacy`, `tray`, `actions`, `disks`, `audio`, `spectrum?`, `cascade:counters` |
+| `away` | `battery`, `notify`, `privacy`, `audio`, `meters`, `net`, `tray?`, `actions?`, `weather?`, `disks?`, `todo?`, `cascade:procs?` |
 
 A theme may ship layouts of its own: `hairline` puts the CPU and memory meters side by side. Your `modules.json` still wins over the theme's, layout by layout.
 

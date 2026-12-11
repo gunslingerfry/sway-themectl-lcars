@@ -45,6 +45,7 @@ With `shift`, the sidebars' colour order walks down each sidebar: every `shift_p
 - **Sound in a recording.** A recording has no sound unless the `recording.audio` token says which: `mic` is the default input, `playing` is what the default output is playing, and `both` is the two mixed, which is what recording both sides of a call needs. For `both`, the recorder makes an input that mixes the two for the length of the recording and removes it when the recording ends. It shows among your inputs meanwhile, never among your outputs, and it is fed by the input and the output that were the defaults when the recording began. Change a default mid-recording and the recording keeps the old device; unplug that device and its half of the recording goes silent. `playing` needs `pactl`; `both` needs PipeWire, with `pactl` and `pw-link`.
 
   The record button and `$recorder` both take the token, so one line in your overlay's `tokens.json` covers them: `"recording": { "audio": "both" }`, then `sway-themectl apply` again. `LCARS_RECORD_AUDIO`, with the same four values, overrides the token for one run. A key that records differently puts it in its binding: `bindsym $mod+r exec env LCARS_RECORD_AUDIO=mic $recorder`.
+- **Timer.** A countdown in the sidebar, worked by clicks, the wheel, or `qs ipc -c lcars call timer`. See [The timer block](blocks.md#the-timer-block).
 
 These can be driven from a shell as well:
 
@@ -75,6 +76,7 @@ The swaylock package normally provides it. The lock checks your password through
 - It is drawn in the active theme's forms, as the frame is: the same bars and elbows, or Borg's ducts and plates; the theme's clock, which under Borg is the epoch second; the light that sweeps the header, when that effect and `lockfx` are on; and the desktop's wallpaper with the theme's ship, dimmed so the clock stays readable. With the wallpaper effect `off` it shows neither.
 - `bin/lcars-lock.sh` starts the lock and returns once the compositor reports every output covered.
 - `swayidle` runs it after 770 seconds and before sleep, and switches the outputs off after 1070 seconds.
+- While the `awake` block is on, the idle lock and the screen-off wait; the lock before sleep does not. See [The awake block](blocks.md#the-awake-block).
 - `$lockman` (`bin/lcars-lockman.sh`) locks now, switches the outputs off after 300 seconds while locked, and stops that timer after the unlock. The timer needs `swayidle`; without it the lock works and the outputs stay on.
 - If the Quickshell lock is not secure within 3 seconds, `lcars-lock.sh` stops it and starts `swaylock -f` with `~/.config/swaylock/config`. A swaylock that is already running in this session is left alone. Without swaylock there is nothing to fall back to: `lcars-lock.sh` leaves a Quickshell lock that started as it is, says in a notification that the session may not be locked, or is not when nothing started, and exits 1.
 - Only the lockers of this sway session count: a swaylock or lock screen of another user, or of another session of yours, never stands in for this session's lock.

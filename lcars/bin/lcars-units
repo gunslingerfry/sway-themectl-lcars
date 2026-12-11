@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Print the failed units of systemd's system manager and of your user manager, as one JSON object.
+
+Usage: lcars-units [--ignore PATTERN]...
+
+For the units block. Asks `systemctl --failed` and `systemctl --user --failed`. A unit whose name
+matches a PATTERN, a shell pattern such as "foo@*.service", is left out and only counted, in
+either manager.
+
+The object:
+  systemctl  whether systemctl was found on PATH
+  system     what the system manager said: {"asked", "error", "units"}
+  user       what your user manager said, the same
+  ignored    how many failed units the patterns left out
+  count      how many failed units are left, both managers together
+
+In each manager's part, `asked` is false where it could not be asked: without systemctl, when
+systemctl fails, as it does without a bus to reach the manager, or when it does not answer
+within 10 seconds. `error` then says why, else it is "". `units` lists its failed units in
+systemctl's order, each {"name", "description"}, and is empty when it was not asked.
+Exits 0, or 2 on a wrong argument.
+"""
+
+import fnmatch
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+ASK = ["--failed", "--no-legend", "--plain", "--no-pager", "--full"]
+TIMEOUT = 10
+
+
+def parse(output: str) -> list[dict]:
+    """The units of `systemctl --failed --no-legend --plain`: UNIT LOAD ACTIVE SUB DESCRIPTION per line."""
+    units = []
+    for line in output.splitlines():
+        fields = line.split(None, 4)
+        if len(fields) < 4:
+            continue
+        units.append({"name": fields[0], "description": fields[4].strip() if len(fields) == 5 else ""})
+    return units
+
+
+def ask(systemctl: str, scope: list[str]) -> dict:
+    """One manager's failed units, or why it could not be asked."""
+    env = dict(os.environ, SYSTEMD_COLORS="0", SYSTEMD_PAGER="", SYSTEMD_URLIFY="0")
+    try:
+        done = subprocess.run([systemctl, *scope, *ASK], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              errors="replace", env=env, timeout=TIMEOUT, check=False)
+    except subprocess.TimeoutExpired:
+        return {"asked": False, "error": "no answer within %d s" % TIMEOUT, "units": []}
+    except OSError as error:
+        return {"asked": False, "error": error.strerror or str(error), "units": []}
+    if done.returncode != 0:
+        said = next((line.strip() for line in done.stderr.splitlines() if line.strip()), "")
+        return {"asked": False, "error": said[:200] or "systemctl exited %d" % done.returncode, "units": []}
+    return {"asked": True, "error": "", "units": parse(done.stdout)}
+
+
+def describe(patterns: list[str]) -> dict:
+    systemctl = shutil.which("systemctl")
+    told = {"systemctl": systemctl is not None, "ignored": 0, "count": 0}
+    for name, scope in (("system", []), ("user", ["--user"])):
+        if systemctl is None:
+            told[name] = {"asked": False, "error": "systemctl is not on PATH", "units": []}
+            continue
+        part = ask(systemctl, scope)
+        kept = [unit for unit in part["units"] if not any(fnmatch.fnmatchcase(unit["name"], p) for p in patterns)]
+        told["ignored"] += len(part["units"]) - len(kept)
+        told["count"] += len(kept)
+        told[name] = dict(part, units=kept)
+    return told
+
+
+def main(argv: list[str]) -> int:
+    args = argv[1:]
+    patterns = []
+    while args[:1] == ["--ignore"] and len(args) >= 2:
+        patterns.append(args[1])
+        args = args[2:]
+    if args:
+        print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
+        return 2
+    print(json.dumps(describe(patterns)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

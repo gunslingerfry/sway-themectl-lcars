@@ -10,6 +10,8 @@ ShellRoot {
 
     property bool frameVisible: true
     property string layout: "auto"
+    // Made at start, so the timer's IPC target is there and a saved run ends on time without a timer block.
+    readonly property var timer: TimerState
 
     function leftSurfaces() {
         return surfaces.instances.filter(s => s.isLeft);
@@ -259,6 +261,23 @@ ShellRoot {
             if (PopupState.isOpen("battery") || PopupState.blocks("battery").some(block => block.present)) {
                 PopupState.toggle("battery");
             }
+        }
+    }
+
+    // qs ipc -c lcars call units refresh: every units block asks again now. units get: what the
+    // newest one holds, the JSON of bin/lcars-units, or null without one. Here for the reason the
+    // meters target is.
+    IpcHandler {
+        target: "units"
+
+        function refresh(): string {
+            const blocks = PopupState.blocks("units");
+            blocks.forEach(block => block.refresh());
+            return blocks.length > 0 ? "" : "no units block";
+        }
+
+        function get(): string {
+            return JSON.stringify(PopupState.blocks("units")[0]?.told ?? null);
         }
     }
 

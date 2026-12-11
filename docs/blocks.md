@@ -15,13 +15,17 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `audio` | The default output. A click makes the next output the default and moves every stream to it. |
 | `spectrum` | A spectrum of what is playing. Hidden without `cava`, and while cava cannot run, for example without PipeWire; it is tried again every 30 seconds. |
 | `notify` | The unread notification count. Click it for the centre. |
+| `privacy` | What is using the microphone, a camera, or the screen, in the warning colour. Shown only while something is. See [The privacy block](#the-privacy-block). |
 | `tray` | Status-notifier icons. A right click opens an icon's menu. A submenu starts closed, and a click on its row opens and closes it. A menu taller than half the screen scrolls, and fades at the edge that hides rows. |
 | `actions` | The buttons. |
 | `battery` | The battery: a meter of the charge, with the time left, or until it is full. A click opens a card with the rest. It is part of the `away` layout. Hidden without a laptop battery. |
 | `bluetooth` | The Bluetooth adapter and its connected devices. A click opens `blueman-manager`. Hidden without an adapter. In no layout by default. |
+| `awake` | Keeps the screens from going idle while it is on. A click turns it on or off, and a right click steps through time limits. In no layout by default. See [The awake block](#the-awake-block). |
 | `readout:<name>` | Your own readout. A click or the wheel runs its command again, with the button in its environment. |
 | `agents` | Claude Code's sessions and what each is doing. Hidden without `claude`. In no layout by default. See [The agents block](#the-agents-block). |
 | `todo` | The count of open items on your to-do list, and the item you marked to show. Click it for the list. See [The todo block](#the-todo-block). |
+| `units` | Failed systemd units, the system's and yours: how many, and their names. Shown only while one has failed. A click asks again. In no layout by default. See [The units block](#the-units-block). |
+| `timer` | A countdown: the time left, and a meter of the share left. In no layout by default. See [The timer block](#the-timer-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
 | Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
 
@@ -29,7 +33,7 @@ A hidden block, or one the height fit drops, polls nothing until it shows again.
 
 ### Blocks side by side
 
-A row in `modules.json` gives each of its blocks half the sidebar's width, or less in a row of three. The single meters, `notify`, `audio`, `tray`, `todo`, `agents`, and a readout suit a half. `weather`, `net`, and `disks` work there but cut more of their text short, `actions` wraps its buttons onto more lines, and the lists of `cascade` want the whole width. A block too wide for its place is cut at its edge.
+A row in `modules.json` gives each of its blocks half the sidebar's width, or less in a row of three. The single meters, `notify`, `audio`, `tray`, `todo`, `agents`, `awake`, `timer`, and a readout suit a half. `weather`, `net`, and `disks` work there but cut more of their text short, `actions` wraps its buttons onto more lines, and the lists of `cascade` want the whole width. A block too wide for its place is cut at its edge.
 
 ### Pinning a card
 
@@ -74,6 +78,45 @@ The charge, the times, and the rate come from UPower. The rest, health included,
 
 ```sh
 qs ipc -c lcars call battery toggle     # the card, open or shut
+```
+
+## The privacy block
+
+![The privacy block in lcars, hairline, and lcars-borg, with the microphone, a camera, and the screen in use: at full width, and beside notify, which lcars-borg stacks](../pictures/privacy.jpg)
+
+`privacy` names what is in use, `MIC`, `CAM`, or `SCREEN`, and under it the programs using each, all in the theme's warning colour. It takes no room while nothing is in use. A program goes by the name it gives PipeWire: its application name, else its binary, else the name of its stream. In a row beside another block the large words shrink, and long names are cut short. `relabel` renames the words as it renames titles.
+
+The block watches PipeWire through Quickshell and counts a program's capture while data flows into it:
+
+- from an audio source, which is a microphone or a virtual source standing in for one. A capture of what is playing, taken from an output's monitor as the `spectrum` block and other visualisers do, does not count;
+- from a camera: a video source that says it is one, by its V4L2 or libcamera device or its Camera role;
+- from any other video source, which is how a screen share through the desktop portal arrives.
+
+A filter that reads the microphone, such as echo cancellation, counts as a program using it while it runs. A program that opens a device itself rather than through PipeWire does not show, and neither does the set's own screen recording, which reads the screen through sway; the microphone it records with `mic` or `both` does.
+
+## The awake block
+
+While `awake` is on, the screens do not go idle: the set's idle lock and screen-off (the `idle` offer) wait, and so does any other idle program that heeds sway's idle inhibitors. The block is lit while it is on. Its reading is the time left, or `ON` without a limit, and its meter is the part of the limit left.
+
+- A click turns it on, with the first of its time limits, or off.
+- A right click turns it on with the next limit, and after the last comes round to the first.
+- It is one switch for every screen, however many blocks show it.
+- It is off whenever the frame starts, so one left on cannot keep a screen on for ever.
+- Once the screen is locked it holds nothing off: sway then heeds only the lock screen.
+
+The limits are the `awake.limits` token, in minutes from 0 to 10080 (a week), where 0 is until turned off. These are the defaults:
+
+```json
+{ "awake": { "limits": [0, 30, 60, 120] } }
+```
+
+The `labels` keys `awake_on` and `awake_off` replace its words `ON` and `OFF`. From a shell or a key binding:
+
+```sh
+qs ipc -c lcars call awake toggle        # as a click; also on and off
+qs ipc -c lcars call awake next          # as a right click
+qs ipc -c lcars call awake minutes 45    # on for 45 minutes; 0 for until turned off
+qs ipc -c lcars call awake get           # {"on":true,"limit":45,"left":2699,"limits":[0,30,60,120]}
 ```
 
 ## The todo block
@@ -162,6 +205,48 @@ Hooks are a Claude Code setting, which the set does not touch. Add this to the `
 ```
 
 Leave any of them out and the card only lacks what that event tells it. The script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, the last lines of each session's closing message, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
+
+## The units block
+
+`units` shows the systemd units that have failed: the system's, as `systemctl --failed` lists them, and your own, as `systemctl --user --failed` does. It stays hidden until one fails. Then it takes the warning colour and shows how many have failed and, under that, their names, a service's without `.service`. Your own units' names start with `~`, which the `units_user` key of the `labels` token changes. When more have failed than four lines hold, the last line counts the rest, as in `+4`. It is in no layout by default; add it to one in `modules.json`:
+
+```json
+{ "left": ["meters", "net", "units", "weather", "todo", "cascade:procs"] }
+```
+
+It asks every minute, and at once when you click it. It goes on asking while it is hidden for want of a failure, so that it can appear. The `units` token sets `interval`, the seconds between its looks, and `ignore`, shell patterns for units it does not count, matched against the whole name:
+
+```json
+{ "units": { "interval": 120, "ignore": ["home-*.mount", "backup@*.service"] } }
+```
+
+Without `systemctl` it is hidden, and a manager that `systemctl` cannot reach adds nothing to it. `lcars/bin/lcars-units` does the asking, and prints what it found as JSON if you want it for something else.
+
+```sh
+qs ipc -c lcars call units refresh    # ask again now
+qs ipc -c lcars call units get        # what the block last heard, as JSON
+```
+
+## The timer block
+
+`timer` counts down from a length you choose. The frame has one timer, so every timer block on every screen shows the same one. The block shows the time left as `m:ss`, or `h:mm:ss` from an hour, and a meter of the share of the run that is left:
+
+- A click starts the default length, 25 minutes, when the timer is idle, and pauses or resumes it while it runs. A paused timer says `HOLD`.
+- A right click stops it and clears it.
+- Each notch of the wheel adds a minute, or takes one away. On an idle timer the wheel sets the length of the next run only. Taking away all the time a run has left stops it.
+- Idle, the block is dimmed and shows the length a click starts.
+- At zero it says `DONE` in the theme's warning colour until you click it, and `notify-send`, where it is installed, sends a notification at normal urgency that asks for no sound. Nothing else happens.
+
+The `timer.minutes` token sets the default length, and the `timer_done` and `timer_paused` labels replace `DONE` and `HOLD`. A run goes on while the frame restarts, as it may at a theme switch, and even with no timer block in the layout: its state is kept in `~/.local/state/lcars/timer.json`, which is written at each change and at zero, never as it counts.
+
+From a shell or a key binding:
+
+```sh
+qs ipc -c lcars call timer start 10      # a 10-minute run; 0 for the default length
+qs ipc -c lcars call timer pause          # also resume and stop
+qs ipc -c lcars call timer add -5         # minutes to add, or with a minus to take away
+qs ipc -c lcars call timer get            # the phase, the seconds left and in the run, and the clock, as JSON
+```
 
 ## Your own readout block
 
