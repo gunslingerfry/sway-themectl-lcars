@@ -45,7 +45,7 @@ Item {
         "units": { "source": "../Modules/Units.qml", "color": "calm" },
         "timer": { "source": "../Modules/Countdown.qml", "color": "calm" },
         "backlight": { "source": "../Modules/Backlight.qml", "color": "calm" },
-        "windows": { "source": "../Modules/Windows.qml" },
+        "windows": { "source": "../Modules/Windows.qml", "argProperty": "mode" },
         "readout": { "source": "../Modules/Readout.qml", "argProperty": "key" },
         "cascade": { "source": "../Modules/Cascade.qml", "fills": true, "argProperty": "mode" }
     })

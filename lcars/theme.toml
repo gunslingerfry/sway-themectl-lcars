@@ -231,6 +231,14 @@ note = "the icon glyphs in the frame and in bin/lcars-fetch"
 hint = "install JetBrainsMono Nerd Font"
 packages = { arch = "ttf-jetbrains-mono-nerd" }
 
+# Any font with the Nerd Font glyphs will do: fontconfig finds a glyph the frame's own face lacks.
+[[optional]]
+name = "font-nerd-symbols"
+test = ["sh", "-c", "fc-list ':charset=e795 f04b1' | grep -q ."]
+note = "the glyph icons of the windows block, and workspace names that use Nerd Font glyphs; without a font that has them they draw as empty boxes"
+hint = "install Symbols Nerd Font (fonts-nerd-symbols in Debian testing and Ubuntu 26.10), or any Nerd Font from nerdfonts.com"
+packages = { arch = "ttf-nerd-fonts-symbols" }
+
 [[optional]]
 name = "font-jetbrains-mono"
 test = ["sh", "-c", "fc-list -q 'JetBrains Mono'"]

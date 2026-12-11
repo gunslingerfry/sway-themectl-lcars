@@ -208,7 +208,7 @@ ShellRoot {
 
     // qs ipc -c lcars call popups debug: which card is open and every registered anchor block.
     // pin <kind> opens a card and pins it, unpin <kind> frees it, pinned lists the pinned kinds as JSON.
-    // Kinds: clock, weather, todo, agents, meters.
+    // Kinds: clock, weather, todo, agents, windows, meters.
     IpcHandler {
         target: "popups"
 

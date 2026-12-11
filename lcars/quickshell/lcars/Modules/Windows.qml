@@ -1,69 +1,65 @@
 import QtQuick
 import Quickshell
-import Quickshell.Widgets
 import "../Frame"
+import "../Popups"
 import ".."
 import "Windows.js" as Windows
 
-// The open windows (WindowList), one icon each, wrapped onto as many lines as they need; a click
-// on an icon goes to its window. The icon is the application's own, from its desktop entry, redrawn
-// in the block's ink as the tray's are; an application without one gets a mark with its first
-// letter. The active window's icon is underlined. The label names the active window's application,
-// or, while the pointer is over an icon, that window's title, cut to the width.
-// `windows.scope` "screen" shows only the windows showing on this block's screen: sway counts a
-// window on a workspace that is not showing as on no screen, so it is left out. `windows.group` true
-// gives the windows of one application one icon, with their count, and a click goes to each in
-// turn. The rules are Windows.js's. Shown only while there is a window to show.
+// The open windows (WindowList). Each is shown by a WindowIcon: its workspace's icon where the
+// workspace has one, else its application's glyph, else the application's own icon, else a mark
+// with its first letter.
+// As "windows", one icon per window, wrapped onto as many lines as they need, the windows of each
+// workspace together with a wider gap after them; the active window's icon is underlined, and a
+// click on an icon goes to its window. As "windows:list", only the active window, its icon and its
+// title, and a click opens the card (Popups/WindowsPopup) that lists them all.
+// The label names the active window's application, or, while the pointer is over an icon, that
+// window's title, cut to the width.
+// `windows.scope` "screen" shows only the windows on this block's screen: on sway those of the
+// workspaces on it, elsewhere those showing on it. `windows.group` true gives the windows of one
+// application on one workspace one icon, with their count, and a click goes to each in turn. The
+// rules are Windows.js's. Shown only while there is a window to show.
 Block {
     id: root
 
+    property string mode: ""             // the layout's argument: "list" for the active window and a card
+    readonly property bool listed: mode === "list"
+    readonly property var screen: QsWindow.window?.screen ?? null
     readonly property string scope: Windows.scope(Theme.lookup("windows", "scope", "all"))
     readonly property bool grouped: Theme.lookup("windows", "group", false) === true
-    readonly property string screenName: QsWindow.window?.screen?.name ?? ""
-    readonly property var toplevels: WindowList.toplevels
-    readonly property var icons: Windows.arrange(toplevels.map(t => ({
-        "appId": t.appId,
-        "screens": Array.prototype.map.call(t.screens, s => s.name)
-    })), scope, screenName, grouped)
-    readonly property var active: icons.reduce((found, icon) => found ?? icon.members.map(p => toplevels[p]).find(t => t?.activated) ?? null, null)
+    readonly property var windows: WindowList.windows
+    readonly property var icons: Windows.arrange(windows, scope, screen?.name ?? "", grouped)
+    // The icons by their keys: the strip's model is the keys, so that an icon that stays keeps its
+    // item when the list is told anew (on every change of focus or of a title).
+    readonly property var iconByKey: {
+        const map = {};
+        icons.forEach(icon => map[icon.key] = icon);
+        return map;
+    }
+    readonly property var active: icons.reduce((found, icon) => found ?? icon.members.map(p => windows[p]).find(w => w?.focused) ?? null, null)
     property Item hovered: null          // the icon under the pointer
     readonly property string caption: Windows.caption(
-        hovered ? { "title": hovered.target?.title ?? "", "name": appName(hovered.modelData.appId) } : null,
-        active ? appName(active.appId) : "",
+        hovered ? { "title": hovered.target?.title ?? "", "name": WindowList.appName(hovered.entry?.appId ?? "") } : null,
+        active ? WindowList.appName(active.appId) : "",
         "Windows")
     readonly property int iconSize: 24
     readonly property int markHeight: 3
     readonly property int spacing: Math.round(padding / 2)
+    readonly property int workspaceGap: 2 * spacing      // added after the last icon of a workspace
     readonly property color ink: Theme.blockInk
-    property int entriesRevision: 0     // counts changes to the desktop entries, which lookups follow
-
-    // The desktop entry of an app id, as the launcher would find it, or null.
-    function entryFor(appId) {
-        return entriesRevision >= 0 && appId !== "" ? DesktopEntries.heuristicLookup(appId) : null;
-    }
-
-    function appName(appId) {
-        return Windows.appName(appId, entryFor(appId)?.name ?? "");
-    }
-
-    // An icon name or an absolute path as an IconImage source; "" when the theme has no such icon.
-    function iconSource(name) {
-        if (name.startsWith("/")) {
-            return "file://" + name;
-        }
-        return name !== "" ? Quickshell.iconPath(name, true) : "";
-    }
 
     label: captionMetrics.elidedText
     available: icons.length > 0
     quiet: !available
-    implicitHeight: flow.implicitHeight + labelHeight + 2 * padding
-
-    Connections {
-        target: DesktopEntries.applications
-
-        function onValuesChanged() {
-            root.entriesRevision++;
+    hoverable: listed
+    implicitHeight: (listed ? iconSize : flow.implicitHeight) + labelHeight + 2 * padding
+    onClicked: {
+        if (listed) {
+            PopupState.toggle("windows");
+        }
+    }
+    Component.onCompleted: {
+        if (listed) {
+            PopupState.register("windows", root);
         }
     }
 
@@ -90,27 +86,27 @@ Block {
         Flow {
             id: flow
 
+            visible: !root.listed
             x: root.padding
             y: root.padding
             width: parent.width - 2 * root.padding
             spacing: root.spacing
 
             Repeater {
-                model: root.icons
+                model: ScriptModel {
+                    values: root.listed ? [] : root.icons.map(icon => icon.key)
+                }
 
                 delegate: MouseArea {
                     id: icon
 
-                    required property var modelData
-                    readonly property var windows: modelData.members.map(p => root.toplevels[p]).filter(t => t)
-                    readonly property bool active: windows.some(t => t.activated)
-                    readonly property var target: windows[Windows.pick(windows.map(t => t.activated))] ?? null
-                    readonly property string source: {
-                        const entry = root.entryFor(modelData.appId);
-                        return root.iconSource(entry?.icon ?? "") || root.iconSource(modelData.appId);
-                    }
+                    required property string modelData       // the icon's key
+                    readonly property var entry: root.iconByKey[modelData] ?? null
+                    readonly property var members: (entry?.members ?? []).map(p => root.windows[p]).filter(w => w)
+                    readonly property bool active: members.some(w => w.focused)
+                    readonly property var target: members[Windows.pick(members.map(w => w.focused))] ?? null
 
-                    width: root.iconSize
+                    width: root.iconSize + (entry?.gapAfter ? root.workspaceGap : 0)
                     height: root.iconSize + root.markHeight + root.spacing
                     hoverEnabled: true
                     onContainsMouseChanged: {
@@ -120,52 +116,17 @@ Block {
                             root.hovered = null;
                         }
                     }
-                    onClicked: target?.activate()
+                    onClicked: WindowList.goTo(target)
 
-                    // Tinted, the icon is cached in a layer of its own, so the shader runs only
-                    // when the icon or the ink changes.
-                    Item {
-                        width: root.iconSize
-                        height: root.iconSize
-                        visible: icon.source !== ""
-                        layer.enabled: true
-
-                        IconImage {
-                            anchors.fill: parent
-                            source: icon.source
-                            layer.enabled: true
-                            layer.effect: ShaderEffect {
-                                property color ink: root.ink
-                                property real fade: 0.35
-
-                                fragmentShader: Qt.resolvedUrl("../shaders/ink.frag.qsb")
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        visible: icon.source === ""
-                        width: root.iconSize
-                        height: root.iconSize
-                        radius: 4
-                        color: "transparent"
-                        border.width: 2
-                        border.color: root.ink
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: Windows.initial(root.appName(icon.modelData.appId))
-                            textFormat: Text.PlainText
-                            color: root.ink
-                            font.family: Theme.displayFamily
-                            font.hintingPreference: Font.PreferFullHinting
-                            font.pixelSize: 16
-                        }
+                    WindowIcon {
+                        win: icon.members[0] ?? null
+                        ink: root.ink
+                        size: root.iconSize
                     }
 
                     // How many windows share the icon.
                     Rectangle {
-                        readonly property int count: icon.windows.length
+                        readonly property int count: icon.members.length
 
                         visible: count > 1
                         x: root.iconSize - width + 3
@@ -197,6 +158,43 @@ Block {
                         color: root.ink
                     }
                 }
+            }
+        }
+
+        // List mode: the active window's icon at the label's end of the line, its title beside it.
+        Item {
+            visible: root.listed
+            x: root.padding
+            y: root.padding
+            width: parent.width - 2 * root.padding
+            height: root.iconSize
+
+            WindowIcon {
+                id: current
+
+                x: root.mirrored ? 0 : parent.width - width
+                win: root.listed ? root.active : null
+                ink: root.ink
+                size: root.iconSize
+            }
+
+            Text {
+                x: root.mirrored ? current.width + root.padding : 0
+                width: parent.width - current.width - root.padding
+                height: parent.height
+                horizontalAlignment: root.mirrored ? Text.AlignLeft : Text.AlignRight
+                verticalAlignment: Text.AlignVCenter
+                // With no active window among those shown, how many are open.
+                text: root.active ? root.active.title : root.icons.reduce((sum, icon) => sum + icon.members.length, 0) + " open"
+                opacity: root.active ? 1 : 0.6
+                textFormat: Text.PlainText
+                color: root.ink
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                font.family: Theme.displayFamily
+                font.hintingPreference: Font.PreferFullHinting
+                font.pixelSize: 18
+                font.capitalization: Font.AllUppercase
             }
         }
     }

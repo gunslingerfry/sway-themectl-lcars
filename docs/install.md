@@ -105,6 +105,7 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | `blueman-manager` | A click on the Bluetooth block, which you can add to a sidebar, opens it. |
 | `fastfetch` | `bin/lcars-fetch`, a system facts panel for a terminal. |
 | Fonts | Antonio is the frame's display face; without it the frame falls back to Fira Sans Condensed. Fira Sans Condensed is the body face. JetBrains Mono sets the numbers of the disk, readout, sensor, core, and meter rows, which line up only in a face with equal-width digits. JetBrainsMono Nerd Font, a separate family, supplies the icon glyphs in the frame. |
+| A font with the Nerd Font glyphs, such as Symbols Nerd Font | The glyph icons of the windows block, and workspace names that use such glyphs. Without one they draw as empty boxes. Any Nerd Font will do, JetBrainsMono Nerd Font included. |
 | Icons and GTK | The Papirus-Dark icon theme, and the `adw-gtk3-dark` GTK theme that the colours are laid over. |
 
 The set ships no fonts, icons, or GTK themes.

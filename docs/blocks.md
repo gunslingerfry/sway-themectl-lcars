@@ -27,7 +27,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `units` | Failed systemd units, the system's and yours: how many, and their names. Shown only while one has failed. A click asks again. In no layout by default. See [The units block](#the-units-block). |
 | `timer` | A countdown: the time left, and a meter of the share left. In no layout by default. See [The timer block](#the-timer-block). |
 | `backlight` | The screen's brightness, in per cent, with a meter. The wheel changes it. Hidden without a backlight device, as on most desktops. In no layout by default. See [The backlight block](#the-backlight-block). |
-| `windows` | The open windows, an icon each, and a click goes to one. Shown only while a window is open. In no layout by default. See [The windows block](#the-windows-block). |
+| `windows`, `windows:list` | The open windows, an icon each, and a click goes to one; or the active window, and a click opens a card that lists them all. Shown only while a window is open. In no layout by default. See [The windows block](#the-windows-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
 | Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
 
@@ -72,7 +72,7 @@ A block's card, such as the calendar, the weather, the todo list, the agents, or
 From a shell or a key binding:
 
 ```sh
-qs ipc -c lcars call popups pin agents      # clock, weather, todo, agents, or meters
+qs ipc -c lcars call popups pin agents      # clock, weather, todo, agents, windows, or meters
 qs ipc -c lcars call popups unpin agents
 qs ipc -c lcars call popups pinned          # the pinned cards, as a JSON list
 ```
@@ -300,26 +300,31 @@ qs ipc -c lcars call backlight get       # {"device":"intel_backlight","percent"
 
 ## The windows block
 
-`windows` shows an icon for each open window, a taskbar in the sidebar. The icons wrap onto as many lines as they need. Each is its application's own, from its desktop entry, drawn in the block's ink as the tray's icons are; a window without one gets a mark with the first letter of its application's name. The active window's icon is underlined.
+`windows` shows an icon for each open window, a taskbar in the sidebar. On sway the windows stand in the order of their workspaces' numbers, those of a workspace together, with a wider gap after them; workspaces named without a number follow, and the scratchpad's windows come last. The icons wrap onto as many lines as they need, and the active window's icon is underlined.
 
-- A click on an icon goes to its window. The block closes nothing.
+- A window on a workspace whose name has an icon, one or two characters after its number such as a Nerd Font glyph, shows that icon, drawn as the workspaces in the bar draw it.
+- Elsewhere a window shows a glyph for its application, from a table of about forty common ones, matched by app id or X11 class. An application the table does not know shows its own icon, in its own colours, and one with no icon a mark with the first letter of its name. The glyphs need a font that has them: see [What it needs](install.md#what-it-needs).
+- A click on an icon goes to its window, on sway by sway's own command, so a window on a workspace that is not showing comes forward with its workspace. The block closes nothing.
 - The label names the active window's application. While the pointer is over an icon it shows that window's title, cut short to fit.
 - It takes no room while no window is open. It is in no layout by default.
 
-The `windows` token sets `scope`, `"all"` for every window (the default) or `"screen"` for only those showing on the block's own screen (sway counts a window on a workspace that is not showing as on no screen), and `group`, `true` to give the windows of one application one icon with their count; a click on it then goes to each in turn. `relabel` renames an application, as it renames titles. The windows come from sway's list of windows for taskbars (wlr-foreign-toplevel-management), in the order they opened.
+`windows:list` shows only the active window, its icon and its title, or, when none of the windows it counts is active, how many are open. A click opens a card that lists every window under its workspace's number and label, each with its icon, its title, and its application's name, the active one marked. A click on a line goes to that window and shuts the card, unless it is pinned.
+
+The `windows` token sets `scope`, `"all"` for every window (the default) or `"screen"` for only those on the block's own screen: on sway the windows of every workspace on that screen, without the scratchpad's, elsewhere only those showing on it. `group`, `true`, gives the windows of one application on one workspace one icon with their count; a click on it then goes to each in turn. `icons` maps an app id to a glyph of your own, which adds to the table or replaces its entry, and an empty string gives that application its own icon. `glyphs`, `false`, turns the table off, so that only workspaces' icons are glyphs. `relabel` renames an application, as it renames titles. Without sway the windows come from the compositor's list of windows for taskbars (wlr-foreign-toplevel-management), in the order they opened, with no workspaces.
 
 ```json
-{ "windows": { "scope": "screen", "group": true } }
+{ "windows": { "scope": "screen", "group": true, "icons": { "org.example.Notes": "\uf249", "firefox": "" } } }
 ```
 
 From a shell or a key binding:
 
 ```sh
-qs ipc -c lcars call windows list       # every window, numbered from 1: [{"position":1,"appId":"org.wezfurlong.wezterm","title":"notes","active":true}]
+qs ipc -c lcars call windows list       # every window, numbered from 1: [{"position":1,"appId":"org.wezfurlong.wezterm","title":"notes","active":true,"workspace":"1"}]
 qs ipc -c lcars call windows focus 2    # go to window 2; prints why not when there is none
+qs ipc -c lcars call windows toggle     # the card of a windows:list block, open or shut
 ```
 
-`focus` asks the compositor to bring the window forward, and an empty answer means it was asked. In a session with no keyboard or pointer, as `tools/stage` makes, the compositor can leave the request undone.
+`focus` asks for the window, and an empty answer means it was asked. Without sway it asks the compositor, which can leave the request undone in a session with no keyboard or pointer.
 
 ## Your own readout block
 

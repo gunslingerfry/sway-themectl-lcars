@@ -164,4 +164,5 @@ Scope {
     BatteryPopup {
         screen: root.screen
     }
+    WindowsPopup { screen: root.screen }
 }
