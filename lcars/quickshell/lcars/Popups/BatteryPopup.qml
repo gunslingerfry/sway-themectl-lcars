@@ -216,43 +216,81 @@ CardOverlay {
             active: root.profiles
             visible: active
 
-            sourceComponent: Row {
-                spacing: root.grout
+            sourceComponent: Item {
+                width: column.width
+                height: root.pillHeight
 
                 PopupText {
-                    width: root.nameWidth - root.grout
-                    height: root.pillHeight
+                    id: profileName
+
+                    visible: choices.named
+                    height: parent.height
                     verticalAlignment: Text.AlignVCenter
                     text: "Profile"
                     color: Theme.role("text_dim")
                 }
 
-                Repeater {
-                    model: [{
-                            "name": "Saver",
-                            "profile": PowerProfile.PowerSaver
-                        }, {
-                            "name": "Balanced",
-                            "profile": PowerProfile.Balanced
-                        }, {
-                            "name": "Performance",
-                            "profile": PowerProfile.Performance
-                        }]
+                // The choices stand at the card's right edge, each as wide as its name asks. Where
+                // a theme's pills are too wide to fit beside "Profile", that word goes; if they are
+                // wider than the card itself, they narrow together.
+                Row {
+                    id: choices
 
-                    TitlePill {
-                        id: choice
+                    readonly property real beside: parent.width - profileName.implicitWidth - 2 * root.grout
+                    readonly property real gaps: spacing * Math.max(0, shown() - 1)
+                    readonly property bool named: wanted() + gaps <= beside
+                    readonly property real squeeze: Math.min(1, ((named ? beside : parent.width) - gaps) / Math.max(1, wanted()))
 
-                        required property var modelData
+                    function shown() {
+                        let count = 0;
+                        for (let i = 0; i < pills.count; i++) {
+                            count += pills.itemAt(i)?.visible ? 1 : 0;
+                        }
+                        return count;
+                    }
 
-                        visible: modelData.profile !== PowerProfile.Performance || PowerProfiles.hasPerformanceProfile
-                        text: modelData.name
-                        fill: PowerProfiles.profile === modelData.profile ? Theme.role("focus") : Theme.role("inactive")
+                    function wanted() {
+                        let sum = 0;
+                        for (let i = 0; i < pills.count; i++) {
+                            const pill = pills.itemAt(i);
+                            sum += pill?.visible ? pill.implicitWidth : 0;
+                        }
+                        return sum;
+                    }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                PowerProfiles.profile = choice.modelData.profile;
-                                root.keepOpen();
+                    anchors.right: parent.right
+                    spacing: root.grout
+
+                    Repeater {
+                        id: pills
+
+                        model: [{
+                                "name": "Saver",
+                                "profile": PowerProfile.PowerSaver
+                            }, {
+                                "name": "Balanced",
+                                "profile": PowerProfile.Balanced
+                            }, {
+                                "name": "Performance",
+                                "profile": PowerProfile.Performance
+                            }]
+
+                        TitlePill {
+                            id: choice
+
+                            required property var modelData
+
+                            visible: modelData.profile !== PowerProfile.Performance || PowerProfiles.hasPerformanceProfile
+                            width: Math.floor(implicitWidth * choices.squeeze)
+                            text: modelData.name
+                            fill: PowerProfiles.profile === modelData.profile ? Theme.role("focus") : Theme.role("inactive")
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    PowerProfiles.profile = choice.modelData.profile;
+                                    root.keepOpen();
+                                }
                             }
                         }
                     }
