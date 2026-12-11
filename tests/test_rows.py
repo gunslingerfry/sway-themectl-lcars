@@ -32,8 +32,8 @@ def tearDownModule():
     shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)
 
 
-def block(name, hidden=False, optional=False, arg=""):
-    return {"name": name, "hidden": hidden, "optional": optional, "arg": arg}
+def block(name, hidden=False, optional=False, arg="", hush=False):
+    return {"name": name, "hidden": hidden, "optional": optional, "hush": hush, "arg": arg}
 
 
 def cell(need, hidden=False, optional=False, present=True, fills=False):
@@ -75,6 +75,37 @@ class Rows(unittest.TestCase):
         items = [["meters:cpu", "-meters:mem?"], "net"]
         self.assertEqual(self.calls(*[["item", self.call("parse", it)] for it in items]), items)
         self.assertEqual(self.call("item", self.call("parse", "a+b")), ["a", "b"])
+
+    def test_the_quiet_mark_stands_with_the_others_in_either_order(self):
+        self.assertEqual(self.calls(["parse", "bluetooth~"], ["parse", "tray~?"], ["parse", "tray?~"], ["parse", "-readout:load~"]),
+                         [{"members": [block("bluetooth", hush=True)]},
+                          {"members": [block("tray", optional=True, hush=True)]},
+                          {"members": [block("tray", optional=True, hush=True)]},
+                          {"members": [block("readout", hidden=True, arg="load", hush=True)]}])
+        self.assertEqual(self.call("parse", ["notify~", "audio?"]),
+                         {"members": [block("notify", hush=True), block("audio", optional=True)]})
+
+    def test_the_quiet_mark_round_trips_in_one_order(self):
+        texts = ["bluetooth~", "tray~?", "-readout:load~?", "meters:cpu+notify~", "-agents~"]
+        self.assertEqual(self.calls(*[["format", self.call("parse", text)] for text in texts]), texts)
+        self.assertEqual(self.call("format", self.call("parse", "tray?~")), "tray~?")
+        self.assertEqual(self.call("item", self.call("parse", ["timer~", "awake~?"])), ["timer~", "awake~?"])
+
+    def test_each_mark_is_taken_once(self):
+        self.assertEqual(self.call("parse", "tray~~"), {"members": [block("tray~", hush=True)]})
+        self.assertEqual(self.call("parse", "tray??"), {"members": [block("tray?", optional=True)]})
+
+    def test_toggle_and_order_keep_the_quiet_mark(self):
+        result = self.call("toggle", [["timer~", "awake~?"], "bluetooth~"], "awake")
+        self.assertEqual(result, {"list": [["timer~", "-awake~?"], "bluetooth~"], "error": ""})
+        self.assertEqual(self.call("toggle", result["list"], "awake")["list"], [["timer~", "awake~?"], "bluetooth~"])
+        self.assertEqual(self.call("order", "notify~,tray?~+timer~, readout:load~"),
+                         {"list": ["notify~", ["tray~?", "timer~"], "readout:load~"], "error": ""})
+
+    def test_quiet_after_is_seconds_with_a_default(self):
+        self.assertEqual(self.calls(["quietAfter", None], ["quietAfter", 2], ["quietAfter", 0], ["quietAfter", 1.5],
+                                    ["quietAfter", "3"], ["quietAfter", -1], ["quietAfter", "soon"], ["quietAfter", True]),
+                         [5000, 2000, 0, 1500, 3000, 5000, 5000, 5000])
 
     def test_items_that_name_no_block_are_dropped(self):
         self.assertEqual(self.call("entries", ["a++b", "+", " ", [], "c"]),

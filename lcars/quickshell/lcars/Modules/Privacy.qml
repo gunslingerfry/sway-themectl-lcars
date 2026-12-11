@@ -36,6 +36,7 @@ ValueBlock {
 
     label: "Privacy"
     available: used.length > 0
+    quiet: !available
     fill: Theme.role("warning")
     value: shown.value
     valueSize: Math.max(detailSize, Math.min(30, Math.floor(30 * (width - 2 * padding - 1) / Math.max(1, valueMetrics.advanceWidth))))

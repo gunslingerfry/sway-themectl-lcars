@@ -45,6 +45,13 @@ Each item of the list:
             the kinds of those background tasks, written the same way
             All of these but branch are there only if that hook is set up in Claude Code's
             settings; see its own header.
+  window    the sway container id of the session's window, or 0 when none is known
+  via       how that window was found, "" when it was not:
+              learned   the hook noted it as the window you sent your last prompt from, and a
+                        window with that id and app id is still there
+              ancestry  else, walking up from the session's pid through its parents in /proc,
+                        the nearest that owns any window owns exactly one: that one
+            sway's tree is asked once a run, with `swaymsg -t get_tree`, and only with SWAYSOCK set.
 The sessions come one configuration directory after another, the default one first and the rest
 in the order named; within a directory the waiting ones first, then the working ones, then the
 rest, each group oldest first.
@@ -52,6 +59,7 @@ rest, each group oldest first.
 Prints [] when claude is not installed. Exits 0, or 2 on a wrong argument.
 """
 
+import functools
 import json
 import os
 import shutil
@@ -61,6 +69,7 @@ import time
 from pathlib import Path
 
 TIMEOUT = 10        # seconds for one `claude agents`
+SWAY_TIMEOUT = 2    # seconds for one `swaymsg -t get_tree`
 COMPACTION = 600    # seconds after which a compaction with no end noted is taken to be over
 NOTED = ("asked", "doing", "wants", "asks", "last", "title", "mode", "model")    # text from the hook's notes
 COUNTED = ("began", "waited", "rested", "compacting", "took", "tools", "failed", "tasks", "woken")  # and numbers
@@ -105,7 +114,66 @@ def noted(session_id) -> dict:
     subs = note["subs"] if isinstance(note.get("subs"), dict) else {}
     kinds = note["kinds"] if isinstance(note.get("kinds"), list) else []
     fields.update(agents=len(subs), agent_types=tally(subs.values()), task_types=tally(kinds))
+    fields["window"] = note["window"] if isinstance(note.get("window"), dict) else {}   # resolve() replaces it
     return fields
+
+
+def windows(node: dict) -> list:
+    """Every window in a sway tree: (container id, app id or X11 class, pid)."""
+    found = []
+    for child in node.get("nodes", []) + node.get("floating_nodes", []):
+        if not isinstance(child, dict):
+            continue
+        if child.get("type") in ("con", "floating_con") and isinstance(child.get("pid"), int) \
+                and isinstance(child.get("id"), int):
+            given = child.get("window_properties")
+            app = child.get("app_id") or (given.get("class") if isinstance(given, dict) else "") or ""
+            found.append((child["id"], str(app), child["pid"]))
+        found += windows(child)
+    return found
+
+
+@functools.cache
+def sway_windows() -> list | None:
+    """windows() of sway's tree, asked once a run; None without sway or when it cannot be read."""
+    if not os.environ.get("SWAYSOCK"):
+        return None
+    try:
+        told = subprocess.run(["swaymsg", "-t", "get_tree"], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=SWAY_TIMEOUT)
+        tree = json.loads(told.stdout)
+        return windows(tree) if isinstance(tree, dict) else None
+    except (OSError, subprocess.TimeoutExpired, ValueError, RecursionError):
+        return None
+
+
+def lineage(pid: int, proc: Path = Path("/proc")) -> list:
+    """pid, its parent, its parent's parent, and so on up to init, as far as proc can tell."""
+    out = []
+    while pid > 1 and len(out) < 64:
+        out.append(pid)
+        try:
+            stat = (proc / str(pid) / "stat").read_text()
+            pid = int(stat[stat.rindex(")") + 2:].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    return out
+
+
+def resolve(pid: int, learned: dict, found: list | None, proc: Path = Path("/proc")) -> tuple:
+    """The session's window as (container id, "learned" or "ancestry"), or (0, "").
+
+    learned is the hook's note of the window ({"con", "app"}), found is sway_windows().
+    """
+    if not found:
+        return 0, ""
+    if number(learned.get("con")) > 0 and any(con == learned["con"] and app == learned.get("app") for con, app, _ in found):
+        return learned["con"], "learned"
+    for forebear in lineage(pid, proc) if pid > 0 else []:
+        owned = [con for con, _, owner in found if owner == forebear]
+        if owned:
+            return (owned[0], "ancestry") if len(owned) == 1 else (0, "")
+    return 0, ""
 
 
 def tally(kinds) -> str:
@@ -170,6 +238,7 @@ def describe(session: dict, directory: Path, branches: dict) -> dict:
     # for a while, and never of a session that waits for you or is over.
     if state in ("waiting", "done", "failed", "stopped") or time.time() * 1000 - notes["compacting"] > COMPACTION * 1000:
         notes["compacting"] = 0
+    window, via = resolve(number(session.get("pid")), notes["window"], sway_windows())
     return {
         "name": str(session.get("name") or ""),
         "project": cwd.name if cwd else "",
@@ -182,6 +251,8 @@ def describe(session: dict, directory: Path, branches: dict) -> dict:
         "started": number(session.get("startedAt")),
         "pid": number(session.get("pid")),
         **notes,
+        "window": window,
+        "via": via,
     }
 
 

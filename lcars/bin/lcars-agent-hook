@@ -27,14 +27,19 @@ session, <dir>/<session id>.json, that bin/lcars-agents reads:
     subs     the subagents it has running: their ids, each with its kind
     tasks    how many background tasks it had running when its last turn ended
     kinds    what kind each of those was ("shell", "subagent", "workflow", ...)
+    window   the sway window you were in when you last sent it a prompt: {"con": its container id,
+             "app": its app id, or an X11 window's class}
     at       when the file was last written, in milliseconds since the epoch
 By event:
     SessionStart         sets title and model. A new or cleared session forgets everything else;
-                         a resumed one forgets what it was in the middle of; one that follows a
-                         compaction only ends the compaction
+                         a resumed one forgets what it was in the middle of, and its window; one
+                         that follows a compaction only ends the compaction
     UserPromptSubmit     begins a turn: sets title, asked, began, and woken, and clears what the
                          turn before left. A background task's report is not taken for a prompt
-                         of yours: asked stays
+                         of yours: asked stays. A prompt of yours also sets window: the window
+                         focused in sway as you sent it, unless the nearest of the hook's own
+                         forebears that owns a window does not own that one (the prompt came
+                         from elsewhere). Without sway, or on any error, window stays as it was
     PreToolUse           counts the call. From the session itself, not a subagent: sets doing,
                          sets asks when the call is a question or a plan for you and clears it
                          when it is anything else, and ends a compaction
@@ -57,7 +62,8 @@ Every one of them but SessionEnd also sets mode, unless it comes from a subagent
 changes nothing, and an event that changes nothing is not written.
 
 It only observes: it prints nothing, and it exits 0 whatever happens, so it can never hold up or
-change a session. It reads nothing but the event it is handed.
+change a session. It reads nothing but the event it is handed, and at a prompt of yours sway's
+tree (`swaymsg -t get_tree`, only with SWAYSOCK set) and its own forebears in /proc.
 
 Claude Code may run several of these at once and in any order, so each takes a lock on <dir> for
 its read and write, and what is noted can lag a moment behind the session.
@@ -72,6 +78,7 @@ left behind are removed.
 import fcntl
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -82,6 +89,7 @@ STALE = 2 * 24 * 3600       # seconds after which an untouched file is dropped
 ENDED = 60                  # seconds an ended session's file is kept, to turn late events away
 ASKING = ("AskUserQuestion", "ExitPlanMode")       # the tools that put something to you
 REPORT = "<task-notification"                      # how a background task's report to its session begins
+SWAY_TIMEOUT = 2                                    # seconds for one `swaymsg -t get_tree`
 
 
 def home_dir() -> Path:
@@ -208,8 +216,60 @@ def count(note: dict, key: str) -> int:
     return note[key] if isinstance(note.get(key), int) and not isinstance(note.get(key), bool) else 0
 
 
-def note_event(event: dict, directory: Path, path: Path) -> None:
-    """Bring the session's file at path up to date with one hook event. The caller holds the lock."""
+def windows(node: dict) -> list:
+    """Every window in a sway tree: (container id, app id or X11 class, pid, focused)."""
+    found = []
+    for child in node.get("nodes", []) + node.get("floating_nodes", []):
+        if not isinstance(child, dict):
+            continue
+        if child.get("type") in ("con", "floating_con") and isinstance(child.get("pid"), int):
+            given = child.get("window_properties")
+            app = child.get("app_id") or (given.get("class") if isinstance(given, dict) else "") or ""
+            found.append((child.get("id"), str(app), child["pid"], child.get("focused") is True))
+        found += windows(child)
+    return found
+
+
+def forebears(pid: int) -> list:
+    """pid's parent, its parent, and so on, the nearest first, from /proc; [] where it cannot be read."""
+    out = []
+    while pid > 1 and len(out) < 64:
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text()
+            pid = int(stat[stat.rindex(")") + 2:].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+        out.append(pid)
+    return out
+
+
+def focused_window(event) -> dict:
+    """{"con", "app"} of the window focused in sway, for a prompt of yours; else, or on any error, {}."""
+    if not isinstance(event, dict) or event.get("hook_event_name") != "UserPromptSubmit" \
+            or line(event.get("prompt")).startswith(REPORT) or not os.environ.get("SWAYSOCK"):
+        return {}
+    try:
+        told = subprocess.run(["swaymsg", "-t", "get_tree"], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=SWAY_TIMEOUT)
+        tree = json.loads(told.stdout)
+        found = windows(tree) if isinstance(tree, dict) else []
+    except (OSError, subprocess.TimeoutExpired, ValueError, RecursionError):
+        return {}
+    focus = next((window for window in found if window[3]), None)
+    if focus is None or not isinstance(focus[0], int):
+        return {}
+    for pid in forebears(os.getpid()):          # the nearest forebear that has a window must have this one
+        owned = [window for window in found if window[2] == pid]
+        if owned:
+            return {"con": focus[0], "app": focus[1]} if focus in owned else {}
+    return {"con": focus[0], "app": focus[1]}
+
+
+def note_event(event: dict, directory: Path, path: Path, window: dict | None = None) -> None:
+    """Bring the session's file at path up to date with one hook event. The caller holds the lock.
+
+    window is focused_window()'s answer for the event, asked before the lock was taken.
+    """
     kind = event.get("hook_event_name")
     note = read(path)
     before = dict(note, subs=dict(note["subs"])) if isinstance(note.get("subs"), dict) else dict(note)
@@ -229,6 +289,7 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
         if source == "resume":
             note.update(doing="", wants="", asks="", waited=0, tools=0, failed=0, tasks=0, kinds=[], began=0,
                         compacting=0, subs={})
+            note.pop("window", None)            # it may go on in another terminal
         elif source == "compact":               # a compaction comes in the middle of a session
             note["compacting"] = 0
         else:
@@ -242,6 +303,8 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
                     compacting=0, woken=woken)
         if not woken:
             note["asked"] = line(event.get("prompt"))
+        if window:
+            note["window"] = window
     elif kind == "PreToolUse":
         note["tools"] = count(note, "tools") + 1
         if not inner:
@@ -306,7 +369,9 @@ def note_event(event: dict, directory: Path, path: Path) -> None:
 
 if __name__ == "__main__":
     try:
-        locked(json.load(sys.stdin), note_event)
+        given = json.load(sys.stdin)
+        seen = focused_window(given)
+        locked(given, lambda event, directory, path: note_event(event, directory, path, seen))
     except Exception:       # a hook must never disturb the session it watches
         pass
     sys.exit(0)

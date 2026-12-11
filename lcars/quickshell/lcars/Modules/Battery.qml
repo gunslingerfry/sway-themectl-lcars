@@ -63,6 +63,7 @@ MeterCell {
     name: "BATT"
     baseFill: calm
     available: present
+    quiet: present && !onBattery && percent >= 95     // on mains and as good as full
     hoverable: true
     level: percent
     rising: false

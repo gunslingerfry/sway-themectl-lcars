@@ -15,6 +15,8 @@ import "Rows.js" as Rows
 // one grout apart, and take the height of the tallest. The fit takes the row as one unit, and its
 // blocks take the next colours in order. A conduit theme stacks a row's blocks at full width, as if
 // they were listed one after the other.
+// An entry marked "~" leaves its block out, as one not available, once the block has been `quiet`
+// for `quietAfter` (the `quiet.after` token), and brings it back as soon as it is not.
 Item {
     id: root
 
@@ -23,6 +25,7 @@ Item {
     readonly property int cascadeMinRows: 8
     readonly property int cascadeLeastRows: 5    // an optional filling module shows only with room for this many
     readonly property int cascadeRowHeight: 22   // ReadoutList.rowHeight
+    readonly property int quietAfter: Rows.quietAfter(Theme.lookup("quiet", "after", null))   // ms
     readonly property var catalog: ({
         "battery": { "source": "../Modules/Battery.qml", "color": "calm" },
         "notify": { "source": "../Modules/Notify.qml" },
@@ -41,6 +44,8 @@ Item {
         "awake": { "source": "../Modules/Awake.qml", "color": "calm" },
         "units": { "source": "../Modules/Units.qml", "color": "calm" },
         "timer": { "source": "../Modules/Countdown.qml", "color": "calm" },
+        "backlight": { "source": "../Modules/Backlight.qml", "color": "calm" },
+        "windows": { "source": "../Modules/Windows.qml" },
         "readout": { "source": "../Modules/Readout.qml", "argProperty": "key" },
         "cascade": { "source": "../Modules/Cascade.qml", "fills": true, "argProperty": "mode" }
     })
@@ -121,6 +126,7 @@ Item {
                         "hidden": member.hidden,
                         "optional": member.optional,
                         "present": cell ? cell.present : true,
+                        "quiet": cell ? cell.hushed : false,
                         "fills": describe(member.name).fills === true
                     };
                 })
@@ -130,13 +136,14 @@ Item {
         shown = verdict.shown;
         slotOf = verdict.slotOf;
         // A block as before; a row as its blocks joined by "+", with each of them below it.
-        const describeMember = (member, unit, on) => ({
+        // A block marked "~" also says whether it is hidden for being quiet.
+        const describeMember = (member, unit, on) => Object.assign({
             "name": member.name + (member.arg ? ":" + member.arg : ""),
             "need": unit.need,
             "shown": on,
             "hidden": member.hidden,
             "optional": member.optional
-        });
+        }, member.hush ? { "quiet": unit.quiet } : {});
         Slots.report(layout, {
             "height": height,
             "reserve": verdict.reserve,
@@ -207,7 +214,14 @@ Item {
                         required property var modelData
                         readonly property var meta: root.describe(modelData.name)
                         readonly property bool showing: slot.showing[index] === true
-                        readonly property bool present: status !== Loader.Error && (item?.available ?? true)
+                        // Marked "~" and not hidden: it then follows its block's `quiet`.
+                        readonly property bool hushes: modelData.hush === true && !modelData.hidden
+                        readonly property bool quiet: hushes && item?.quiet === true
+                        // Left out for being quiet: quiet for `quietAfter`, or quiet when it loaded. A
+                        // block that polls only while visible also polls while this is true, to learn
+                        // when to come back.
+                        property bool hushed: false
+                        readonly property bool present: status !== Loader.Error && (item?.available ?? true) && !hushed
                         readonly property real need: item ? item.implicitHeight : 0
                         // Shown, as tall as its row; not shown, as tall as it is, as a dropped block always was.
                         readonly property bool stretched: showing ? slot.fills : meta.fills === true
@@ -220,6 +234,14 @@ Item {
                         clip: slot.modelData.members.length > 1 && width < slot.width   // a block beside another keeps to its own rectangle
                         onNeedChanged: refit.restart()
                         onPresentChanged: refit.restart()
+                        onQuietChanged: {
+                            if (!quiet) {
+                                hush.stop();
+                                hushed = false;
+                            } else if (!hushed) {
+                                hush.restart();
+                            }
+                        }
                         Component.onCompleted: {
                             const props = {};
                             if (meta.argProperty && modelData.arg) {
@@ -237,6 +259,8 @@ Item {
                             if (meta.own && modelData.arg && "arg" in item) {
                                 item.arg = modelData.arg;      // with no colon, the block keeps its own
                             }
+                            hush.stop();
+                            hushed = quiet;
                             refit.restart();
                         }
                         onStatusChanged: {
@@ -244,6 +268,13 @@ Item {
                                 console.warn("SideStack: no block '" + modelData.name + "' in " + root.layout + ": " + meta.source.slice(3) + " did not load");
                                 refit.restart();
                             }
+                        }
+
+                        Timer {
+                            id: hush
+
+                            interval: root.quietAfter
+                            onTriggered: loader.hushed = loader.quiet
                         }
                     }
                 }

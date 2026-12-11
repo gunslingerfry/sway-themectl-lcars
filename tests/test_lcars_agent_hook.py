@@ -22,7 +22,25 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / "lcars" / "bin" / "lcars-agent-hook"
 BASH_RM = {"tool_name": "Bash", "tool_input": {"command": "rm -rf build"}}
+# A stand-in for swaymsg: prints $TREE, or fails as swaymsg does without a sway to ask.
+SWAYMSG = """#!/bin/sh
+[ -n "${TREE:-}" ] && [ -f "$TREE" ] || { echo "Unable to connect to $SWAYSOCK" >&2; exit 1; }
+cat "$TREE"
+"""
 READ_HOSTS = {"tool_name": "Read", "tool_input": {"file_path": "/etc/hosts"}}
+
+
+def sway_tree(*windows, focus=None):
+    """A sway tree, cut down to what matters, with one workspace holding windows given as
+    (container id, app id, pid); the window whose id is focus has focus. An app id that starts
+    with "x11:" is an X11 window's class instead."""
+    def view(con, app, pid):
+        own = {"window_properties": {"class": app[4:]}, "app_id": None} if app.startswith("x11:") else {"app_id": app}
+        return {"id": con, "type": "con", "pid": pid, "focused": con == focus, "nodes": [], "floating_nodes": [], **own}
+    workspace = {"id": 3, "type": "workspace", "focused": focus is None, "nodes": [view(*w) for w in windows[:-1]],
+                 "floating_nodes": [view(*windows[-1])] if windows else []}
+    output = {"id": 2, "type": "output", "nodes": [workspace], "floating_nodes": []}
+    return {"id": 1, "type": "root", "focused": False, "nodes": [output], "floating_nodes": []}
 
 
 def tearDownModule():
@@ -376,6 +394,73 @@ class AgentHook(unittest.TestCase):
         self.assertEqual((note["asked"], note["wants"], note["doing"], note["tools"]),
                          ("go", "Bash: rm -rf build", "Bash: rm -rf build", 6))
         self.assertEqual(sorted(path.name for path in self.notes.iterdir()), ["s1.json"])
+
+    # --- the window you were in
+
+    def with_sway(self, tree):
+        """Puts a stand-in swaymsg first on PATH that answers with tree."""
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        (bin_dir / "swaymsg").write_text(SWAYMSG)
+        (bin_dir / "swaymsg").chmod(0o755)
+        (self.tmp / "tree.json").write_text(json.dumps(tree))
+        self.env.update(PATH=f"{bin_dir}:/usr/bin:/bin", SWAYSOCK=str(self.tmp / "sway.sock"), TREE=str(self.tmp / "tree.json"))
+
+    def test_a_prompt_notes_the_window_in_focus_as_it_was_sent(self):
+        self.with_sway(sway_tree((40, "org.wezfurlong.wezterm", 900001), (41, "firefox", 900002), focus=40))
+        self.event("UserPromptSubmit", prompt="go")
+        self.assertEqual(self.note()["window"], {"con": 40, "app": "org.wezfurlong.wezterm"})
+        self.with_sway(sway_tree((40, "org.wezfurlong.wezterm", 900001), (52, "x11:XTerm", 900003), focus=52))
+        self.event("UserPromptSubmit", prompt="again")
+        self.assertEqual(self.note()["window"], {"con": 52, "app": "XTerm"})     # a floating X11 window
+
+    def test_only_a_prompt_of_yours_notes_the_window(self):
+        self.with_sway(sway_tree((40, "foot", 900001), (41, "kitty", 900002), focus=40))
+        self.event("UserPromptSubmit", prompt="go")
+        self.with_sway(sway_tree((40, "foot", 900001), (41, "kitty", 900002), focus=41))
+        self.event("UserPromptSubmit", prompt="<task-notification>\n<task-id>w1</task-id>\n</task-notification>")
+        self.event("PreToolUse", **READ_HOSTS)
+        self.event("Stop", last_assistant_message="Done.")
+        self.event("SessionStart", source="compact")
+        self.assertEqual(self.note()["window"], {"con": 40, "app": "foot"})
+
+    def test_a_resumed_or_new_session_forgets_its_window(self):
+        for source in ("resume", "startup", "clear"):
+            with self.subTest(source=source):
+                self.with_sway(sway_tree((40, "foot", 900001), focus=40))
+                self.event("UserPromptSubmit", prompt="go")
+                self.event("SessionStart", source=source)
+                self.assertNotIn("window", self.note())
+
+    def test_without_sway_or_a_focused_window_nothing_is_noted_and_the_old_note_stays(self):
+        self.with_sway(sway_tree((40, "foot", 900001), focus=40))
+        self.event("UserPromptSubmit", prompt="go")
+        for name, change in (("no SWAYSOCK", {"SWAYSOCK": ""}), ("no swaymsg", {"PATH": str(self.tmp / "empty")}),
+                             ("sway gone", {"TREE": ""}), ("not json", None), ("nothing focused", "tree"),
+                             ("no window", "empty")):
+            with self.subTest(name):
+                self.with_sway(sway_tree((40, "foot", 900001), (41, "kitty", 900002), focus=41))
+                if change == "tree":
+                    (self.tmp / "tree.json").write_text(json.dumps(sway_tree((41, "kitty", 900002))))
+                elif change == "empty":
+                    (self.tmp / "tree.json").write_text(json.dumps(sway_tree(focus=None)))
+                elif change is None:
+                    (self.tmp / "tree.json").write_text("{not json")
+                else:
+                    self.env.update(change)
+                run = self.event("UserPromptSubmit", prompt="next")
+                self.assertEqual((run.returncode, run.stdout, run.stderr), (0, "", ""))
+                self.assertEqual((self.note()["window"], self.note()["asked"]), ({"con": 40, "app": "foot"}, "next"))
+
+    def test_a_prompt_from_elsewhere_is_told_by_the_window_of_the_hooks_own_forebear(self):
+        # This test's own process stands for the terminal that runs the session: the hook is its child.
+        mine = os.getpid()
+        self.with_sway(sway_tree((40, "foot", mine), (41, "kitty", 900002), focus=41))
+        self.event("UserPromptSubmit", prompt="queued, and sent while you were in kitty")
+        self.assertNotIn("window", self.note())
+        self.with_sway(sway_tree((40, "foot", mine), (44, "foot", mine), (41, "kitty", 900002), focus=44))
+        self.event("UserPromptSubmit", prompt="from its own second window")
+        self.assertEqual(self.note()["window"], {"con": 44, "app": "foot"})
 
     # --- it only observes
 

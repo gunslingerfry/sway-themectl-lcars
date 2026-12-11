@@ -81,10 +81,12 @@ ValueBlock {
     detail: iface
     detail2: iface !== "" ? "↓ " + Format.formatRate(rxRate) + "   ↑ " + Format.formatRate(txRate) : ""
     valueSize: 22
+    quiet: address === ""           // no link
 
+    // These two go on while the sidebar leaves the block out for being quiet, to learn of a link.
     Timer {
         interval: root.addressMs
-        running: root.visible
+        running: root.visible || root.parent?.hushed === true
         repeat: true
         triggeredOnStart: true
         onTriggered: addresses.running = true
@@ -92,7 +94,7 @@ ValueBlock {
 
     Timer {
         interval: root.routeMs
-        running: root.visible
+        running: root.visible || root.parent?.hushed === true
         repeat: true
         triggeredOnStart: true
         onTriggered: route.running = true

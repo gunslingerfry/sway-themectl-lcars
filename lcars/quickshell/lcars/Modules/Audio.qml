@@ -18,6 +18,7 @@ ValueBlock {
     value: !audio ? "--" : audio.muted ? "MUTED" : Math.round(audio.volume * 100) + "%"
     detail: sink ? sink.description : "NO OUTPUT"
     hoverable: true
+    quiet: !audio || audio.muted    // muted, or no output device
 
     PwObjectTracker {
         objects: root.sink ? [root.sink] : []

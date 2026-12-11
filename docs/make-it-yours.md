@@ -53,12 +53,15 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `todo.file` | The file that holds the todo block's list. See [The todo block](blocks.md#the-todo-block). |
 | `awake.limits` | The time limits a right click on the awake block steps through, in minutes, where 0 means until turned off. The default is `[0, 30, 60, 120]`. See [The awake block](blocks.md#the-awake-block). |
 | `timer.minutes` | The length a click on the timer block starts, in minutes. The default is 25. See [The timer block](blocks.md#the-timer-block). |
+| `backlight` | For the backlight block: `step`, the per cent a notch of the wheel moves it (default 5), and `floor`, the per cent it never goes below (default 1). See [The backlight block](blocks.md#the-backlight-block). |
 | `sensors` | Names for the temperature and fan sensors on your machine. See [The sensor tables](#the-sensor-tables). |
 | `cursor` | `theme` and `size` of the mouse cursor. They reach your sway configuration as `$my_cursor` and `$my_cursor_size`, and the GTK settings files. The defaults are `default` and 24. |
 | `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
 | `recording.audio` | The sound a screen recording takes: `none` (the default), `mic`, `playing`, or `both`. See [Sound in a recording](features.md#launcher-menus-screenshots-and-recording). |
 | `agents` | For the agents block: `interval`, the seconds between its looks (default 5); `rows`, how many lines its list may take (default 6); `config_dirs`, other Claude Code configuration directories to ask; and `blink`, `false` to keep the line of a session that waits for you steady (default `true`). See [The agents block](blocks.md#the-agents-block). |
 | `units` | For the units block: `interval`, the seconds between its looks (default 60), and `ignore`, shell patterns for units it does not count. See [The units block](blocks.md#the-units-block). |
+| `windows` | For the windows block: `scope`, `all` (the default) or `screen` for only the windows showing on its own screen, and `group`, `true` to give an application's windows one icon (default `false`). See [The windows block](blocks.md#the-windows-block). |
+| `quiet.after` | How many seconds a block in an entry marked `~` must have had nothing to show before it leaves the sidebar. The default is 5. See [Blocks that go quiet](blocks.md#blocks-that-go-quiet). |
 | `popups.pinned_layer` | Where a pinned card sits: `top` (the default), above ordinary windows and below fullscreen ones, or `overlay`, above those too. See [Pinning a card](blocks.md#pinning-a-card). |
 | `notifications.history` | How many notifications the server saves, with their text, to bring back after a restart. The default is 100, and 0 saves none. The file is `~/.local/state/lcars/notify-history.json`. |
 | `labels` | Replaces frame text: `host` (the host name wherever it is shown; empty keeps the real one), `top_left`, `top_right`, `registry`, `locked`, `recording` (the word on the recording clock), and `sector` and `stardate` (the words in the foot bar; an empty `stardate` takes the stardate out of it). `"time": "unix"` shows seconds since the epoch in the clock corner, and as the clock of the lock screen and the login screen, in the mono face with no date line. |
@@ -85,7 +88,7 @@ The defaults are:
 
 A theme may ship layouts of its own: `hairline` puts the CPU and memory meters side by side. Your `modules.json` still wins over the theme's, layout by layout.
 
-The notation: a leading `-` hides a block but keeps its place, a trailing `?` lets the frame drop the block when the screen is too short, and `:name` passes an argument. `cascade:procs` and `cascade:counters` fill the height that is left with a process list or with counters. `readout:<name>` is a readout of your own, and a name the set does not know is a QML block you wrote yourself.
+The notation: a leading `-` hides a block but keeps its place, a trailing `?` lets the frame drop the block when the screen is too short, a trailing `~` leaves it out while it has nothing to show (see [Blocks that go quiet](blocks.md#blocks-that-go-quiet)), and `:name` passes an argument. `~` and `?` may come in either order, as in `"tray~?"`. `cascade:procs` and `cascade:counters` fill the height that is left with a process list or with counters. `readout:<name>` is a readout of your own, and a name the set does not know is a QML block you wrote yourself.
 
 A list inside the list is a row: its blocks stand side by side and share the sidebar's width. The same row can be one string with its blocks joined by `+`, as in `"meters:cpu+meters:mem"`.
 
@@ -93,7 +96,7 @@ A list inside the list is a row: its blocks stand side by side and share the sid
 { "left": [["meters:cpu", "meters:mem"], "meters:temp", "net", "weather", "todo", "cascade:procs"] }
 ```
 
-Each block in a row keeps its own `-`, `?`, and argument. A row is as tall as its tallest block, and a block that is hidden or absent gives its width to the others. The frame drops a row for want of room only when every block in it is marked `?`. A row's blocks take the next colours in turn. In `lcars-borg`, whose ducts need the width, they stand one above the other instead. [Blocks side by side](blocks.md#blocks-side-by-side) says which blocks suit half a sidebar.
+Each block in a row keeps its own `-`, `?`, `~`, and argument. A row is as tall as its tallest block, and a block that is hidden or absent gives its width to the others. The frame drops a row for want of room only when every block in it is marked `?`. A row's blocks take the next colours in turn. In `lcars-borg`, whose ducts need the width, they stand one above the other instead. [Blocks side by side](blocks.md#blocks-side-by-side) says which blocks suit half a sidebar.
 
 The frame reads the file when it changes. You can also change the layout from a shell, and the change is saved to your overlay. Under a theme that ships layouts of its own, and with no file of yours for it, the change goes to that theme's directory of the overlay (`~/.config/sway-themectl/hairline/modules.json`), so the other themes keep their layout:
 

@@ -35,6 +35,7 @@ ValueBlock {
     label: "Failed"
     fill: Theme.role("warning")
     available: count > 0
+    quiet: !available
     hoverable: true
     value: count
     details: UnitLines.lines(told, rows, Theme.label("units_user", "~"))

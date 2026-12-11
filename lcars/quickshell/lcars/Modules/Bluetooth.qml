@@ -13,6 +13,7 @@ ValueBlock {
     readonly property var connected: Bluetooth.devices.values.filter(device => device.connected)
 
     available: adapter !== null
+    quiet: adapter !== null && (!adapter.enabled || connected.length === 0)
     label: "BT"
     value: !adapter || !adapter.enabled ? "OFF" : connected.length + (connected.length === 1 ? " DEVICE" : " DEVICES")
     detail: adapter && adapter.enabled ? connected.map(device => device.name).join(", ") : ""

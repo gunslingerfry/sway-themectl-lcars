@@ -7,8 +7,9 @@
 // its place, a trailing "?" lets the height fit drop it, and ":arg" passes an argument. Or it is a
 // row of blocks side by side: a list of such names, or the same names joined by "+" in one string.
 // Each member of a row keeps its own marks. A row of one block is that block.
-// An entry is an item parsed: { "members": [{ name, hidden, optional, arg }] }, one member for a
-// plain block.
+// A trailing "~", before or after a "?", hides the block while it is quiet (Frame/SideStack.qml).
+// An entry is an item parsed: { "members": [{ name, hidden, optional, hush, arg }] }, one member for a
+// plain block; `hush` is the "~".
 
 function parseMember(text) {
     let s = String(text).trim();
@@ -16,21 +17,30 @@ function parseMember(text) {
     if (hidden) {
         s = s.slice(1);
     }
-    const optional = s.endsWith("?");
-    if (optional) {
-        s = s.slice(0, -1);
+    let optional = false;
+    let hush = false;
+    for (let i = 0; i < 2; i++) {        // "?" and "~", each at most once, in either order
+        if (!optional && s.endsWith("?")) {
+            optional = true;
+            s = s.slice(0, -1);
+        } else if (!hush && s.endsWith("~")) {
+            hush = true;
+            s = s.slice(0, -1);
+        }
     }
     const colon = s.indexOf(":");
     return {
         "name": colon < 0 ? s : s.slice(0, colon),
         "hidden": hidden,
         "optional": optional,
+        "hush": hush,
         "arg": colon < 0 ? "" : s.slice(colon + 1)
     };
 }
 
+// A member as text, its marks in one order: "-name:arg~?".
 function formatMember(member) {
-    return (member.hidden ? "-" : "") + member.name + (member.arg ? ":" + member.arg : "") + (member.optional ? "?" : "");
+    return (member.hidden ? "-" : "") + member.name + (member.arg ? ":" + member.arg : "") + (member.hush ? "~" : "") + (member.optional ? "?" : "");
 }
 
 // An item of the list as an entry. Empty names are dropped, so "a++b" is the row a, b.
@@ -169,6 +179,13 @@ function fit(rows, height, grout, reserve, least) {
         "used": used,
         "reserve": reserved
     };
+}
+
+// How long a block marked "~" must have been quiet before it is hidden, in ms, from the
+// `quiet.after` token in seconds: 5 s when the token is missing or not a number of 0 or more.
+function quietAfter(seconds) {
+    const value = typeof seconds === "number" ? seconds : typeof seconds === "string" && seconds.trim() !== "" ? Number(seconds) : NaN;
+    return isFinite(value) && value >= 0 ? Math.round(value * 1000) : 5000;
 }
 
 // The item a card opened from `item` stands clear of: the sidebar row that holds it, which spans

@@ -15,6 +15,7 @@ Block {
     readonly property int count: TodoList.items.length
 
     label: "Tasks"
+    quiet: count === 0
     hoverable: true
     // The marked item above the label line, which carries the count at its other end.
     implicitHeight: shownText.implicitHeight + labelHeight + 2 * padding

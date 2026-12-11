@@ -2,7 +2,8 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// First backlight device under /sys/class/backlight. sysfs raises no change events, so it is polled.
+// The backlight device the sidebar's block takes too (bin/lcars-backlight's choice), or, without
+// that helper, the first under /sys/class/backlight. sysfs raises no change events, so it is polled.
 Scope {
     id: root
 
@@ -18,10 +19,18 @@ Scope {
     }
 
     Process {
-        command: ["sh", "-c", "ls /sys/class/backlight 2>/dev/null | head -n 1"]
+        command: ["sh", "-c", "\"$HOME/.config/themes/active/bin/lcars-backlight\" get 2>/dev/null || ls /sys/class/backlight 2>/dev/null | head -n 1"]
         running: true
         stdout: StdioCollector {
-            onStreamFinished: root.device = text.trim()
+            onStreamFinished: {
+                let name = text.trim();
+                try {
+                    name = String(JSON.parse(name).device ?? "");      // the helper answers in JSON
+                } catch (e) {
+                    // the plain name `ls` gave
+                }
+                root.device = name;
+            }
         }
     }
 

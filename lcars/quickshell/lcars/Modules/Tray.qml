@@ -37,6 +37,7 @@ Block {
     }
 
     label: "TRAY"
+    quiet: SystemTray.items.values.length === 0
     implicitHeight: icons.implicitHeight + labelMetrics.height + 2 * padding
 
     FileView {

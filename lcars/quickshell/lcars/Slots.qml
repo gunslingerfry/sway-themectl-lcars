@@ -14,6 +14,7 @@ import "Frame/Rows.js" as Rows
 // but keeps its place, a trailing "?" lets the height fit drop it, ":arg" passes a parameter
 // (Cascade's mode, the metric of meters, or the name of a readout), and a list of names, or names
 // joined by "+", is a row of blocks side by side. A missing or unreadable file changes nothing.
+// A trailing "~" leaves a module out while it is quiet (Frame/SideStack.qml).
 //
 // toggle() and order() save to your file. When you have none they create one: lcars/'s, which every
 // LCARS theme reads at once, or, under a theme that ships layouts of its own, that theme's, holding
@@ -60,7 +61,7 @@ Singleton {
         return defaults[layout] ?? [];
     }
 
-    // Parsed entries of a layout: [{members: [{name, hidden, optional, arg}]}].
+    // Parsed entries of a layout: [{members: [{name, hidden, optional, hush, arg}]}].
     function entries(layout) {
         return Rows.entries(list(layout));
     }

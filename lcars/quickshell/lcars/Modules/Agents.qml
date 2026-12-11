@@ -1,9 +1,11 @@
 import Quickshell
+import Quickshell.I3
 import Quickshell.Io
 import QtQuick
 import "../Frame"
 import "../Popups"
 import ".."
+import "AgentWindow.js" as AgentWindow
 
 // Claude Code's sessions on this machine and what each is doing: a line per live session with
 // its name and WORKING, IDLE, or what it waits for, the whole line in its state's colour: the
@@ -11,7 +13,8 @@ import ".."
 // for anything else, `error` when it failed, and the block's own ink when it is idle. One that is compacting
 // says COMPACTING. The line of a session that waits for you blinks. The count at the label's
 // other end is how many sessions there are. A click opens a card with more about each one
-// (Popups/AgentsPopup).
+// (Popups/AgentsPopup), where a click on a session whose window is known goes to that window
+// (goTo()).
 //
 // The list is Claude Code's own, from `claude agents --json` by way of bin/lcars-agents, asked
 // again every few seconds while the block shows. The `agents` token sets:
@@ -92,8 +95,19 @@ Block {
         return String(session.state || "--").toUpperCase();
     }
 
+    // Focuses the session's window in sway: "" once sway is asked, else why it is not.
+    function goTo(session) {
+        const command = AgentWindow.focusCommand(session);
+        if (command === "") {
+            return "no window is known for that session";
+        }
+        I3.dispatch(command);
+        return "";
+    }
+
     label: "Agents"
     available: finder.has("claude")
+    quiet: sessions.length === 0
     hoverable: true
     implicitHeight: 2 * padding + rowCount * rowHeight + padding + labelHeight
     onClicked: PopupState.toggle("agents")
@@ -106,10 +120,11 @@ Block {
         Component.onCompleted: check()
     }
 
-    // Asks while the block is on screen, and a sixth as often while it is not: a block the
-    // sidebar left out for being too tall must still learn when its list has grown shorter.
+    // Asks while the block is on screen, or out only for being quiet (it must come back at once),
+    // and a sixth as often otherwise: a block the sidebar left out for being too tall must still
+    // learn when its list has grown shorter.
     Timer {
-        interval: 1000 * Math.max(2, Number(root.config.interval) || 5) * (root.visible ? 1 : 6)
+        interval: 1000 * Math.max(2, Number(root.config.interval) || 5) * (root.visible || root.parent?.hushed === true ? 1 : 6)
         running: root.available
         repeat: true
         triggeredOnStart: true

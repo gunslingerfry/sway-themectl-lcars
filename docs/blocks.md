@@ -26,6 +26,8 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `todo` | The count of open items on your to-do list, and the item you marked to show. Click it for the list. See [The todo block](#the-todo-block). |
 | `units` | Failed systemd units, the system's and yours: how many, and their names. Shown only while one has failed. A click asks again. In no layout by default. See [The units block](#the-units-block). |
 | `timer` | A countdown: the time left, and a meter of the share left. In no layout by default. See [The timer block](#the-timer-block). |
+| `backlight` | The screen's brightness, in per cent, with a meter. The wheel changes it. Hidden without a backlight device, as on most desktops. In no layout by default. See [The backlight block](#the-backlight-block). |
+| `windows` | The open windows, an icon each, and a click goes to one. Shown only while a window is open. In no layout by default. See [The windows block](#the-windows-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
 | Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
 
@@ -34,6 +36,28 @@ A hidden block, or one the height fit drops, polls nothing until it shows again.
 ### Blocks side by side
 
 A row in `modules.json` gives each of its blocks half the sidebar's width, or less in a row of three. The single meters, `notify`, `audio`, `tray`, `todo`, `agents`, `awake`, `timer`, and a readout suit a half. `weather`, `net`, and `disks` work there but cut more of their text short, `actions` wraps its buttons onto more lines, and the lists of `cascade` want the whole width. A block too wide for its place is cut at its edge.
+
+### Blocks that go quiet
+
+Mark an entry in `modules.json` with a trailing `~`, as in `"bluetooth~"`, and its block leaves the sidebar while it has nothing worth showing, and comes back as soon as it has. While it is out it takes no room, a row gives its width to the others, and the blocks after it move up and take its colour. It leaves only after it has had nothing to show for 5 seconds, so that one that comes and goes does not make the sidebar jump; the `quiet.after` token sets the seconds. When the frame starts or the layout changes, a block with nothing to show is left out at once. Without the `~`, a block shows as it always has.
+
+What counts as nothing to show:
+
+- `notify`: no notifications waiting.
+- `todo`: no open items.
+- `tray`: no icons.
+- `bluetooth`: the adapter off, or nothing connected.
+- `agents`: no sessions.
+- `awake`: off.
+- `timer`: idle.
+- `battery`: on mains, and charged to 95% or more.
+- `net`: no link.
+- `weather`: no reading since the frame started or the location changed.
+- `audio`: muted, or no output device.
+- `privacy`, `units`, and `windows`: the same as when they leave the sidebar by themselves.
+- `meters`, `disks`, `actions`, `spectrum`, `backlight`, `cascade`, and readouts: never.
+
+While they are out, `net`, `weather`, and `agents` go on asking, to learn when to come back. `slots fit` gives a block marked `~` a `quiet` that is true while it is out.
 
 ### Pinning a card
 
@@ -175,9 +199,15 @@ If you run Claude Code under more than one configuration directory, chosen with 
 - `ASKED`, the first line of your last prompt to it;
 - `LAST`, the end of the message its last turn ended with: its final line, and in an opened entry its last five lines.
 
-Each takes one line, cut short where it is longer. Click a session to open its entry and read them in full, with the kinds of its subagents and background tasks, how long the session has run, and its process id; click again to close it. On the block, a session that is compacting says `COMPACTING`.
+Each takes one line, cut short where it is longer. Open a session's entry to read them in full, with the kinds of its subagents and background tasks, how long the session has run, and its process id: with the chevron at the end of its line of status or a right click, or with a plain click where the session has no known window. The same again closes it. On the block, a session that is compacting says `COMPACTING`.
 
 Two things need no hook: the git branch checked out in a session's directory stands beside the directory on the card, and the line of a session that waits for you blinks on the block (the `blink` key of the `agents` token turns that off).
+
+**Going to a session's window.** The card marks with a small window each session whose sway window is known. A click on such a session focuses its window and shuts the card, unless the card is pinned; its entry opens with the chevron at the end of its line of status, or with a right click. The window is learned by the hook: when you send a session a prompt, the window that has focus is the one you typed in, whatever the terminal, and under tmux too, so the hook notes it. It does not when the prompt came from elsewhere, which it can tell when the nearest of the session's parent processes that owns a window does not own the focused one. Before your first prompt, or without the hook, the window is found from the session's process: of its parents, the nearest that owns any window counts if it owns exactly one, as a terminal that runs each window in a process of its own does. A window that has closed, or that another program now has, is not used. A session with no known window opens its entry at a click. From a shell, name a session or give its process id; it prints why it could not, or nothing:
+
+```sh
+qs ipc -c lcars call agents focus "auth refactor"
+```
 
 Hooks are a Claude Code setting, which the set does not touch. Add this to the `hooks` of `~/.claude/settings.json`, and of the `settings.json` in every other configuration directory you use, merging it with any hooks you have:
 
@@ -204,7 +234,7 @@ Hooks are a Claude Code setting, which the set does not touch. Add this to the `
 }
 ```
 
-Leave any of them out and the card only lacks what that event tells it. The script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, the last lines of each session's closing message, and the commands and file names your sessions work on, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
+Leave any of them out and the card only lacks what that event tells it. The script only watches: it prints nothing and always exits 0, and `async` keeps it from holding a session up. It writes one small file per session under `$XDG_RUNTIME_DIR/lcars-agents/`, readable only by you and gone when you log out; when a session ends, its file is emptied. Know what you are turning on: the first line of your prompts, the last lines of each session's closing message, the commands and file names your sessions work on, and which window you prompted each from, will be in those files and on the card, on your screen. A session that was already running picks the hooks up by itself and shows its notes from its next step on; if one does not, open `/hooks` in it once, or restart it.
 
 ## The units block
 
@@ -247,6 +277,49 @@ qs ipc -c lcars call timer pause          # also resume and stop
 qs ipc -c lcars call timer add -5         # minutes to add, or with a minus to take away
 qs ipc -c lcars call timer get            # the phase, the seconds left and in the run, and the clock, as JSON
 ```
+
+## The backlight block
+
+`backlight` shows a laptop screen's brightness as a meter and a per cent, and it suits half the sidebar's width. Each notch of the wheel moves it a step, 5 per cent unless the `backlight.step` token says otherwise, and never below a floor that keeps the screen readable, the `backlight.floor` token, 1 per cent by default. A click does nothing. sway binds the brightness keys itself; the block follows them, as it reads the level every two seconds while it shows. It is in no layout by default; add it to one in `modules.json`, and set the tokens in `tokens.json`:
+
+```json
+{ "away": ["battery", "backlight", "notify", "meters", "net", "tray?"] }
+```
+
+```json
+{ "backlight": { "step": 10, "floor": 5 } }
+```
+
+The block takes the device under `/sys/class/backlight` that the kernel advises: a `firmware` one, else a `platform` one, else a `raw` one. `lcars/bin/lcars-backlight` reads it and changes it through systemd-logind, which needs no root, or else through `brightnessctl`. Without either, the block shows the level and the wheel does nothing. The frame reads the device once, when it starts. From a shell or a key binding, even with no backlight block in the layout:
+
+```sh
+qs ipc -c lcars call backlight up        # a step brighter; also down
+qs ipc -c lcars call backlight set 40    # 40 per cent, raised to the floor
+qs ipc -c lcars call backlight get       # {"device":"intel_backlight","percent":40,"raw":7757,"max":19393,"step":5,"floor":1,"error":""}
+```
+
+## The windows block
+
+`windows` shows an icon for each open window, a taskbar in the sidebar. The icons wrap onto as many lines as they need. Each is its application's own, from its desktop entry, drawn in the block's ink as the tray's icons are; a window without one gets a mark with the first letter of its application's name. The active window's icon is underlined.
+
+- A click on an icon goes to its window. The block closes nothing.
+- The label names the active window's application. While the pointer is over an icon it shows that window's title, cut short to fit.
+- It takes no room while no window is open. It is in no layout by default.
+
+The `windows` token sets `scope`, `"all"` for every window (the default) or `"screen"` for only those showing on the block's own screen (sway counts a window on a workspace that is not showing as on no screen), and `group`, `true` to give the windows of one application one icon with their count; a click on it then goes to each in turn. `relabel` renames an application, as it renames titles. The windows come from sway's list of windows for taskbars (wlr-foreign-toplevel-management), in the order they opened.
+
+```json
+{ "windows": { "scope": "screen", "group": true } }
+```
+
+From a shell or a key binding:
+
+```sh
+qs ipc -c lcars call windows list       # every window, numbered from 1: [{"position":1,"appId":"org.wezfurlong.wezterm","title":"notes","active":true}]
+qs ipc -c lcars call windows focus 2    # go to window 2; prints why not when there is none
+```
+
+`focus` asks the compositor to bring the window forward, and an empty answer means it was asked. In a session with no keyboard or pointer, as `tools/stage` makes, the compositor can leave the request undone.
 
 ## Your own readout block
 
@@ -373,6 +446,7 @@ What a block can rely on:
 - **`arg`.** Whatever follows a colon in the list, as in `uptime:days`, reaches a property called `arg`, if the block has one. List a block twice with different arguments for two of it.
 - **`available`.** Set it to false while the block has nothing to show, and the sidebar gives its place to the blocks after it.
 - **`visible`.** It is false while the block is hidden or dropped for want of room. Poll only while it is true, as the timer here does.
+- **`quiet`.** Set it to true while the block has nothing worth showing, and an entry marked `~` leaves it out (see [Blocks that go quiet](#blocks-that-go-quiet)); without the mark it changes nothing. While it is out, `visible` is false and `parent.hushed` is true: a block that learns of something new only by polling should then poll too, as in `running: root.visible || root.parent?.hushed === true`.
 - **Its width.** In a row it gets half the sidebar or less. Lay it out from its `width` and elide long text, so that it still reads there.
 - **Data.** `Process` runs a command, and `FileView` reads a file, both from `Quickshell.Io`. `SystemStats` has the processor, memory, temperature, fan, and load readings the frame already takes. `Theme.tokens` holds your tokens, for settings of the block's own. Quickshell's services cover sound, the battery, and what is playing.
 

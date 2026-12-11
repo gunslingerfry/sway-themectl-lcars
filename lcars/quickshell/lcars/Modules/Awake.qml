@@ -19,6 +19,7 @@ MeterCell {
     warnAt: NaN
     critAt: NaN
     baseFill: AwakeState.on ? Theme.role(Theme.panels ? "active" : "ok") : calm
+    quiet: !AwakeState.on
     hoverable: true
     onClicked: AwakeState.toggle()
     onRightClicked: AwakeState.step()

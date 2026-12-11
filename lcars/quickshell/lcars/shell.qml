@@ -4,6 +4,7 @@ import Quickshell.Io
 import QtQuick
 import "Frame"
 import "Popups"
+import "Modules/AgentWindow.js" as AgentWindow
 
 ShellRoot {
     id: root
@@ -12,6 +13,10 @@ ShellRoot {
     property string layout: "auto"
     // Made at start, so the timer's IPC target is there and a saved run ends on time without a timer block.
     readonly property var timer: TimerState
+    // Made at start, so the backlight's IPC target is there without a backlight block.
+    readonly property var backlight: BacklightState
+    // Made at start, so the window list fills in time and its IPC target is there without a windows block.
+    readonly property var windows: WindowList
 
     function leftSurfaces() {
         return surfaces.instances.filter(s => s.isLeft);
@@ -245,11 +250,21 @@ ShellRoot {
     }
 
     // qs ipc -c lcars call agents toggle: the agents block's card, open or shut.
+    // agents focus <name or pid>: goes to that session's window; "" when sway is asked, else why not.
     IpcHandler {
         target: "agents"
 
         function toggle(): void {
             PopupState.toggle("agents");
+        }
+
+        function focus(who: string): string {
+            const block = PopupState.blocks("agents")[0];
+            if (!block) {
+                return "no agents block";
+            }
+            const picked = AgentWindow.pick(block.sessions, who);
+            return picked.session ? block.goTo(picked.session) : picked.reason;
         }
     }
 

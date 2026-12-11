@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Read or change the screen's backlight, and print its state as one JSON object.
+
+Usage: lcars-backlight [--root DIR] [--step PERCENT] [--floor PERCENT] [get | set PERCENT | up [COUNT] | down [COUNT]]
+
+For the backlight block. The device is one under /sys/class/backlight: a "firmware" one before a
+"platform" one before a "raw" one, as the kernel advises, then by name. get, the default, changes
+nothing. set takes the level to PERCENT, from 0 to 100. up and down move it by COUNT steps of
+--step per cent (default 5), and by at least one of the device's own units, so that a device with
+few levels still moves. No change takes it below --floor per cent (default 1), nor below one unit:
+at 0 some screens go dark.
+
+A change goes through systemd-logind's Session.SetBrightness with busctl, which needs no root, and
+where that cannot be done, through brightnessctl. --root DIR, or the environment variable
+LCARS_BACKLIGHT_ROOT, reads DIR in place of /sys/class/backlight. It is a test aid: a change there
+is written to the device's brightness file, and neither program is run.
+
+The object:
+  device   the device's name, or "" when there is none
+  dir      its directory, or ""
+  max      its max_brightness, or 0
+  raw      its brightness; after a change, the value set
+  percent  raw as a per cent of max, rounded
+  via      what made the change: "logind", "brightnessctl", "file", or "" when nothing changed
+  error    why a change failed, or ""
+Exits 0, 1 when a change was asked for and failed, or 2 on a wrong argument.
+"""
+
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SYSFS = Path("/sys/class/backlight")
+PREFERENCE = ("firmware", "platform", "raw")
+TIMEOUT = 10
+
+
+def text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def integer(path: Path) -> int:
+    """The file's whole number, or 0."""
+    try:
+        return int(text(path))
+    except ValueError:
+        return 0
+
+
+def find(root: Path) -> Path | None:
+    """The device to use, or None."""
+    devices = [entry for entry in sorted(root.iterdir()) if integer(entry / "max_brightness") > 0] if root.is_dir() else []
+
+    def rank(entry: Path) -> int:
+        kind = text(entry / "type")
+        return PREFERENCE.index(kind) if kind in PREFERENCE else len(PREFERENCE)
+
+    return min(devices, key=rank, default=None)
+
+
+def percent(raw: int, top: int) -> int:
+    """raw as a per cent of top, halves rounded up as JavaScript's Math.round does."""
+    return math.floor(raw * 100 / top + 0.5) if top > 0 else 0
+
+
+def lowest(floor: float, top: int) -> int:
+    """The least raw value a change may set: the floor's share of top, rounded up, and at least 1."""
+    return min(top, max(1, math.ceil(floor * top / 100 - 1e-9)))
+
+
+def target(command: str, amount: float, raw: int, top: int, step: float, floor: float) -> int:
+    """The raw value a command asks for, kept between the floor and top; up never lowers it, down never raises it."""
+    if command == "set":
+        return max(lowest(floor, top), min(top, math.floor(amount * top / 100 + 0.5)))
+    sign = 1 if command == "up" else -1
+    # Whole notches are taken one at a time, each moving at least one raw unit, so that several at
+    # once (a fast wheel) end where the same number singly would.
+    whole = min(int(amount), 1000)
+    wanted = raw
+    for part in [1.0] * whole + ([amount - whole] if amount - whole > 0 else []):
+        moved = math.floor(wanted + sign * part * step * top / 100 + 0.5)
+        wanted = moved if moved != wanted else wanted + sign
+    kept = max(lowest(floor, top), min(top, wanted))
+    return max(kept, raw) if sign > 0 else min(kept, raw)
+
+
+def run(argv: list[str]) -> str:
+    """Runs a program; "" when it succeeded, else why not."""
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+                              timeout=TIMEOUT, check=False)
+    except subprocess.TimeoutExpired:
+        return "%s gave no answer within %d s" % (argv[0], TIMEOUT)
+    except OSError as error:
+        return error.strerror or str(error)
+    if done.returncode == 0:
+        return ""
+    said = next((line.strip() for line in done.stderr.splitlines() if line.strip()), "")
+    return said[:200] or "%s exited %d" % (Path(argv[0]).name, done.returncode)
+
+
+def write(device: Path, raw: int, made_up: bool) -> tuple[str, str]:
+    """Sets the device to raw: (via, error)."""
+    if made_up:
+        try:
+            (device / "brightness").write_text("%d\n" % raw)
+            return "file", ""
+        except OSError as error:
+            return "", error.strerror or str(error)
+    tried = []
+    busctl = shutil.which("busctl")
+    if busctl:
+        error = run([busctl, "call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+                     "org.freedesktop.login1.Session", "SetBrightness", "ssu", "backlight", device.name, str(raw)])
+        if not error:
+            return "logind", ""
+        tried.append("logind: " + error)
+    brightnessctl = shutil.which("brightnessctl")
+    if brightnessctl:
+        error = run([brightnessctl, "-q", "-c", "backlight", "-d", device.name, "set", str(raw)])
+        if not error:
+            return "brightnessctl", ""
+        tried.append("brightnessctl: " + error)
+    return "", "; ".join(tried) or "neither busctl nor brightnessctl is installed"
+
+
+def state(device: Path | None, raw: int | None = None, via: str = "", error: str = "") -> dict:
+    if device is None:
+        return {"device": "", "dir": "", "max": 0, "raw": 0, "percent": 0, "via": via, "error": error}
+    top = integer(device / "max_brightness")
+    raw = integer(device / "brightness") if raw is None else raw
+    return {"device": device.name, "dir": str(device), "max": top, "raw": raw, "percent": percent(raw, top), "via": via,
+            "error": error}
+
+
+def number(word: str, least: float, most: float) -> float | None:
+    """word as a finite number from least to most, or None."""
+    try:
+        value = float(word)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and least <= value <= most else None
+
+
+def usage() -> int:
+    print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+def main(argv: list[str]) -> int:
+    args = argv[1:]
+    root = os.environ.get("LCARS_BACKLIGHT_ROOT") or ""
+    step, floor = 5.0, 1.0
+    while args[:1] in (["--root"], ["--step"], ["--floor"]) and len(args) >= 2:
+        option, word, args = args[0], args[1], args[2:]
+        if option == "--root":
+            root = word
+            continue
+        value = number(word, 0, 100)
+        if value is None or (option == "--step" and value == 0):
+            return usage()
+        step, floor = (value, floor) if option == "--step" else (step, value)
+    command = args[0] if args else "get"
+    if command == "get" and len(args) <= 1:
+        amount = 0.0
+    elif command == "set" and len(args) == 2:
+        amount = number(args[1], 0, 100)
+    elif command in ("up", "down") and len(args) <= 2:
+        amount = number(args[1], 1, 100) if len(args) == 2 else 1.0
+        amount = amount if amount is not None and amount == int(amount) else None
+    else:
+        return usage()
+    if amount is None:
+        return usage()
+
+    made_up = bool(root)
+    device = find(Path(root) if made_up else SYSFS)
+    if command == "get":
+        print(json.dumps(state(device)))
+        return 0
+    if device is None:
+        print(json.dumps(state(None, error="no backlight device")))
+        return 1
+    told = state(device)
+    wanted = target(command, amount, told["raw"], told["max"], step, floor)
+    if wanted == told["raw"]:
+        print(json.dumps(told))
+        return 0
+    via, error = write(device, wanted, made_up)
+    print(json.dumps(state(device, None if error else wanted, via, error)))
+    return 1 if error else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -15,6 +15,9 @@ import ".."
 // session opens its entry to show them, and its directory, in full, with the kinds of its
 // subagents and background tasks and a last line for how long it has run and its process id.
 // A second click shuts it. Beside the directory stands its git branch.
+// A session whose sway window bin/lcars-agents found is marked with a window beside its chevron:
+// a click on it goes to that window (Agents.goTo) and shuts the card unless it is pinned, and its
+// entry opens by the chevron or a right click.
 // Everything comes from the anchored Agents block (lines, sessions, waiting, word()); a list
 // taller than half the screen scrolls.
 CardOverlay {
@@ -191,6 +194,7 @@ CardOverlay {
                     readonly property color lit: toned ? Qt.lighter(tone, 1.15) : Theme.role("text_label")
 
                     readonly property bool open: session !== null && root.opened[root.key(session)] === true
+                    readonly property bool goes: session !== null && session.window > 0
 
                     // What the hook noted, as the lines that fit the session's state.
                     readonly property var noted: {
@@ -268,7 +272,16 @@ CardOverlay {
                         }
                         enabled: line.session !== null
                         hoverEnabled: true
-                        onClicked: root.toggle(line.session)
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.LeftButton && line.goes && root.block) {
+                                if (root.block.goTo(line.session) === "" && !PopupState.isPinned(root.kind)) {
+                                    PopupState.hide(root.kind);
+                                }
+                            } else {
+                                root.toggle(line.session);
+                            }
+                        }
                     }
 
                     // A configuration directory's heading: its path over a rule.
@@ -409,7 +422,7 @@ CardOverlay {
 
                                 anchors {
                                     left: parent.left
-                                    right: mark.left
+                                    right: line.goes ? door.left : mark.left
                                     rightMargin: root.grout
                                 }
                                 height: parent.height
@@ -422,16 +435,45 @@ CardOverlay {
                                 font.pixelSize: 15
                             }
 
-                            // Says the entry opens.
+                            // Says a click goes to the session's window.
+                            Text {
+                                id: door
+
+                                visible: line.goes
+                                anchors {
+                                    right: mark.left
+                                    rightMargin: root.grout
+                                }
+                                y: (root.lineHeight - height) / 2
+                                text: "\uf2d0"
+                                color: tap.containsMouse && !opener.containsMouse ? line.lit : Theme.role("text_dim")
+                                font.family: Theme.nerdFamily
+                                font.pixelSize: 13
+                            }
+
+                            // Says the entry opens; for a session that goes to its window, it opens it.
                             Text {
                                 id: mark
 
                                 anchors.right: parent.right
                                 y: (root.lineHeight - height) / 2
                                 text: line.open ? "\uf077" : "\uf078"
-                                color: Theme.role("text_dim")
+                                color: opener.containsMouse ? line.lit : Theme.role("text_dim")
                                 font.family: Theme.nerdFamily
                                 font.pixelSize: 11
+
+                                MouseArea {
+                                    id: opener
+
+                                    anchors {
+                                        fill: parent
+                                        margins: -6
+                                        leftMargin: -root.grout / 2      // short of the window mark
+                                    }
+                                    enabled: line.goes
+                                    hoverEnabled: true
+                                    onClicked: root.toggle(line.session)
+                                }
                             }
                         }
 

@@ -25,6 +25,9 @@ Rectangle {
     // False while the block cannot show anything, such as without a program it needs: it is then
     // hidden, and a sidebar gives its place to the blocks after it.
     property bool available: true
+    // True while the block has nothing worth showing now, such as no notifications waiting: an
+    // entry marked "~" in a sidebar's layout then hides it. The block sets it; the base never does.
+    property bool quiet: false
     readonly property alias containsMouse: mouse.containsMouse
     readonly property real labelHeight: labelText.implicitHeight + hair.labelLift
     readonly property Item labelItem: labelText   // for content that lines up with the label

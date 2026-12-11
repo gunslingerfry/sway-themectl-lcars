@@ -102,6 +102,7 @@ Block {
     }
 
     available: finder.has("curl")
+    quiet: data === null            // no reading yet, or none since the location changed
     hoverable: true
     tilt: Theme.conduit ? -1.0 : 0      // conduit themes: this screen has been knocked askew
     onClicked: PopupState.toggle("weather")
@@ -253,10 +254,11 @@ Block {
         }
     }
 
-    // Also fetches as the block comes on screen, unless a reading is still fresh.
+    // Also fetches as the block comes on screen, unless a reading is still fresh. Runs too while the
+    // sidebar leaves the block out for being quiet, so that a reading can bring it back.
     Timer {
         interval: root.pollInterval
-        running: root.configured && root.visible
+        running: root.configured && (root.visible || root.parent?.hushed === true)
         repeat: true
         triggeredOnStart: true
         onTriggered: {

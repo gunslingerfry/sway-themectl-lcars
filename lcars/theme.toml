@@ -57,6 +57,12 @@ hint = "it comes with systemd; without systemd, leave the block out of your layo
 packages = { arch = "systemd", debian = "systemd", ubuntu = "systemd", fedora = "systemd" }
 
 [[optional]]
+name = "busctl"
+note = "the backlight block changes the screen's brightness through systemd-logind with it, through bin/lcars-backlight, which needs python3; without it brightnessctl does, and without either the block only shows the level"
+hint = "it comes with systemd (or elogind); or install brightnessctl"
+packages = { arch = "systemd", debian = "systemd", ubuntu = "systemd" }
+
+[[optional]]
 name = "qsb"
 test = ["sh", "-c", "command -v qsb >/dev/null || test -x \"${QSB:-/usr/lib/qt6/bin/qsb}\""]
 note = "the build compiles a shader again when its source has changed or your Qt cannot read the shipped copy; without it the frame uses the compiled copies the set ships"
