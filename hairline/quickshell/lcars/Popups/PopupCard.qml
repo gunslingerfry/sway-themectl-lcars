@@ -51,16 +51,22 @@ Item {
     readonly property int tabHeight: 22
     readonly property bool tabBelow: piped && pipeSide === "top"
     readonly property rect tab: Qt.rect(face.x + face.width - tabWidth - 10, tabBelow ? height - 1 : 1 - tabHeight, tabWidth, tabHeight)
-    // A screen between two others has no sidebar for a card to stand clear of.
-    readonly property bool sided: {
+    // The edge of this screen that holds the sidebar, for a card to stand clear of: the outer edge of
+    // the leftmost and of the rightmost screen (a lone screen's is its left). A screen between two
+    // others has none, and no screen has one on its inner edge.
+    readonly property string sideEdge: {
         const here = QsWindow.window?.screen ?? null;
         const xs = Quickshell.screens.map(s => s.x);
-        return !here || xs.length < 3 || here.x === Math.min(...xs) || here.x === Math.max(...xs);
+        if (!here || here.x === Math.min(...xs)) {
+            return "left";
+        }
+        return here.x === Math.max(...xs) ? "right" : "";
     }
-    readonly property int clearX: sided ? Theme.geometry("W") + grout : grout
+    readonly property int clearLeft: sideEdge === "left" ? Theme.geometry("W") + grout : grout
+    readonly property int clearRight: sideEdge === "right" ? Theme.geometry("W") + grout : grout
     readonly property int clearY: Theme.geometry("h") + 2 * grout
-    readonly property rect bounds: Qt.rect(extent.x - clearX, extent.y - (tabBelow ? 0 : tabHeight - 1) - clearY,
-        extent.width + 2 * clearX, extent.height + tabHeight - 1 + 2 * clearY)
+    readonly property rect bounds: Qt.rect(extent.x - clearLeft, extent.y - (tabBelow ? 0 : tabHeight - 1) - clearY,
+        extent.width + clearLeft + clearRight, extent.height + tabHeight - 1 + 2 * clearY)
 
     signal pinToggled()
 
