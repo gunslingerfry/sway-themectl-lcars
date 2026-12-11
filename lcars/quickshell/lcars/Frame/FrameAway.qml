@@ -80,8 +80,12 @@ Chrome {
             Layout.fillWidth: true
             Layout.fillHeight: true
         },
-        Grout {},
+        Grout {
+            visible: stardate.visible
+        },
         Stardate {
+            id: stardate
+
             fill: Theme.blockColor(2)
             Layout.preferredWidth: root.stardateWidth
             Layout.fillHeight: true
