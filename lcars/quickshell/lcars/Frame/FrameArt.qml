@@ -11,6 +11,7 @@ PanelWindow {
 
     required property bool isLeft
     property bool away: false   // the single-screen frame instead of the left or right one
+    property bool middle: false   // the frame without a sidebar, for a screen between two others
     readonly property Item chrome: layout.item as Item
 
     signal tributeRequested()
@@ -26,10 +27,10 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "lcars-frame"
     mask: Region {
-        Region { item: root.chrome ? root.chrome.topElbowItem.barHit : null }
-        Region { item: root.chrome ? root.chrome.topElbowItem.sideHit : null }
-        Region { item: root.chrome ? root.chrome.bottomElbowItem.barHit : null }
-        Region { item: root.chrome ? root.chrome.bottomElbowItem.sideHit : null }
+        Region { item: root.chrome?.topElbowItem?.barHit ?? null }
+        Region { item: root.chrome?.topElbowItem?.sideHit ?? null }
+        Region { item: root.chrome?.bottomElbowItem?.barHit ?? null }
+        Region { item: root.chrome?.bottomElbowItem?.sideHit ?? null }
         Region { item: root.chrome ? root.chrome.headItem : null }
         Region { item: root.chrome ? root.chrome.footItem : null }
         Region { item: root.chrome ? root.chrome.sideItem : null }
@@ -39,7 +40,7 @@ PanelWindow {
         id: layout
 
         anchors.fill: parent
-        sourceComponent: root.away ? awayFrame : root.isLeft ? leftFrame : rightFrame
+        sourceComponent: root.away ? awayFrame : root.isLeft ? leftFrame : root.middle ? middleFrame : rightFrame
         layer.enabled: Fx.drift
         layer.effect: Drift {}
     }
@@ -123,6 +124,14 @@ PanelWindow {
         id: rightFrame
 
         FrameRight {
+            screen: root.screen
+        }
+    }
+
+    Component {
+        id: middleFrame
+
+        FrameMiddle {
             screen: root.screen
         }
     }

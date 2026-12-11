@@ -16,9 +16,15 @@ Singleton {
         return focusedName === "" ? screenName === Quickshell.screens[0].name : focusedName === screenName;
     }
 
-    // The leftmost screen carries the sidebar on its left edge, every other screen on its right.
+    // The leftmost screen carries the sidebar on its left edge.
     function isLeft(screen) {
         return screen.x === Math.min(...Quickshell.screens.map(s => s.x));
+    }
+
+    // Every other screen carries it on its right edge, but for a middle one of three or more,
+    // which has none.
+    function sideOnRight(screen) {
+        return !isLeft(screen) && (Quickshell.screens.length < 3 || screen.x === Math.max(...Quickshell.screens.map(s => s.x)));
     }
 
     // Distance from the screen edge to the free area, plus one grout.
@@ -31,12 +37,12 @@ Singleton {
     }
 
     function insetRight(screen) {
-        return Theme.geometry("g") + (isLeft(screen) ? 0 : Theme.geometry("W"));
+        return Theme.geometry("g") + (sideOnRight(screen) ? Theme.geometry("W") : 0);
     }
 
     // Horizontal room the top elbow's inner curve takes from the free area, plus one grout, on
     // screens whose sidebar is on the right. Zero where the right edge has no elbow.
     function elbowClearance(screen) {
-        return isLeft(screen) ? 0 : Theme.geometry("r") + Theme.geometry("g");
+        return sideOnRight(screen) ? Theme.geometry("r") + Theme.geometry("g") : 0;
     }
 }

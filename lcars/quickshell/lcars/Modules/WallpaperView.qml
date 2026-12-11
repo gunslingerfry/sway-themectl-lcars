@@ -11,6 +11,7 @@ Item {
     id: root
 
     property bool isLeft: true
+    property bool middle: false     // neither the leftmost screen nor the rightmost, of three or more
     property string output: ""      // sway output name; a workspace focus on it triggers the warp ("" = any output)
     property real seed: 0           // varies the star layout per output
     property real warpOverride: -1  // >= 0 pins the warp amount (test harness)
@@ -133,14 +134,14 @@ Item {
     // The theme's ship, if it names one (`wallpaper.ship`, rendered into generated/ at build time),
     // hanging in the stars. `ship_screens` says which screen of a pair carries it: "left" (the
     // default), "right", or "both", where the left-hand one shows it mirrored so the two face each
-    // other across the seam. A lone screen always has it. `ship_x` and `ship_y` place its centre as
-    // a share of the right-hand screen; the left-hand or lone screen, whose sidebar is on the
-    // other edge, mirrors the position across. It never moves, so it costs nothing beyond the
-    // stars' own repaint.
+    // other across the seam. A lone screen always has it; a middle screen only with "both". `ship_x`
+    // and `ship_y` place its centre as a share of the right-hand or a middle screen; the left-hand
+    // or lone screen, whose sidebar is on the other edge, mirrors the position across. It never
+    // moves, so it costs nothing beyond the stars' own repaint.
     Image {
         readonly property string screens: Theme.wallpaper("ship_screens", "left")
         readonly property bool paired: Quickshell.screens.length > 1
-        readonly property bool here: !paired || screens === "both" || screens === (root.isLeft ? "left" : "right")
+        readonly property bool here: !paired || screens === "both" || !root.middle && screens === (root.isLeft ? "left" : "right")
         readonly property real across: Theme.wallpaper("ship_x", 0.47)
 
         visible: Theme.wallpaper("ship", "") !== "" && root.hasShip && here && Fx.wallpaper !== "off"

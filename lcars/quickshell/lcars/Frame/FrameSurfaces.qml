@@ -7,7 +7,8 @@ import "../Modules"
 import "../Popups"
 
 // Everything the frame puts on one screen: three transparent spacers that reserve the
-// exclusive zones, the painted frame, and the overlays owned by modules.
+// exclusive zones (a middle screen, which has no sidebar, only the top and bottom ones), the
+// painted frame, and the overlays owned by modules.
 Scope {
     id: root
 
@@ -16,6 +17,8 @@ Scope {
     property string layoutMode: "auto"   // "away" previews the single-screen frame on the leftmost screen
     readonly property bool isLeft: screen.x === Math.min(...Quickshell.screens.map(s => s.x))
     readonly property bool away: layoutMode === "away" ? isLeft : Quickshell.screens.length === 1
+    // Neither the leftmost screen nor the rightmost, of three or more.
+    readonly property bool middle: Quickshell.screens.length > 2 && !isLeft && screen.x !== Math.max(...Quickshell.screens.map(s => s.x))
     readonly property bool ownsFocus: I3.focusedMonitor !== null && I3.focusedMonitor.name === screen.name
     property alias tribute: tributeModule
     property alias launcher: launcherModule
@@ -26,7 +29,7 @@ Scope {
     readonly property bool measured: across.width > 1 && down.height > 1
     readonly property var taken: ({
         "screen": screen.name,
-        "width": Math.max(0, screen.width - (zones ? Theme.geometry("W") - Theme.geometry("overlap") : 0) - across.width),
+        "width": Math.max(0, screen.width - (zones && !middle ? Theme.geometry("W") - Theme.geometry("overlap") : 0) - across.width),
         "height": Math.max(0, screen.height - (zones ? 2 * (Theme.geometry("h") - Theme.geometry("overlap")) : 0) - down.height)
     })
 
@@ -80,6 +83,7 @@ Scope {
     }
 
     Spacer {
+        visible: !root.middle
         anchors {
             top: true
             bottom: true
@@ -113,12 +117,14 @@ Scope {
     Wallpaper {
         screen: root.screen
         isLeft: root.isLeft
+        middle: root.middle
     }
 
     FrameArt {
         screen: root.screen
         isLeft: root.isLeft
         away: root.away
+        middle: root.middle
         visible: root.artVisible
         onTributeRequested: tributeModule.show()
     }

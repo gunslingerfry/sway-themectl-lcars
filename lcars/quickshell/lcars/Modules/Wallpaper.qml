@@ -8,6 +8,7 @@ PanelWindow {
     id: root
 
     required property bool isLeft
+    property bool middle: false   // neither the leftmost screen nor the rightmost
 
     anchors {
         top: true
@@ -26,7 +27,8 @@ PanelWindow {
     WallpaperView {
         anchors.fill: parent
         isLeft: root.isLeft
+        middle: root.middle
         output: root.screen.name
-        seed: root.isLeft ? 1 : 2
+        seed: root.isLeft ? 1 : root.middle ? 2 + root.screen.x / root.screen.width : 2
     }
 }

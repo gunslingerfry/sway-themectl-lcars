@@ -59,6 +59,28 @@ class StageOptions(unittest.TestCase):
     def test_bus_with_no_name_after_it(self):
         self.assertIn("--bus takes the name of a system bus service", self.refused("--offline", "--bus"))
 
+    def test_outputs_takes_one_to_four(self):
+        for count in ("", "0", "5", "12", "two", "-1", "2 ", "1\n2"):
+            with self.subTest(count=count):
+                self.assertIn("--outputs takes 1, 2, 3, or 4", self.refused("--outputs", count))
+        self.assertIn("--outputs takes 1, 2, 3, or 4", self.refused("--offline", "--outputs"))
+        self.assertIn("--outputs takes 1, 2, 3, or 4", self.refused("--outputs", "5", command=("try", "lcars")))
+
+    def test_plan_prints_what_adds_each_output_beside_the_one_before(self):
+        status, out, err = self.stage("plan", "--outputs", "3", "--size", "1920x1080")
+        self.assertEqual((status, out.splitlines()), (0, [
+            "create_output", "output HEADLESS-2 resolution 1920x1080 position 1920 0",
+            "create_output", "output HEADLESS-3 resolution 1920x1080 position 3840 0"]), err)
+        four = self.stage("plan", "--outputs", "4", "--size", "100x50")[1].splitlines()
+        self.assertEqual((len(four), four[-1]), (6, "output HEADLESS-4 resolution 100x50 position 300 0"))
+        self.assertEqual(self.stage("plan", "--outputs", "1")[1], "")
+        self.assertFalse(self.kept.exists())
+
+    def test_a_size_that_is_not_width_by_height_is_refused(self):
+        for size in ("wide", "1920", "1920x", "x1080", "1920 x 1080"):
+            with self.subTest(size=size):
+                self.assertIn("--size takes WIDTHxHEIGHT", self.refused("--size", size))
+
     def test_try_says_which_option_lacks_its_value(self):
         for option in ("--bus", "--overlay", "--outputs", "--size"):
             with self.subTest(option=option):

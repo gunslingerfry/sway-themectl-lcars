@@ -2,14 +2,17 @@
 # Try this theme set in a hidden sway session, without touching the desktop you are sitting at.
 #
 # Usage:
-#   stage up [--overlay DIR] [--outputs 1|2] [--size WxH] [--offline] [--bus NAME]...
+#   stage up [--overlay DIR] [--outputs 1-4] [--size WxH] [--offline] [--bus NAME]...
 #                                                           start the hidden session
 #   stage run COMMAND...                                    run a command inside it
 #   stage shot FILE [grim options]                          take a screenshot of it
 #   stage report                                            print its Quickshell warnings and errors
 #   stage down                                              end it
+#   stage plan [--outputs 1-4] [--size WxH]                 print what up asks sway for, to add the outputs; starts nothing
 #   stage try THEME [--overlay DIR] [--outputs N] [--size WxH] [--offline] [--bus NAME]... [--shot FILE] [--wait SECONDS]
 #                                                           up, apply THEME, wait, screenshot, report, down
+#
+# --outputs gives the session that many screens of --size, side by side from left to right.
 #
 # The session is a second sway with no screen and no input devices, running with its own home
 # directory, runtime directory, and session bus. It also runs in its own user, mount, and process
@@ -105,6 +108,34 @@ filter_bus() {
     fi
 }
 
+# What `up` asks sway for, to add outputs 2 to N beside the first: one swaymsg command to a line.
+added_outputs() {
+    local outputs=$1 size=$2 n
+    for (( n = 2; n <= outputs; n++ )); do
+        printf '%s\n' "create_output" "output HEADLESS-$n resolution $size position $(( (n - 1) * ${size%x*} )) 0"
+    done
+}
+
+plan() {
+    local outputs=1 size=3440x1440
+    while (( $# )); do
+        case $1 in
+            --outputs)
+                [[ ${2:-} =~ ^[1-4]$ ]] || die "plan: --outputs takes 1, 2, 3, or 4"
+                outputs=$2
+                shift 2
+                ;;
+            --size)
+                [[ ${2:-} =~ ^[0-9]+x[0-9]+$ ]] || die "plan: --size takes WIDTHxHEIGHT"
+                size=$2
+                shift 2
+                ;;
+            *) die "plan: unknown option $1" ;;
+        esac
+    done
+    added_outputs "$outputs" "$size"
+}
+
 up() {
     local overlay="" outputs=1 size=3440x1440 name enter='exec "$@"'
     local -a isolate=(--user --map-root-user --mount --pid) talk=() bus_address=()
@@ -127,8 +158,16 @@ up() {
                 shift 2
                 ;;
             --overlay) overlay=$(readlink -f "$2"); shift 2 ;;
-            --outputs) outputs=$2; shift 2 ;;
-            --size) size=$2; shift 2 ;;
+            --outputs)
+                [[ ${2:-} =~ ^[1-4]$ ]] || die "up: --outputs takes 1, 2, 3, or 4"
+                outputs=$2
+                shift 2
+                ;;
+            --size)
+                [[ ${2:-} =~ ^[0-9]+x[0-9]+$ ]] || die "up: --size takes WIDTHxHEIGHT"
+                size=$2
+                shift 2
+                ;;
             *) die "up: unknown option $1" ;;
         esac
     done
@@ -177,11 +216,13 @@ CONFIG
         if [[ -n $init ]]; then down > /dev/null; else kill "$launcher" 2> /dev/null || true; fi
         die "sway did not start; see $run/sway.log"
     fi
-    if (( outputs > 1 )) && ! { inside swaymsg -q create_output &&
-            inside swaymsg -q "output HEADLESS-2 resolution $size position ${size%x*} 0"; }; then
-        down > /dev/null
-        die "could not add the second output; see $run/sway.log"
-    fi
+    local line
+    while IFS= read -r line; do
+        if ! inside swaymsg -q "$line" < /dev/null; then
+            down > /dev/null
+            die "could not add an output ($line); see $run/sway.log"
+        fi
+    done < <(added_outputs "$outputs" "$size")
     echo "stage: up with $outputs output(s) of $size; home $home; log $run/sway.log"
 }
 
@@ -262,6 +303,7 @@ case $command in
     shot) shot "$@" ;;
     report) report ;;
     down) down ;;
+    plan) plan "$@" ;;
     try) try "$@" ;;
     -h | --help) usage ;;
     *) usage; exit 2 ;;

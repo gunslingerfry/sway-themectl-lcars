@@ -61,7 +61,7 @@ CardOverlay {
     anchorItem: PopupState.anchorOn(kind, screen)
     visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: "above"
-    hostDepth: anchorItem ? anchorItem.height - anchorItem.barH : 0     // the elbow's bar lies along its bottom edge
+    hostDepth: anchorItem?.barH ? anchorItem.height - anchorItem.barH : 0     // an elbow's bar lies along its bottom edge; a bar's block is all bar
     cardWidth: 420
     cardHeight: 4 * grout + gridY + rows * pillHeight + (rows - 1) * grout
     onDismissed: PopupState.hide(kind)

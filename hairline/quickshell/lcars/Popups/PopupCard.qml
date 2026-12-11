@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
+import Quickshell
 import ".."
 
 // Hairline theme: the body of a popup card, the ground colour at 92% with the panel outline and
@@ -50,7 +51,13 @@ Item {
     readonly property int tabHeight: 22
     readonly property bool tabBelow: piped && pipeSide === "top"
     readonly property rect tab: Qt.rect(face.x + face.width - tabWidth - 10, tabBelow ? height - 1 : 1 - tabHeight, tabWidth, tabHeight)
-    readonly property int clearX: Theme.geometry("W") + grout
+    // A screen between two others has no sidebar for a card to stand clear of.
+    readonly property bool sided: {
+        const here = QsWindow.window?.screen ?? null;
+        const xs = Quickshell.screens.map(s => s.x);
+        return !here || xs.length < 3 || here.x === Math.min(...xs) || here.x === Math.max(...xs);
+    }
+    readonly property int clearX: sided ? Theme.geometry("W") + grout : grout
     readonly property int clearY: Theme.geometry("h") + 2 * grout
     readonly property rect bounds: Qt.rect(extent.x - clearX, extent.y - (tabBelow ? 0 : tabHeight - 1) - clearY,
         extent.width + 2 * clearX, extent.height + tabHeight - 1 + 2 * clearY)

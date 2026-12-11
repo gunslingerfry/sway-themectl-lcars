@@ -74,7 +74,7 @@ ls /etc/pam.d/swaylock
 
 The swaylock package normally provides it. The lock checks your password through that service, so without it nothing could sign you back in. `bin/lcars-lock.sh` looks for the file each time. When it is missing it locks nothing, says so in a notification, and exits 1, so an idle lock or a lock before sleep does not happen either.
 
-- It is drawn in the active theme's forms, as the frame is: the same bars and elbows, or Borg's ducts and plates; the theme's clock, which under Borg is the epoch second; the light that sweeps the header, when that effect and `lockfx` are on; and the desktop's wallpaper with the theme's ship, dimmed so the clock stays readable. With the wallpaper effect `off` it shows neither.
+- It is drawn in the active theme's forms, as the frame is: the same bars and elbows, or Borg's ducts and plates; the theme's clock, which under Borg is the epoch second; the light that sweeps the header, when that effect and `lockfx` are on; and the desktop's wallpaper with the theme's ship, dimmed so the clock stays readable. With the wallpaper effect `off` it shows neither. On three or more screens it draws every screen alike, a middle one with elbows and all, and places the ship there as on a right-hand screen.
 - `bin/lcars-lock.sh` starts the lock and returns once the compositor reports every output covered.
 - `swayidle` runs it after 770 seconds and before sleep, and switches the outputs off after 1070 seconds.
 - While the `awake` block is on, the idle lock and the screen-off wait; the lock before sleep does not. See [The awake block](blocks.md#the-awake-block).

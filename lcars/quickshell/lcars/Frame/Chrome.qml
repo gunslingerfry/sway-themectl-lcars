@@ -8,10 +8,13 @@ import ".."
 // all flush with the screen edges and separated by one grout.
 // frameMirrored puts the sidebar on the right edge; Blocks read it to flip their labels.
 // The five painted items are exposed so the window mask can be built from them.
+// sided false leaves out the sidebar and both elbows (their items are then null), and the bars
+// run from edge to edge.
 Item {
     id: root
 
     property bool frameMirrored: false
+    property bool sided: true
     property string topLabel
     // `labels.time` = "unix" shows the epoch second, counting, instead of a date.
     readonly property bool unixTime: Theme.label("time", "") === "unix"
@@ -25,15 +28,15 @@ Item {
     property alias footContent: footRow.data
     property alias sideContent: sideCol.data
 
-    readonly property Item topElbowItem: topElbow
-    readonly property Item bottomElbowItem: bottomElbow
+    readonly property Item topElbowItem: sided ? topElbow : null
+    readonly property Item bottomElbowItem: sided ? bottomElbow : null
     readonly property Item headItem: headRow
     readonly property Item footItem: footRow
     readonly property Item sideItem: sideCol
 
     readonly property int grout: Theme.geometry("g")
     readonly property int barH: Theme.geometry("h")
-    readonly property int sideW: Theme.geometry("W")
+    readonly property int sideW: sided ? Theme.geometry("W") : 0
 
     SystemClock {
         id: clock
@@ -44,6 +47,7 @@ Item {
     Elbow {
         id: topElbow
 
+        visible: root.sided
         x: root.frameMirrored ? root.width - width : 0
         y: 0
         corner: root.frameMirrored ? "topRight" : "topLeft"
@@ -56,6 +60,7 @@ Item {
     Elbow {
         id: bottomElbow
 
+        visible: root.sided
         x: root.frameMirrored ? root.width - width : 0
         y: root.height - height
         corner: root.frameMirrored ? "bottomRight" : "bottomLeft"
@@ -69,15 +74,19 @@ Item {
         // The date/time corner opens the calendar card for this screen.
         readonly property var screen: QsWindow.window?.screen ?? null
         onClicked: PopupState.toggle("clock")
-        Component.onCompleted: PopupState.register("clock", bottomElbow)
+        Component.onCompleted: {
+            if (root.sided) {
+                PopupState.register("clock", bottomElbow);
+            }
+        }
     }
 
     RowLayout {
         id: headRow
 
-        x: root.frameMirrored ? 0 : topElbow.width + root.grout
+        x: root.frameMirrored || !root.sided ? 0 : topElbow.width + root.grout
         y: 0
-        width: root.width - topElbow.width - root.grout
+        width: root.width - (root.sided ? topElbow.width + root.grout : 0)
         height: root.barH
         spacing: 0
     }
@@ -87,9 +96,9 @@ Item {
 
         readonly property bool conduitFlip: true   // a footer's outer edge is its bottom
 
-        x: root.frameMirrored ? 0 : bottomElbow.width + root.grout
+        x: root.frameMirrored || !root.sided ? 0 : bottomElbow.width + root.grout
         y: root.height - root.barH
-        width: root.width - bottomElbow.width - root.grout
+        width: root.width - (root.sided ? bottomElbow.width + root.grout : 0)
         height: root.barH
         spacing: 0
     }

@@ -24,7 +24,7 @@ Item {
         const bars = Array.from(chrome.headItem.children)
             .concat(Array.from(chrome.footItem.children))
             .filter(item => item.fill !== undefined && item.color !== undefined);
-        return [chrome.topElbowItem, chrome.bottomElbowItem, ...bars].map(item => ({
+        return [chrome.topElbowItem, chrome.bottomElbowItem, ...bars].filter(item => item !== null).map(item => ({
             "item": item,
             "base": item.fill
         }));

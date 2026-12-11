@@ -8,7 +8,7 @@ This is a fan work. It is not affiliated with or endorsed by the owners of Star 
 
 The set draws a flat-colour LCARS frame round your screens: bars along the top and bottom, a sidebar of live blocks, and a wallpaper of drifting stars with a ship. It also themes sway's title bars and borders, GTK, Qt, konsole, rofi, and the login screen, and offers colours for wezterm, nvim, and a zsh prompt. `lcars` is the base theme; the other nine are variants that extend it and change the palette, and two of them a little more. Switching between them is one command.
 
-It is designed for two screens side by side. One screen is a secondary goal: it has a layout of its own and it works, but less care has gone into how it looks there.
+It is designed for two screens side by side. With three or more, each screen between the leftmost and the rightmost gets the top and bottom bars and no sidebar, and its windows get its whole width. One screen is a secondary goal: it has a layout of its own and it works, but less care has gone into how it looks there.
 
 ## Quick start
 

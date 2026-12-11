@@ -7,13 +7,15 @@ import ".."
 // the command menus. While `shown` it has the keyboard to itself. A click outside the card, or the
 // keyboard going anywhere else, emits dismissed(); the owner decides what closing means.
 // centreX and centreY are the middle of the content area the frame leaves free (sidebar on the outer
-// edge, bars top and bottom), for the owner to centre its card on.
+// edge, none on a middle screen, bars top and bottom), for the owner to centre its card on.
 PanelWindow {
     id: root
 
     property bool shown: false
     readonly property bool isLeft: screen.x === Math.min(...Quickshell.screens.map(s => s.x))
-    readonly property int sideW: Theme.geometry("W")
+    // Neither the leftmost screen nor the rightmost, of three or more: no sidebar.
+    readonly property bool middle: Quickshell.screens.length > 2 && !isLeft && screen.x !== Math.max(...Quickshell.screens.map(s => s.x))
+    readonly property int sideW: middle ? 0 : Theme.geometry("W")
     readonly property real centreX: (isLeft ? sideW : 0) + (width - sideW) / 2
     readonly property real centreY: height / 2
 
