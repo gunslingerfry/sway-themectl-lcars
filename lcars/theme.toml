@@ -372,6 +372,7 @@ fx = "sway/fx.conf"
 [frame]
 bar = true
 surfaces = ["lcars-*", "quickshell"]
+taken = ["qs", "ipc", "-c", "lcars", "call", "frame", "taken"]
 
 # What the set offers beyond the frame. sway-themectl writes each into its own sway file, switched
 # off; `sway-themectl setup` asks about them, and uncommenting a line there turns it on.

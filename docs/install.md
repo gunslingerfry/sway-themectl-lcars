@@ -40,7 +40,7 @@ It writes one file of its own, `~/.config/sway/config.d/zz-sway-themectl.conf`, 
 
 `setup` asks about each one. Later, turn one on with `sway-themectl setup --on launcher`; `--off` turns it off, and `--yes` turns on everything. Or remove the `#` from its lines in that file and apply the theme again (`sway-themectl apply lcars`). To use another key, change it in the file: your change is kept. A key you turn on there takes that key from your own configuration, which is otherwise left as it is.
 
-**Your old bar.** If another bar still shows, remove whatever starts it. Under swayfx, `apply` names the bar and a warning names it at login; stock sway does not tell the tool which bars are showing. The tool does not go looking for what starts it: it may be a line in your sway configuration, a script that line runs, or a service (`systemctl --user disable --now waybar.service`).
+**Your old bar.** If another bar still shows, remove whatever starts it. `apply` says so, and so does a warning at login: by the bar's name under swayfx, and elsewhere by the space it takes, which the frame measures. The tool does not go looking for what starts it: it may be a line in your sway configuration, a script that line runs, or a service (`systemctl --user disable --now waybar.service`).
 
 **Your old notification daemon.** Before you turn `notifications` on, remove whatever starts mako, dunst, or swaync. The file names any service on your machine that could bring one back, with the line to run, such as `systemctl --user mask --now mako.service`. Check who answers with `busctl --user status org.freedesktop.Notifications | grep Comm`: `qs` is the set's. If another daemon answers at login, a warning says so.
 

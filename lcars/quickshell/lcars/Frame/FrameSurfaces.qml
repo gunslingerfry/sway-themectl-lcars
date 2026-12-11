@@ -19,14 +19,57 @@ Scope {
     readonly property bool ownsFocus: I3.focusedMonitor !== null && I3.focusedMonitor.name === screen.name
     property alias tribute: tributeModule
     property alias launcher: launcherModule
+    readonly property bool zones: Quickshell.env("LCARS_NO_ZONES") !== "1"
+    // What other programs have reserved of this screen, in pixels of its width and its height: the
+    // screen, less what the three spacers take, less what sway leaves the two probes. Another bar
+    // shows here whichever started first. `measured` once sway has sized both probes.
+    readonly property bool measured: across.width > 1 && down.height > 1
+    readonly property var taken: ({
+        "screen": screen.name,
+        "width": Math.max(0, screen.width - (zones ? Theme.geometry("W") - Theme.geometry("overlap") : 0) - across.width),
+        "height": Math.max(0, screen.height - (zones ? 2 * (Theme.geometry("h") - Theme.geometry("overlap")) : 0) - down.height)
+    })
 
     component Spacer: PanelWindow {
         screen: root.screen
         color: "transparent"
         mask: Region {}
-        exclusionMode: Quickshell.env("LCARS_NO_ZONES") === "1" ? ExclusionMode.Ignore : ExclusionMode.Normal
+        exclusionMode: root.zones ? ExclusionMode.Normal : ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.namespace: "lcars-spacer"
+    }
+
+    // An unseen strip one pixel thick that reserves nothing, so sway makes it as long as every bar leaves.
+    component Probe: PanelWindow {
+        screen: root.screen
+        color: "transparent"
+        mask: Region {}
+        implicitWidth: 1
+        implicitHeight: 1
+        exclusionMode: ExclusionMode.Normal
+        exclusiveZone: 0
+        WlrLayershell.layer: WlrLayer.Background
+        WlrLayershell.namespace: "lcars-probe"
+    }
+
+    Probe {
+        id: down
+
+        anchors {
+            top: true
+            bottom: true
+            left: true
+        }
+    }
+
+    Probe {
+        id: across
+
+        anchors {
+            top: true
+            left: true
+            right: true
+        }
     }
 
     Spacer {

@@ -96,6 +96,14 @@ ShellRoot {
         function close(): void {
             root.frameVisible = false;
         }
+
+        // JSON: for each screen, the pixels of its width and of its height that programs other than
+        // the frame have reserved; "" until sway has sized the frame's probes. sway-themectl asks
+        // this to tell of another bar (`taken` under [frame] in theme.toml).
+        function taken(): string {
+            const all = surfaces.instances;
+            return all.length > 0 && all.every(s => s.measured) ? JSON.stringify(all.map(s => s.taken)) : "";
+        }
     }
 
     IpcHandler {
