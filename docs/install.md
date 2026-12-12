@@ -101,6 +101,7 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | `claude` (Claude Code) | The agents block, which lists its sessions. |
 | `systemctl` (systemd) | The units block, which lists failed units. |
 | `checkupdates` (pacman-contrib), `fakeroot`, `arch-audit`, and `paru` or `yay` | The updates block: `checkupdates`, which needs `fakeroot`, counts the waiting updates, `arch-audit` marks the security fixes, and paru or yay counts the AUR's and runs the upgrade. Elsewhere a command of your own takes their place. |
+| `kdeconnect-cli` (KDE Connect) | The phone block, which shows a paired phone and rings, pings, or sends it the clipboard. |
 | `wpctl` | The audio block's click makes the next output the default. |
 | `pactl` | The same click also moves streams that were sent to one output on purpose. A recording of what is playing, or of both sides of a call, also needs it. |
 | `pw-link` (PipeWire) | A recording with both the input and what is playing mixed. |

@@ -47,6 +47,7 @@ Item {
         "backlight": { "source": "../Modules/Backlight.qml", "color": "calm" },
         "windows": { "source": "../Modules/Windows.qml", "argProperty": "mode" },
         "updates": { "source": "../Modules/Updates.qml", "color": "calm" },
+        "phone": { "source": "../Modules/Phone.qml", "color": "calm" },
         "readout": { "source": "../Modules/Readout.qml", "argProperty": "key" },
         "cascade": { "source": "../Modules/Cascade.qml", "fills": true, "argProperty": "mode" }
     })

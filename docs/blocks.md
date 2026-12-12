@@ -29,6 +29,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `backlight` | The screen's brightness, in per cent, with a meter. The wheel changes it. Hidden without a backlight device, as on most desktops. In no layout by default. See [The backlight block](#the-backlight-block). |
 | `windows`, `windows:list` | The open windows, an icon each, and a click goes to one; or the active window, and a click opens a card that lists them all. Shown only while a window is open. In no layout by default. See [The windows block](#the-windows-block). |
 | `updates` | How many package updates wait. While some of them fix a security issue it turns the urgent colour and says how many. A click opens a card that lists them, looks again, and starts an upgrade in a terminal. Hidden without `checkupdates` or a command of your own. In no layout by default. See [The updates block](#the-updates-block). |
+| `phone` | A phone paired through KDE Connect: its name, its battery in per cent, with a meter, and a mark while it charges. A click opens a card that rings it, pings it, or sends it the clipboard. Hidden without `kdeconnect-cli`. In no layout by default. See [The phone block](#the-phone-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
 | Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
 
@@ -55,11 +56,12 @@ What counts as nothing to show:
 - `net`: no link.
 - `weather`: no reading since the frame started or the location changed.
 - `audio`: muted, or no output device.
+- `phone`: no phone reachable.
 - `privacy`, `units`, and `windows`: the same as when they leave the sidebar by themselves.
 - `updates`: nothing waiting, or no count yet.
 - `meters`, `disks`, `actions`, `spectrum`, `backlight`, `cascade`, and readouts: never.
 
-While they are out, `net`, `weather`, and `agents` go on asking, to learn when to come back. `slots fit` gives a block marked `~` a `quiet` that is true while it is out.
+While they are out, `net`, `weather`, `agents`, and `phone` go on asking, to learn when to come back. `slots fit` gives a block marked `~` a `quiet` that is true while it is out.
 
 ### Pinning a card
 
@@ -376,6 +378,29 @@ These two were written from the programs' documentation and tried only against s
 qs ipc -c lcars call updates get        # what the block last heard, as JSON
 qs ipc -c lcars call updates refresh    # look now
 qs ipc -c lcars call updates toggle     # the card, open or shut; also open and close
+```
+
+## The phone block
+
+`phone` shows a phone paired through [KDE Connect](https://kdeconnect.kde.org/): its name, its battery in per cent with a meter, and a `+` after the per cent while it charges. Not charging, it takes the warning colour below 20% and the urgent colour below 10%. It suits half the sidebar's width, where a long name is cut short. With several phones reachable it shows the one the `phone.device` token names, by its name or its id, else the first. Pair the phone in KDE Connect first; the block pairs nothing. It is in no layout by default; add it to one in `modules.json`, with `~` to keep it out while no phone is reachable:
+
+```json
+{ "away": ["battery", "phone~", "notify", "meters", "net", "tray?"] }
+```
+
+```json
+{ "phone": { "device": "Phone", "interval": 30 } }
+```
+
+A click opens a card with every phone that is reachable: its battery, whether it charges, and, where the phone reports it, the kind and strength of its mobile network. Under each phone are its controls, as far as the phone offers them: RING makes it ring, to find it; PING shows a ping on it; CLIPBOARD sends it this machine's clipboard. Each acts only when you click it, and says under the phone whether it went.
+
+`lcars/bin/lcars-phone` asks `kdeconnect-cli` for the phones every `phone.interval` seconds (default 30), and reads each one's battery and network from KDE Connect's daemon, `kdeconnectd`, with `busctl`. It never starts the daemon: while `kdeconnectd` is not running, the block shows no phone and the card says so. In the `labels` token, `phone_charging` replaces the `+`, `phone` the name shown when there is none, and `phone_none`, `phone_no_daemon`, and `phone_mobile` the card's words for no phone, no daemon, and a network of unknown kind.
+
+```sh
+qs ipc -c lcars call phone get           # what the block last heard, as JSON, with the id of the phone it shows as "shown"
+qs ipc -c lcars call phone ring ""       # ring the phone the block shows; or name one: ring "Phone"
+qs ipc -c lcars call phone ping Phone    # "" once asked, else why not
+qs ipc -c lcars call phone toggle        # the card, open or shut
 ```
 
 ## Your own readout block

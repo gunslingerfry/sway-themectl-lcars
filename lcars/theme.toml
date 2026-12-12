@@ -88,6 +88,12 @@ hint = "install paru or yay from the AUR"
 packages = { aur = "paru" }
 
 [[optional]]
+name = "kdeconnect-cli"
+note = "the phone block shows a phone paired through KDE Connect, and its card rings, pings, and sends it the clipboard, through bin/lcars-phone, which needs python3 and busctl; without it that block is hidden"
+hint = "install KDE Connect, and pair the phone with it; the block never starts kdeconnectd"
+packages = { arch = "kdeconnect", debian = "kdeconnect", ubuntu = "kdeconnect", fedora = "kde-connect" }
+
+[[optional]]
 name = "qsb"
 test = ["sh", "-c", "command -v qsb >/dev/null || test -x \"${QSB:-/usr/lib/qt6/bin/qsb}\""]
 note = "the build compiles a shader again when its source has changed or your Qt cannot read the shipped copy; without it the frame uses the compiled copies the set ships"

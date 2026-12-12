@@ -337,6 +337,30 @@ ShellRoot {
         }
     }
 
+    // qs ipc -c lcars call phone get: what the newest phone block holds, the JSON of bin/lcars-phone
+    // with the phone it shows as `shown`, or null without one. phone ring|ping <name or id>: "" once
+    // asked, else why not; an empty name means the phone the block shows. phone toggle: its card.
+    IpcHandler {
+        target: "phone"
+
+        function get(): string {
+            const block = PopupState.blocks("phone")[0];
+            return JSON.stringify(block ? Object.assign({}, block.told ?? {}, { "shown": block.phone?.id ?? null }) : null);
+        }
+
+        function ring(who: string): string {
+            return PopupState.blocks("phone")[0]?.actOn("ring", who) ?? "no phone block";
+        }
+
+        function ping(who: string): string {
+            return PopupState.blocks("phone")[0]?.actOn("ping", who) ?? "no phone block";
+        }
+
+        function toggle(): void {
+            PopupState.toggle("phone");
+        }
+    }
+
     // qs ipc -c lcars call meters open cpu|mem|temp, and close. The target lives here, not in the
     // meters block: a layout may show that block on more than one sidebar, and a target can have
     // only one handler.

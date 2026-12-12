@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""List the phones paired through KDE Connect and reachable now, or ring, ping, or send one the
+clipboard, and print the answer as one JSON object.
+
+Usage: lcars-phone [get | ring ID | ping ID | clip ID]
+
+For the phone block. get, the default, lists the devices `kdeconnect-cli -a --id-name-only` names,
+and reads each one's battery and mobile network from kdeconnectd over D-Bus with `busctl --user`.
+ring (find my phone), ping, and clip (send the clipboard) go through kdeconnect-cli, and only to a
+device that is reachable and has that plugin loaded. Nothing is asked of kdeconnectd while it is not
+running, and nothing here starts it. Every program gets 5 seconds.
+
+The object of get:
+  kdeconnect  whether kdeconnect-cli was found on PATH
+  running     whether kdeconnectd is running on the session bus, or null when the bus could not be asked
+  error       why the devices, or a device's battery, network, or actions, could not be read, or "";
+              set with running not false, it means this look failed, not that the answer is empty
+  devices     in kdeconnect-cli's order, each:
+    id        the device's id
+    name      its name
+    charge    its battery in per cent, or null where it reports none
+    charging  whether it charges
+    network   the mobile network's kind, such as "LTE", or ""
+    strength  the network's strength from 0 to 4, or null
+    can       the actions it offers, of "ring", "ping", and "clip"
+The object of an action: {"action", "id", "done", "error"}.
+Exits 0, 1 when an action failed, or 2 on a wrong argument.
+"""
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+
+TIMEOUT = 5
+SERVICE = "org.kde.kdeconnect"
+DEVICES = "/modules/kdeconnect/devices/"
+ID = re.compile(r"[A-Za-z0-9_]+")          # an element of a D-Bus object path
+# Each action: the plugin it needs, and kdeconnect-cli's option for it.
+ACTIONS = {
+    "ring": ("kdeconnect_findmyphone", "--ring"),
+    "ping": ("kdeconnect_ping", "--ping"),
+    "clip": ("kdeconnect_clipboard", "--send-clipboard"),
+}
+
+
+def run(argv: list[str]) -> tuple[str, str]:
+    """A program's output, and "" when it succeeded, else why not."""
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+                              timeout=TIMEOUT, check=False)
+    except subprocess.TimeoutExpired:
+        return "", "%s gave no answer within %d s" % (argv[0].rsplit("/", 1)[-1], TIMEOUT)
+    except OSError as error:
+        return "", error.strerror or str(error)
+    if done.returncode == 0:
+        return done.stdout, ""
+    said = next((line.strip() for line in done.stderr.splitlines() if line.strip()), "")
+    return done.stdout, said[:200] or "%s exited %d" % (argv[0].rsplit("/", 1)[-1], done.returncode)
+
+
+def bus(busctl: str, *args: str) -> tuple[list, str]:
+    """The values busctl prints with --json=short, one per line, and "" when it answered, else why not."""
+    out, error = run([busctl, "--user", "--auto-start=no", "--json=short", *args])
+    if error:
+        return [], error
+    values = []
+    for line in out.splitlines():
+        try:
+            told = json.loads(line)
+        except ValueError:
+            return [], "busctl printed something that is not JSON"
+        values.append(told.get("data") if isinstance(told, dict) else None)
+    return values, ""
+
+
+def running(busctl: str) -> tuple[bool | None, str]:
+    """Whether kdeconnectd owns its name on the session bus, or None and why the bus could not be
+    asked; asks the bus itself, which starts nothing."""
+    told, error = bus(busctl, "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                      "NameHasOwner", "s", SERVICE)
+    if error:
+        return None, error
+    if not told or told[0] not in ([True], [False]):
+        return None, "busctl gave no answer to NameHasOwner"
+    return told[0] == [True], ""
+
+
+def listed(cli: str) -> tuple[list[tuple[str, str]], str]:
+    """The reachable devices kdeconnect-cli names, as (id, name), and why not."""
+    out, error = run([cli, "-a", "--id-name-only"])
+    if error:
+        return [], error
+    devices = []
+    for line in out.splitlines():
+        ident, _, name = line.strip().partition(" ")
+        if ID.fullmatch(ident):
+            devices.append((ident, name.strip()))
+    return devices, ""
+
+
+def plugins(busctl: str, ident: str) -> tuple[list[str], str]:
+    told, error = bus(busctl, "call", SERVICE, DEVICES + ident, "org.kde.kdeconnect.device", "loadedPlugins")
+    if error:
+        return [], error
+    if not (told and isinstance(told[0], list) and told[0] and isinstance(told[0][0], list)):
+        return [], "busctl gave no list of plugins"
+    return [str(p) for p in told[0][0]], ""
+
+
+def number(value) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def describe_device(busctl: str, ident: str, name: str) -> tuple[dict, str]:
+    """The device as get prints it, and why a part of it could not be read, or ""."""
+    loaded, error = plugins(busctl, ident)
+    device = {"id": ident, "name": name, "charge": None, "charging": False, "network": "", "strength": None,
+              "can": [action for action, (plugin, _) in ACTIONS.items() if plugin in loaded]}
+    if "kdeconnect_battery" in loaded:
+        told, error = bus(busctl, "get-property", SERVICE, DEVICES + ident + "/battery",
+                          "org.kde.kdeconnect.device.battery", "charge", "isCharging")
+        charge = number(told[0]) if len(told) == 2 else None
+        if charge is not None and 0 <= charge <= 100:
+            device["charge"] = charge
+            device["charging"] = told[1] is True
+    if "kdeconnect_connectivity_report" in loaded:
+        told, failed = bus(busctl, "get-property", SERVICE, DEVICES + ident + "/connectivity_report",
+                           "org.kde.kdeconnect.device.connectivity_report", "cellularNetworkType",
+                           "cellularNetworkStrength")
+        error = error or failed
+        strength = number(told[1]) if len(told) == 2 else None
+        if strength is not None and 0 <= strength <= 4:
+            device["network"] = str(told[0] or "")[:16]
+            device["strength"] = strength
+    return device, error
+
+
+def describe() -> dict:
+    cli = shutil.which("kdeconnect-cli")
+    busctl = shutil.which("busctl")
+    told = {"kdeconnect": cli is not None, "running": False, "error": "", "devices": []}
+    if cli is None:
+        told["error"] = "kdeconnect-cli is not on PATH"
+    elif busctl is None:
+        told["error"] = "busctl is not on PATH"
+    else:
+        told["running"], error = running(busctl)
+        if error:
+            told["error"] = error
+        elif not told["running"]:
+            told["error"] = "kdeconnectd is not running"
+        else:
+            devices, told["error"] = listed(cli)
+            for ident, name in devices:
+                device, error = describe_device(busctl, ident, name)
+                told["devices"].append(device)
+                told["error"] = told["error"] or error
+    return told
+
+
+def act(action: str, ident: str) -> dict:
+    """Does `action` to the device `ident`, if it is reachable and offers it."""
+    answer = {"action": action, "id": ident, "done": False, "error": ""}
+    told = describe()
+    device = next((d for d in told["devices"] if d["id"] == ident), None)
+    if device is None:      # a failed reading of something else does not stand in the way of a device that is there
+        answer["error"] = told["error"] or "no reachable device has that id"
+    elif action not in device["can"]:
+        answer["error"] = told["error"] or "that device does not offer " + action
+    else:
+        _, answer["error"] = run([shutil.which("kdeconnect-cli") or "kdeconnect-cli", ACTIONS[action][1], "-d", ident])
+        answer["done"] = answer["error"] == ""
+    return answer
+
+
+def main(argv: list[str]) -> int:
+    args = argv[1:]
+    if args in ([], ["get"]):
+        print(json.dumps(describe()))
+        return 0
+    if len(args) == 2 and args[0] in ACTIONS and ID.fullmatch(args[1]):
+        answer = act(args[0], args[1])
+        print(json.dumps(answer))
+        return 0 if answer["done"] else 1
+    print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

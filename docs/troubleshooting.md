@@ -30,6 +30,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `checkupdates` or `fakeroot` | The updates block is hidden, unless the `updates.check` token names a command of your own. |
 | `arch-audit` | The updates block marks no security fixes and never turns red. |
 | `paru` and `yay` | The updates block counts no updates from the AUR, and its upgrade runs `sudo pacman -Syu`. |
+| `kdeconnect-cli` | The phone block is hidden. |
 | `blueman-manager` | A click on the Bluetooth block does nothing. |
 | `fastfetch` | `bin/lcars-fetch` stops with an error. |
 | `rofi`, `kvantummanager`, `qt5ct`, `qt6ct`, `konsole` | Their files are not installed. |
