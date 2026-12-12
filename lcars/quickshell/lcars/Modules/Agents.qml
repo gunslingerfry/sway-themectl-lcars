@@ -5,6 +5,7 @@ import QtQuick
 import "../Frame"
 import "../Popups"
 import ".."
+import "AgentDirs.js" as AgentDirs
 import "AgentWindow.js" as AgentWindow
 
 // Claude Code's sessions on this machine and what each is doing: a line per live session with
@@ -24,8 +25,10 @@ import "AgentWindow.js" as AgentWindow
 //   config_dirs  other configuration directories to ask besides the default one, for someone
 //                who runs Claude Code under more than one CLAUDE_CONFIG_DIR
 //   blink        false keeps a waiting session's line steady (default true)
+//   dir_names    a name of your own for a configuration directory, by its path
 // With config_dirs set, the sessions are listed directory by directory, each under its
-// directory's path. Hidden without claude on PATH.
+// directory's name (AgentDirs.names), or its path where two would share one. Hidden without
+// claude on PATH.
 Block {
     id: root
 
@@ -38,14 +41,17 @@ Block {
     readonly property bool blinks: config.blink !== false
     property bool beat: true                 // false for the dim half of a waiting line's blink
     readonly property int rowHeight: 22
+    // What each directory asked is called, by its path (AgentDirs.names), judged among the
+    // directories the helper really asked.
+    readonly property var dirNames: AgentDirs.names(AgentDirs.asked(sessions), config.dir_names, Quickshell.env("HOME"))
     // Every line of the list: the sessions, and with more than one directory asked, a heading
-    // before each directory's own. The card shows them all.
+    // before each directory's own, with its name and its path. The card shows them all.
     readonly property var lines: {
         const out = [];
         let last = null;
         for (const session of sessions) {
             if (dirs.length > 0 && session.dir !== last) {
-                out.push({ "heading": session.dir });
+                out.push({ "heading": dirNames[AgentDirs.tidy(session.dir, Quickshell.env("HOME"))] ?? session.dir, "dir": session.dir });
                 last = session.dir;
             }
             out.push({ "session": session });
@@ -212,7 +218,8 @@ Block {
                     border.color: row.toned ? row.tone : "transparent"
                 }
 
-                // A directory's heading: its path, the end of it kept when it is too long.
+                // A directory's heading: its name, or its path with both ends kept when it is too long, as
+                // two paths that share a name differ nearer their start.
                 Text {
                     visible: row.session === null
                     anchors.fill: parent
@@ -221,7 +228,7 @@ Block {
                     textFormat: Text.PlainText
                     color: Theme.blockInk
                     opacity: 0.6
-                    elide: Text.ElideLeft
+                    elide: row.modelData.heading === row.modelData.dir ? Text.ElideMiddle : Text.ElideRight
                     font.family: Theme.font("mono")
                     font.hintingPreference: Font.PreferFullHinting
                     font.pixelSize: 12

@@ -5,7 +5,8 @@ import ".."
 // The agents block's card: every Claude Code session the block knows of, with more about each
 // than the block has room for. Under its name and state a session shows the directory it works
 // in, then a line of status (detail()). With more than one configuration
-// directory asked, the sessions stand under their directory's path, as on the block. Each
+// directory asked, the sessions stand under their directory's name, as on the block, and an
+// opened entry names its directory by its path. Each
 // session is tinted in its state's colour, the block's own (Agents.stateTone); an idle one has
 // no tint and the card's usual colours.
 // Where bin/lcars-agent-hook is set up in Claude Code, a session also shows what that script
@@ -246,6 +247,9 @@ CardOverlay {
                         if (open && s.task_types && s.state !== "working") {
                             out.push({ "label": "Tasks", "text": s.task_types, "lit": false });
                         }
+                        if (open && s.dir && (root.block?.dirs?.length ?? 0) > 0) {
+                            out.push({ "label": "Config", "text": s.dir, "lit": false });
+                        }
                         return out;
                     }
 
@@ -302,7 +306,7 @@ CardOverlay {
                         }
                     }
 
-                    // A configuration directory's heading: its path over a rule.
+                    // A configuration directory's heading: its name, or its path, over a rule.
                     Text {
                         visible: line.session === null
                         anchors {
@@ -314,7 +318,7 @@ CardOverlay {
                         text: line.modelData.heading ?? ""
                         textFormat: Text.PlainText
                         color: Theme.color("lilac")
-                        elide: Text.ElideLeft
+                        elide: line.modelData.heading === line.modelData.dir ? Text.ElideMiddle : Text.ElideRight
                         font.family: Theme.font("mono")
                         font.hintingPreference: Font.PreferFullHinting
                         font.pixelSize: 13

@@ -61,6 +61,7 @@ python3 -I -m unittest discover -s tests
 `test_awake.py`, `test_countdown.py`, and `test_privacy.py` run the rules of the awake, timer, and privacy blocks the same way.
 `test_windows.py` runs those of the windows block the same way, and `test_desktop.py` where a moved card may lie across several screens (`Popups/Desktop.js`).
 `test_agent_window.py` runs, the same way, which session the agents target's `focus` names and the command that goes to its window (`Modules/AgentWindow.js`).
+`test_agent_dirs.py` runs, the same way, what the agents block calls a configuration directory (`Modules/AgentDirs.js`).
 `test_lcars_units.py` runs the units block's helper against a stand-in for `systemctl`.
 `test_build_shaders.py` runs the shader build with a stand-in for qsb, and checks that the set's record of its compiled shaders matches their sources.
 `test_lcars_agents.py` runs the agents block's helper against a stand-in for `claude`, and its search for a session's window on made-up sway trees and a made-up `/proc`.

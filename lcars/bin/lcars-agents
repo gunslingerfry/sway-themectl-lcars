@@ -23,6 +23,9 @@ Each item of the list:
   waits     what a waiting session waits for, in Claude Code's words ("permission prompt",
             "input needed", ...), else ""
   dir       the configuration directory it belongs to, with the home directory written ~
+  dirs_asked  every configuration directory asked in this run, written like dir, the default one
+            first, the same on every item: those that gave no session are in it, those that were
+            refused are not
   started   when it began, in milliseconds since the epoch, or 0
   pid       its process id, or 0
   branch    the git branch checked out in that directory, a commit's short id when none is,
@@ -268,6 +271,7 @@ def main(argv: list[str]) -> int:
     branches = {}
     groups = [[describe(session, Path.home() / ".claude", branches) for session in ask(None)]]
     asked = {default}
+    listed = [tilde(Path.home() / ".claude")]
     for arg in argv[1:]:
         if not arg.startswith(("/", "~")):
             print(f"lcars-agents: '{arg}' is not an absolute path or one from ~; not asked", file=sys.stderr)
@@ -283,10 +287,13 @@ def main(argv: list[str]) -> int:
         if not (directory / ".claude.json").is_file():
             print(f"lcars-agents: {directory} holds no .claude.json; not asked", file=sys.stderr)
             continue
+        listed.append(tilde(named))
         groups.append([describe(session, named, branches) for session in ask(directory)])
     sessions = []
     for group in groups:
         sessions += sorted(group, key=lambda item: (ORDER.get(item["state"], 2), item["started"]))
+    for item in sessions:
+        item["dirs_asked"] = listed
     print(json.dumps(sessions))
     return 0
 

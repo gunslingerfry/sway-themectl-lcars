@@ -186,13 +186,15 @@ qs ipc -c lcars call todo undo
 
 The list is Claude Code's own. The block asks `claude agents --json`, the command Claude Code documents for status bars, every few seconds while it shows; it reads none of Claude Code's files and needs no hooks or settings in Claude Code for that. A session shows under the name Claude Code gives it, which you can change there with `/rename`.
 
-If you run Claude Code under more than one configuration directory, chosen with `CLAUDE_CONFIG_DIR`, name the others and the block asks each of them as well as the default one. The sessions are then listed directory by directory, each under its directory's path:
+If you run Claude Code under more than one configuration directory, chosen with `CLAUDE_CONFIG_DIR`, name the others and the block asks each of them as well as the default one. The sessions are then listed directory by directory, each under its directory's name:
 
 ```json
 { "agents": { "config_dirs": ["~/.config/claude-other"], "interval": 5, "rows": 6 } }
 ```
 
 `rows` is how many lines the list may take on the block, headings included; when there are more, the last line says how many sessions are left out, and the card has them all. A directory named in `config_dirs` is given as a full path or one from `~`. It is asked only if it already holds a `.claude.json` and is not your home directory, so a mistyped name cannot make Claude Code set up a new configuration. `bin/lcars-agents` is the helper that does the asking, and prints the merged list as JSON if you want it for something else.
+
+A directory's name is the last part of its path, less a leading dot, and less a leading `claude-` when something is left after it: `~/.claude` reads `claude`, and `~/.config/claude-other` reads `other`. Give a directory a name of your own with `dir_names`, a map from its path to the name, such as `{ "~/.config/claude-other": "work" }`. Where two directories would get the same name, both show their paths instead, judged among the directories the block really asks, so a name does not change as sessions come and go, and not counting one it refuses. An opened entry on the card shows its directory's full path.
 
 **What each session is doing.** Claude Code's list says only that a session is working or waiting. For the rest, let Claude Code run the set's script, `lcars/bin/lcars-agent-hook`, at each step of a session. The card then shows, for each session:
 

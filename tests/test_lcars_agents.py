@@ -111,7 +111,8 @@ class LcarsAgents(unittest.TestCase):
                                      "pid": 12, "asked": "", "doing": "", "wants": "", "asks": "", "last": "",
                                      "title": "", "mode": "", "model": "", "began": 0, "waited": 0, "rested": 0,
                                      "compacting": 0, "took": 0, "tools": 0, "failed": 0, "tasks": 0, "woken": 0,
-                                     "agents": 0, "agent_types": "", "task_types": "", "window": 0, "via": ""})
+                                     "agents": 0, "agent_types": "", "task_types": "", "window": 0, "via": "",
+                                     "dirs_asked": ["~/.claude"]})
 
     def test_what_the_hook_noted_of_a_session_is_added_to_it(self):
         notes = self.tmp / "notes"
@@ -178,6 +179,18 @@ class LcarsAgents(unittest.TestCase):
         self.assertEqual([item["dir"] for item in listed], ["~/.claude"] * 3 + ["~/other-config"])
         self.assertEqual(listed[3]["waits"], "permission prompt")
         self.assertEqual(listed[3]["cwd"], "/home/x/delta")
+
+    def test_every_item_tells_the_directories_asked_not_those_refused_or_without_sessions(self):
+        _, listed, _, _ = self.run_script()
+        self.assertEqual({tuple(item["dirs_asked"]) for item in listed}, {("~/.claude",)})
+        empty = self.home / "typo"
+        empty.mkdir()
+        _, listed, _, _ = self.run_script(str(self.other), str(empty), str(self.other))
+        self.assertEqual({tuple(item["dirs_asked"]) for item in listed}, {("~/.claude", "~/other-config")})
+        (self.fixtures / "other-config.json").write_text("[]")
+        _, listed, _, _ = self.run_script(str(self.other))
+        self.assertEqual({tuple(item["dirs_asked"]) for item in listed}, {("~/.claude", "~/other-config")})
+        self.assertNotIn("~/other-config", {item["dir"] for item in listed})
 
     def test_a_background_sessions_state_counts_for_more_than_its_process(self):
         (self.fixtures / "default.json").write_text(json.dumps([
