@@ -31,6 +31,7 @@ It writes one file of its own, `~/.config/sway/config.d/zz-sway-themectl.conf`, 
 | `launcher` | The application launcher. | `$mod+d` |
 | `clipboard` | What you copied earlier, to copy again. | `$mod+c` |
 | `emoji` | Every emoji, to copy one. | `$mod+z` |
+| `themes` | Every theme, to switch to one. | `$mod+Shift+t` |
 | `power` | Lock, log out, suspend, reboot, shut down. | `$mod+Shift+e` |
 | `screenshot` | The screenshot menu. | `Shift+Print` |
 | `lock` | The lock screen, now. | `$mod+F1` |
@@ -92,6 +93,7 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | `cliphist` | The clipboard page, which lists what it has stored. The `clipboard` offer starts its watcher; by hand, add `exec wl-paste --watch cliphist store` to your sway configuration. |
 | `wl-copy` (wl-clipboard) | The clipboard page and the emoji page copy with it. |
 | A colour emoji font | The emoji page draws each emoji with it. Noto Color Emoji is one. |
+| `sway-themectl`, on the `PATH` that sway starts with | The themes page lists and switches themes with it, through `bin/lcars-themes`, which runs on `python3`. |
 | `slurp` | Picks the area for a screen recording, and the area or window for grimshot's screenshots. |
 | `wf-recorder` | Screen recording: the record button, `bin/lcars-record`, and a mark round the recorded area. |
 | `notify-send` | `bin/lcars-record` uses it to say where a recording was saved, the timer block to say when it is done, and the agents hook to say when a session waits for you or has finished a long turn. |

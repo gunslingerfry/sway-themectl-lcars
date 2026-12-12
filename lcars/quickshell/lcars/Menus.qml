@@ -75,6 +75,16 @@ Singleton {
             "empty": "THE EMOJI LIST IS MISSING",
             // The bottom edge, in the gap between the names and the group names.
             "strike": { "x": -235, "y": -6, "seed": 0.94, "size": 0.85 }
+        },
+        "themes": {
+            "prompt": "THEME",
+            "needs": ["python3", "sway-themectl"],
+            "lists": [bin + "lcars-themes", "list"],
+            "line": "theme",
+            "empty": "NO THEMES FOUND",
+            // The bottom left corner itself, under the colours: its breaks run up the left edge and
+            // along the bottom, across neither the colours nor the names.
+            "strike": { "x": 6, "y": -4, "seed": 0.10, "size": 0.55, "calmFrom": 4.6, "calmTo": 6.3 }
         }
     })
     // Every program some menu needs, each once.
@@ -128,6 +138,29 @@ Singleton {
             "icon": "",
             "glyph": parts[0],
             "command": ["wl-copy", "--", parts[0]]
+        };
+    }
+
+    // One line of `lcars-themes list`, a JSON object: the entry switches to that theme. `chips` are
+    // its colours, up to the four `chipSlots` holds room for; a line that is not such an object
+    // makes an entry that is never shown.
+    function theme(line) {
+        let told = null;
+        try {
+            told = JSON.parse(line);
+        } catch (e) {
+        }
+        const ok = told !== null && typeof told.theme === "string";
+        return {
+            "id": ok ? told.theme : line,
+            "name": ok ? told.name : "",
+            "genericName": !ok ? "" : told.active ? "ACTIVE · " + told.set : told.set,
+            "icon": "",
+            "chips": ok && Array.isArray(told.colors) ? told.colors : [],
+            "chipSlots": 4,
+            "active": ok && told.active === true,
+            "noDisplay": !ok,
+            "command": ok ? [bin + "lcars-themes", "apply", told.theme] : []
         };
     }
 

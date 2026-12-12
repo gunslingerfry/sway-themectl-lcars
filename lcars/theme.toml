@@ -181,6 +181,11 @@ hint = "install a colour emoji font, such as Noto Color Emoji"
 packages = { arch = "noto-fonts-emoji", debian = "fonts-noto-color-emoji", ubuntu = "fonts-noto-color-emoji", fedora = "google-noto-color-emoji-fonts" }
 
 [[optional]]
+name = "sway-themectl"
+note = "the themes page lists and switches themes with it, through bin/lcars-themes, which needs python3; notify-send tells of a switch that failed"
+hint = "put the directory that holds sway-themectl on the PATH that sway starts programs with"
+
+[[optional]]
 name = "notify-send"
 note = "bin/lcars-record says where each recording was saved, the timer block says when it is done, and the agents hook says when a session waits for you or has finished a long turn"
 hint = "install libnotify"
@@ -440,6 +445,11 @@ sway = [
 name = "emoji"
 about = "Pick an emoji to copy (needs wl-clipboard)."
 sway = ["bindsym --no-warn $mod+z exec ~/.config/themes/active/bin/emoji-menu.sh"]
+
+[[offer]]
+name = "themes"
+about = "Pick a theme from a list and switch to it."
+sway = ["bindsym --no-warn $mod+Shift+t exec ~/.config/themes/active/bin/theme-menu.sh"]
 
 [[offer]]
 name = "power"

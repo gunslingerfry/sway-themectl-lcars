@@ -7,6 +7,9 @@ import ".."
 // icon of its own gets the generic one. `glyph` is a character drawn where the icon goes, as for
 // an emoji. `plain` is for text from the clipboard: no icon at all, and the name as it is
 // written, in the body face.
+// `chips` are colours, such as a theme's, drawn as a short bar of segments where the icon goes.
+// `chipSlots` keeps room for that many chips and no icon, so names line up in a list of rows
+// with fewer chips or none.
 // Selected rows are a butterscotch pill with black text. In a conduit theme the selected row is a
 // plate instead, dark, outlined, and lettered in its colour, and the others let the screen show.
 Rectangle {
@@ -17,6 +20,8 @@ Rectangle {
     required property string icon
     property string glyph
     property bool plain: false
+    property var chips: []
+    property int chipSlots: 0
     property bool selected: false
     readonly property int padding: Theme.geometry("h") / 2
     readonly property int iconSize: 32
@@ -49,11 +54,12 @@ Rectangle {
             leftMargin: root.padding
             verticalCenter: parent.verticalCenter
         }
-        width: root.glyph !== "" || !root.plain ? root.iconSize : 0
+        width: root.chipSlots > 0 || root.chips.length > 0 ? chipBar.span(Math.max(root.chipSlots, root.chips.length))
+             : root.glyph !== "" || !root.plain ? root.iconSize : 0
         height: root.iconSize
 
         IconImage {
-            visible: root.glyph === "" && !root.plain
+            visible: root.glyph === "" && !root.plain && root.chips.length === 0 && root.chipSlots === 0
             implicitSize: root.iconSize
             asynchronous: true
             source: visible ? root.iconSource(root.icon) : ""
@@ -65,6 +71,49 @@ Rectangle {
             text: root.glyph
             textFormat: Text.PlainText
             font.pixelSize: 26
+        }
+
+        // On a black pill of its own, so the colours read on a selected row too.
+        Rectangle {
+            id: chipBar
+
+            readonly property int chipWidth: 11
+            readonly property int gap: 3
+
+            // The width of a bar of `count` chips.
+            function span(count) {
+                return 2 * gap + 2 + count * (chipWidth + gap) - gap;
+            }
+
+            visible: root.chips.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            width: span(root.chips.length)
+            height: 26
+            radius: root.plate ? 2 : height / 2
+            color: Theme.color("black")
+
+            Row {
+                anchors.centerIn: parent
+                spacing: chipBar.gap
+
+                Repeater {
+                    model: root.chips
+
+                    Rectangle {
+                        required property string modelData
+                        required property int index
+                        readonly property real end: root.plate ? 0 : height / 2
+
+                        width: chipBar.chipWidth
+                        height: chipBar.height - 2 * chipBar.gap - 2
+                        color: modelData
+                        topLeftRadius: index === 0 ? end : 0
+                        bottomLeftRadius: index === 0 ? end : 0
+                        topRightRadius: index === root.chips.length - 1 ? end : 0
+                        bottomRightRadius: index === root.chips.length - 1 ? end : 0
+                    }
+                }
+            }
         }
     }
 

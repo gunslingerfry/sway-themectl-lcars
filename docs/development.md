@@ -54,6 +54,7 @@ From the top of the repository:
 python3 -I -m unittest discover -s tests
 ```
 
+`test_lcars_themes.py` runs the themes page's helper against stand-ins for `sway-themectl` and `notify-send`, in a made-up home directory.
 `test_render_ship.py` runs the ship drawings.
 `test_make_emoji_list.py` checks the tool that makes the emoji list, and the list the set ships.
 `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them.

@@ -17,6 +17,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `cliphist` | The clipboard page shows "CLIPHIST IS NOT INSTALLED". |
 | `wl-copy` | The clipboard page and the emoji page show "WL-COPY IS NOT INSTALLED". |
 | A colour emoji font | The emoji page lists the names, with an empty box or nothing where each emoji should be. |
+| `sway-themectl`, on the `PATH` that sway starts with | The themes page shows "SWAY-THEMECTL IS NOT INSTALLED", and without `python3` "PYTHON3 IS NOT INSTALLED". Without `notify-send`, a switch that fails says nothing. |
 | `slurp` or `wf-recorder` | The record button is left out. Without `wf-recorder`, the mark's config and `record-screend` are not installed either. Without `slurp`, the area and window screenshot buttons are left out too, and the screenshot menu's AREA and WINDOW items take no picture. |
 | `notify-send` | Recordings still work, with no message of where the file went, the timer block ends with no notice, and the agents hook sends no notifications. |
 | `cava` | The spectrum block is hidden. It also hides while cava cannot run, and comes back when cava plays again. |

@@ -23,6 +23,7 @@ Scope {
     readonly property bool ownsFocus: I3.focusedMonitor !== null && I3.focusedMonitor.name === screen.name
     property alias tribute: tributeModule
     property alias launcher: launcherModule
+    property alias commandMenu: commandMenuModule
     readonly property bool zones: Quickshell.env("LCARS_NO_ZONES") !== "1"
     // What other programs have reserved of this screen, in pixels of its width and its height: the
     // screen, less what the three spacers take, less what sway leaves the two probes. Another bar
@@ -143,6 +144,8 @@ Scope {
     }
 
     CommandMenu {
+        id: commandMenuModule
+
         screen: root.screen
     }
 

@@ -4,6 +4,7 @@ import ".."
 // Scrolling list of launcher results with black grout between rows.
 // `results` is [{ name, genericName, icon, entry, ... }]; the view is `visibleRows` tall at most.
 // An entry's `glyph` and `plain`, where it has them, reach its row.
+// So do its `chips`, colours drawn where the icon goes, and its `chipSlots`.
 ListView {
     id: root
 
@@ -44,6 +45,8 @@ ListView {
         icon: modelData.icon
         glyph: modelData.entry?.glyph ?? ""
         plain: modelData.entry?.plain === true
+        chips: modelData.entry?.chips ?? []
+        chipSlots: modelData.entry?.chipSlots ?? 0
         selected: index === root.currentIndex
         onHovered: root.currentIndex = index
         onClicked: root.activated(modelData)

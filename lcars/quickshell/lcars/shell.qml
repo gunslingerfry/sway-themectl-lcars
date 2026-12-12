@@ -454,6 +454,33 @@ ShellRoot {
         }
     }
 
+    // qs ipc -c lcars call themes open, close, toggle, and rows: the rows the themes page shows now,
+    // filtered as typed, as JSON [{ theme, active, colors }]; [] while it is closed or still reading.
+    IpcHandler {
+        target: "themes"
+
+        function open(): void {
+            root.openMenu("themes");
+        }
+
+        function close(): void {
+            Menus.close("themes");
+        }
+
+        function toggle(): void {
+            root.toggleMenu("themes");
+        }
+
+        function rows(): string {
+            const page = surfaces.instances.map(s => s.commandMenu).find(m => m.name === "themes");
+            return JSON.stringify((page?.results ?? []).map(r => ({
+                "theme": r.entry.id,
+                "active": r.entry.active,
+                "colors": r.entry.chips
+            })));
+        }
+    }
+
     // Every call returns the effective settings as JSON, or an "error: ..." line when refused.
     IpcHandler {
         target: "fx"
