@@ -28,6 +28,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `timer` | A countdown: the time left, and a meter of the share left. In no layout by default. See [The timer block](#the-timer-block). |
 | `backlight` | The screen's brightness, in per cent, with a meter. The wheel changes it. Hidden without a backlight device, as on most desktops. In no layout by default. See [The backlight block](#the-backlight-block). |
 | `windows`, `windows:list` | The open windows, an icon each, and a click goes to one; or the active window, and a click opens a card that lists them all. Shown only while a window is open. In no layout by default. See [The windows block](#the-windows-block). |
+| `updates` | How many package updates wait. While some of them fix a security issue it turns the urgent colour and says how many. A click opens a card that lists them, looks again, and starts an upgrade in a terminal. Hidden without `checkupdates` or a command of your own. In no layout by default. See [The updates block](#the-updates-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
 | Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
 
@@ -55,6 +56,7 @@ What counts as nothing to show:
 - `weather`: no reading since the frame started or the location changed.
 - `audio`: muted, or no output device.
 - `privacy`, `units`, and `windows`: the same as when they leave the sidebar by themselves.
+- `updates`: nothing waiting, or no count yet.
 - `meters`, `disks`, `actions`, `spectrum`, `backlight`, `cascade`, and readouts: never.
 
 While they are out, `net`, `weather`, and `agents` go on asking, to learn when to come back. `slots fit` gives a block marked `~` a `quiet` that is true while it is out.
@@ -333,6 +335,48 @@ qs ipc -c lcars call windows toggle     # the card of a windows:list block, open
 ```
 
 `focus` asks for the window, and an empty answer means it was asked. Without sway it asks the compositor, which can leave the request undone in a session with no keyboard or pointer.
+
+## The updates block
+
+`updates` shows how many package updates wait. While some of them fix a security issue, it takes the urgent colour and says how many do, as in `2 SECURITY`. When the last look failed, as it does offline or while a mirror is down, it keeps the last good count and says `STALE`; before any look has succeeded it shows `--`, never a zero it does not know. It is quiet until a look finds something waiting, so `"updates~"` leaves it out. It is in no layout by default; add it to one in `modules.json`:
+
+```json
+{ "left": ["meters", "net", "updates~", "weather", "todo", "cascade:procs"] }
+```
+
+On Arch it asks `checkupdates`, from pacman-contrib, which syncs a copy of the package database of its own and needs no root; `paru -Qua`, or else `yay -Qua`, for the AUR, where one is installed; and `arch-audit -u`, where it is installed, for the installed packages that have a security issue whose fix is already in the repositories. Those are the security fixes. The block changes nothing and upgrades nothing by itself.
+
+These programs talk to mirrors, so it looks once an hour. `lcars/bin/lcars-updates` does the looking, one look at a time, and keeps the answer in `~/.local/state/lcars/updates.json`, so that a restart of the frame within the hour asks nothing. A failed look is tried again after 5 minutes, and a part of it that failed, such as the AUR's, keeps its last good answer.
+
+A click opens a card: the security fixes first, each with its severity, then the rest, each with its old and new version; when it last looked, and why that failed; CHECK NOW, which looks at once; and UPGRADE, which opens a terminal running the upgrade command, where you type any password. That command is `paru -Syu` where paru is installed, else `yay -Syu`, else `sudo pacman -Syu`. The terminal is the `terminal.float` token's command with the upgrade's words after its own, as `foot` and `kitty` take them; for wezterm, end the token with `start --`, and for a terminal that wants `-e`, with that. The block looks again within half a minute of the upgrade's end, or, after one that ran over two hours, at its next look.
+
+The `updates` token sets `interval`, the minutes between looks (default 60, never under 15); `upgrade`, the upgrade command, run with `sh` in the terminal; and `check`, a command of your own, run with `sh` in place of the Arch programs. It prints a line for each waiting update: its name, then its old and new versions, or only the new one, or neither. It exits 0 even when nothing waits; any other status is a failed look. Without `checkupdates` or `fakeroot`, which it needs, and without `check`, the block is hidden.
+
+```json
+{ "updates": { "interval": 120, "check": "~/bin/pending-updates", "upgrade": "sudo apt upgrade" } }
+```
+
+That is how it covers other systems; it then counts no security fixes. For `~/bin/pending-updates` on Debian or Ubuntu, from the package lists apt last fetched (fetching them needs root, which a timer of the system's usually has):
+
+```sh
+#!/bin/sh
+out=$(apt list --upgradable 2>/dev/null) && printf '%s\n' "$out" | sed -n 's|^\([^/]*\)/[^ ]* \([^ ]*\) .*from: \([^]]*\)\]$|\1 \3 \2|p'
+```
+
+On Fedora, where `dnf check-update` exits 100 when updates wait and 1 when it fails:
+
+```sh
+#!/bin/sh
+out=$(dnf -q check-update); [ $? -ne 1 ] && printf '%s\n' "$out" | awk 'NF == 3 { print $1, $2 }'
+```
+
+These two were written from the programs' documentation and tried only against stand-ins for `apt` and `dnf`. From a shell or a key binding:
+
+```sh
+qs ipc -c lcars call updates get        # what the block last heard, as JSON
+qs ipc -c lcars call updates refresh    # look now
+qs ipc -c lcars call updates toggle     # the card, open or shut; also open and close
+```
 
 ## Your own readout block
 

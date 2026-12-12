@@ -63,6 +63,31 @@ hint = "it comes with systemd (or elogind); or install brightnessctl"
 packages = { arch = "systemd", debian = "systemd", ubuntu = "systemd" }
 
 [[optional]]
+name = "checkupdates"
+note = "the updates block counts the waiting package updates with it, through bin/lcars-updates, which needs python3; without it, or the updates.check token, that block is hidden"
+hint = "install pacman-contrib; elsewhere, set the updates.check token to a command of your own"
+packages = { arch = "pacman-contrib" }
+
+[[optional]]
+name = "fakeroot"
+note = "checkupdates needs it to sync its copy of the package database; without it the updates block is hidden, unless the updates.check token names a command of your own"
+hint = "install fakeroot"
+packages = { arch = "fakeroot" }
+
+[[optional]]
+name = "arch-audit"
+note = "the updates block marks the waiting updates that fix a security issue, and turns red while there are any"
+hint = "install arch-audit"
+packages = { arch = "arch-audit" }
+
+[[optional]]
+name = "aur-helper"
+test = ["sh", "-c", "command -v paru >/dev/null || command -v yay >/dev/null"]
+note = "the updates block counts the AUR's updates with paru or yay, and its upgrade runs paru -Syu or yay -Syu in place of sudo pacman -Syu"
+hint = "install paru or yay from the AUR"
+packages = { aur = "paru" }
+
+[[optional]]
 name = "qsb"
 test = ["sh", "-c", "command -v qsb >/dev/null || test -x \"${QSB:-/usr/lib/qt6/bin/qsb}\""]
 note = "the build compiles a shader again when its source has changed or your Qt cannot read the shipped copy; without it the frame uses the compiled copies the set ships"

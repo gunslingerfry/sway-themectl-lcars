@@ -308,6 +308,35 @@ ShellRoot {
         }
     }
 
+    // qs ipc -c lcars call updates get: what the newest updates block holds, the JSON of
+    // bin/lcars-updates, or null without one. updates refresh: every updates block has the helper
+    // look now. updates toggle, open, close: the card.
+    IpcHandler {
+        target: "updates"
+
+        function get(): string {
+            return JSON.stringify(PopupState.blocks("updates")[0]?.told ?? null);
+        }
+
+        function refresh(): string {
+            const blocks = PopupState.blocks("updates");
+            blocks.forEach(block => block.refresh(true));
+            return blocks.length > 0 ? "" : "no updates block";
+        }
+
+        function toggle(): void {
+            PopupState.toggle("updates");
+        }
+
+        function open(): void {
+            PopupState.show("updates");
+        }
+
+        function close(): void {
+            PopupState.hide("updates");
+        }
+    }
+
     // qs ipc -c lcars call meters open cpu|mem|temp, and close. The target lives here, not in the
     // meters block: a layout may show that block on more than one sidebar, and a target can have
     // only one handler.

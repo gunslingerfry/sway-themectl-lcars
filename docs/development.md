@@ -63,6 +63,7 @@ python3 -I -m unittest discover -s tests
 `test_agent_window.py` runs, the same way, which session the agents target's `focus` names and the command that goes to its window (`Modules/AgentWindow.js`).
 `test_agent_dirs.py` runs, the same way, what the agents block calls a configuration directory (`Modules/AgentDirs.js`).
 `test_lcars_units.py` runs the units block's helper against a stand-in for `systemctl`.
+`test_lcars_updates.py` runs the updates block's helper against stand-ins for `checkupdates`, `paru`, `yay`, and `arch-audit`, and its rules (`Modules/Updates.js`) with `node`.
 `test_build_shaders.py` runs the shader build with a stand-in for qsb, and checks that the set's record of its compiled shaders matches their sources.
 `test_lcars_agents.py` runs the agents block's helper against a stand-in for `claude`, and its search for a session's window on made-up sway trees and a made-up `/proc`.
 `test_lcars_agent_hook.py` feeds the agents hook the events Claude Code sends, with stand-ins for `swaymsg`, `notify-send`, and the bus tools, so that no test sends a real notification.
