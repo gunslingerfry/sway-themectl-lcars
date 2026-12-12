@@ -359,6 +359,14 @@ ShellRoot {
         function toggle(): void {
             PopupState.toggle("phone");
         }
+
+        function open(): void {
+            PopupState.show("phone");
+        }
+
+        function close(): void {
+            PopupState.hide("phone");
+        }
     }
 
     // qs ipc -c lcars call meters open cpu|mem|temp, and close. The target lives here, not in the

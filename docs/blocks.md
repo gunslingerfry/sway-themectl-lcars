@@ -402,7 +402,7 @@ A click opens a card with every phone that is reachable: its battery, whether it
 qs ipc -c lcars call phone get           # what the block last heard, as JSON, with the id of the phone it shows as "shown"
 qs ipc -c lcars call phone ring ""       # ring the phone the block shows; or name one: ring "Phone"
 qs ipc -c lcars call phone ping Phone    # "" once asked, else why not
-qs ipc -c lcars call phone toggle        # the card, open or shut
+qs ipc -c lcars call phone toggle        # the card, open or shut; open and close do one of the two
 ```
 
 ## The pipelines block
