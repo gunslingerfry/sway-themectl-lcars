@@ -96,12 +96,14 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | `sway-themectl`, on the `PATH` that sway starts with | The themes page lists and switches themes with it, through `bin/lcars-themes`, which runs on `python3`. |
 | `slurp` | Picks the area for a screen recording, and the area or window for grimshot's screenshots. |
 | `wf-recorder` | Screen recording: the record button, `bin/lcars-record`, and a mark round the recorded area. |
-| `notify-send` | `bin/lcars-record` uses it to say where a recording was saved, the timer block to say when it is done, and the agents hook to say when a session waits for you or has finished a long turn. |
+| `notify-send` | `bin/lcars-record` uses it to say where a recording was saved, the timer block to say when it is done, the agents hook to say when a session waits for you or has finished a long turn, and the pipelines block to tell of a pipeline's end. |
+| `xdg-open` (xdg-utils) | A click on a pipelines block's notification opens the pipeline's page with it. |
 | `cava` | The audio spectrum block. |
 | `claude` (Claude Code) | The agents block, which lists its sessions. |
 | `systemctl` (systemd) | The units block, which lists failed units. |
 | `checkupdates` (pacman-contrib), `fakeroot`, `arch-audit`, and `paru` or `yay` | The updates block: `checkupdates`, which needs `fakeroot`, counts the waiting updates, `arch-audit` marks the security fixes, and paru or yay counts the AUR's and runs the upgrade. Elsewhere a command of your own takes their place. |
 | `kdeconnect-cli` (KDE Connect) | The phone block, which shows a paired phone and rings, pings, or sends it the clipboard. |
+| `glab` | The pipelines block, which asks GitLab with it. |
 | `wpctl` | The audio block's click makes the next output the default. |
 | `pactl` | The same click also moves streams that were sent to one output on purpose. A recording of what is playing, or of both sides of a call, also needs it. |
 | `pw-link` (PipeWire) | A recording with both the input and what is playing mixed. |

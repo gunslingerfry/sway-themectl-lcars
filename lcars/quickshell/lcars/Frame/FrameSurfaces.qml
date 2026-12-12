@@ -171,6 +171,7 @@ Scope {
     WindowsPopup { screen: root.screen }
     UpdatesPopup { screen: root.screen }
     PhonePopup { screen: root.screen }
+    PipelinesPopup { screen: root.screen }
 
     // The moved meters card where it lies on this screen and its block is on another, fed from that
     // block; on the block's own screen the block's card draws it.

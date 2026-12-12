@@ -15,3 +15,4 @@ WindowsPopup 1.0 WindowsPopup.qml
 Shared 1.0 Shared.qml
 UpdatesPopup 1.0 UpdatesPopup.qml
 PhonePopup 1.0 PhonePopup.qml
+PipelinesPopup 1.0 PipelinesPopup.qml

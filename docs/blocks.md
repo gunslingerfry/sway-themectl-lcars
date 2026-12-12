@@ -30,6 +30,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `windows`, `windows:list` | The open windows, an icon each, and a click goes to one; or the active window, and a click opens a card that lists them all. Shown only while a window is open. In no layout by default. See [The windows block](#the-windows-block). |
 | `updates` | How many package updates wait. While some of them fix a security issue it turns the urgent colour and says how many. A click opens a card that lists them, looks again, and starts an upgrade in a terminal. Hidden without `checkupdates` or a command of your own. In no layout by default. See [The updates block](#the-updates-block). |
 | `phone` | A phone paired through KDE Connect: its name, its battery in per cent, with a meter, and a mark while it charges. A click opens a card that rings it, pings it, or sends it the clipboard. Hidden without `kdeconnect-cli`. In no layout by default. See [The phone block](#the-phone-block). |
+| `pipelines` | Your GitLab CI pipelines: how many run and how many failed, in the alert colour while one has failed. A click opens a card of them. Hidden without `glab`. In no layout by default. See [The pipelines block](#the-pipelines-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
 | Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
 
@@ -57,6 +58,7 @@ What counts as nothing to show:
 - `weather`: no reading since the frame started or the location changed.
 - `audio`: muted, or no output device.
 - `phone`: no phone reachable.
+- `pipelines`: nothing under way and nothing failed; it shows while glab is not signed in.
 - `privacy`, `units`, and `windows`: the same as when they leave the sidebar by themselves.
 - `updates`: nothing waiting, or no count yet.
 - `meters`, `disks`, `actions`, `spectrum`, `backlight`, `cascade`, and readouts: never.
@@ -401,6 +403,39 @@ qs ipc -c lcars call phone get           # what the block last heard, as JSON, w
 qs ipc -c lcars call phone ring ""       # ring the phone the block shows; or name one: ring "Phone"
 qs ipc -c lcars call phone ping Phone    # "" once asked, else why not
 qs ipc -c lcars call phone toggle        # the card, open or shut
+```
+
+## The pipelines block
+
+`pipelines` shows your GitLab CI pipelines: how many are under way, as in `2 RUN`, and how many of your merge requests and projects have a newest pipeline that failed, as in `1 FAILED`, with those pipelines named under that by their project and branch. While one has failed, the block takes the theme's alert colour. It suits half the sidebar's width. It is in no layout by default; add it to one in `modules.json`, with a `~` to keep it out of the way while nothing is under way and nothing has failed:
+
+```json
+{ "left": ["meters", "net", "pipelines~", "weather", "todo", "cascade:procs"] }
+```
+
+A click opens a card with a line for each pipeline: a mark in its state's colour, the project, the merge request's title or else the branch, GitLab's word for its state, and how long it has run or took. A click on a line opens the pipeline's page in your browser and shuts the card, unless it is pinned. `ASK` asks GitLab again at once.
+
+The block asks through `glab`, GitLab's own command-line client, with glab's sign-in: it reads no token, and none of glab's files. Without the `pipelines` token it shows the pipeline of each open merge request you wrote. The token adds projects and sets the rest:
+
+```json
+{ "pipelines": { "projects": ["acme/panel", "acme/tools"], "rows": 3, "scope": "all", "host": "gitlab.example.com" } }
+```
+
+- `projects`: projects, by their full paths, whose newest pipelines show as well, `rows` of each (default 3).
+- `scope`: `mine` (the default) for the pipelines you started in those projects, or `all` for anyone's.
+- `host`: a GitLab other than gitlab.com, which glab is signed in to.
+- `interval`: the seconds between its looks, at least 30. Without it, the block asks every minute while a pipeline is under way and every five minutes otherwise. It goes on asking while it is out for being quiet.
+- `program`: the client to run, `glab` by default.
+- `notify`: `false` sends no notifications.
+
+When a pipeline that the block saw under way ends, one notification says so, with the project and branch, and `passed after 7 min`, `failed after 3 min`, or `canceled after 2 min`. Its default action, a click on it in the set's notification centre, opens the pipeline's page. It asks for no sound. A failure is sent as critical, so that it stays until you dismiss it; where the red alert effect is on, it also raises the red alert, as every critical notification does. A pipeline that had already ended when the block first saw it sends nothing. The pipelines seen under way are noted in `~/.local/state/lcars/pipelines.json`, so one that ends while the frame restarts is still told of. The notifications need `notify-send`.
+
+Signed out of GitLab, the block says `SIGN IN` (see [Troubleshooting](troubleshooting.md#when-something-does-not-show)). Offline, or when GitLab gives no answer, it says `NO ANSWER`, in its calm colour and with no counts; the card keeps the last pipelines it had, says since when, and shows the first line of what glab said, to quote in a report. `relabel` renames its words, as it renames titles. `lcars/bin/lcars-pipelines` does the asking, and prints what it found as JSON if you want it for something else.
+
+```sh
+qs ipc -c lcars call pipelines refresh    # ask again now
+qs ipc -c lcars call pipelines get        # what the block last heard, as JSON
+qs ipc -c lcars call pipelines toggle     # the card, open or shut; also open and close
 ```
 
 ## Your own readout block

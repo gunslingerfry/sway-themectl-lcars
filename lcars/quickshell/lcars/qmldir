@@ -11,4 +11,5 @@ singleton AwakeState 1.0 AwakeState.qml
 singleton TimerState 1.0 TimerState.qml
 singleton BacklightState 1.0 BacklightState.qml
 singleton WindowList 1.0 WindowList.qml
+singleton PipelinesState 1.0 PipelinesState.qml
 ProgramCheck 1.0 ProgramCheck.qml

@@ -1,0 +1,260 @@
+import QtQuick
+import Quickshell
+import "../Frame"
+import ".."
+import "../Modules/Pipelines.js" as PipelinesLib
+
+// The pipelines block's card: a line per pipeline PipelinesState knows, with a mark in its
+// status's colour (Pipelines.js tone()), the last part of its project's path, its merge request's
+// title or else its ref, its status, and how long it has run or took. A click on a line opens the
+// pipeline's page, a web address only, and shuts the card unless it is pinned. ASK asks GitLab
+// again now. Signed out, or with no answer, a line under the title says so; with no answer it also
+// says since when the lines are, and under it is the first line of what the program said, as
+// written, for a report. A list taller than half the screen scrolls.
+CardOverlay {
+    id: root
+
+    kind: "pipelines"
+    readonly property var told: PipelinesState.shown
+    readonly property string phase: PipelinesState.sum.state      // the helper's state, "" before its first answer
+    readonly property var lines: PipelinesLib.rows(told)
+    // The lines by their keys: the list's model is the keys, so that a line that stays keeps its item.
+    readonly property var lineByKey: {
+        const map = {};
+        lines.forEach(line => map[line.key] = line);
+        return map;
+    }
+    readonly property string note: phase === "signed_out" ? "Not signed in to GitLab"
+        : phase === "no_answer" ? "No answer from GitLab" : phase === "ok" && lines.length === 0 ? "No pipelines" : phase === "" ? "Asking" : ""
+    // With no answer: since when the lines are, and why there is none.
+    readonly property string since: phase === "no_answer" ? PipelinesLib.clock(told?.kept_at, now) : ""
+    readonly property string error: phase === "no_answer" ? String(told?.error ?? "") : ""
+    property real now: Date.now() / 1000      // seconds since the epoch, for the lines under way
+    readonly property int lineHeight: 28
+    readonly property int listY: pillHeight + grout + (note !== "" ? lineHeight : 0) + (error !== "" ? lineHeight : 0)
+    readonly property int maxListHeight: Math.round((anchorItem?.screen?.height ?? screen?.height ?? 1080) / 2)     // its block's screen, wherever a moved card lies
+    readonly property int listHeight: Math.min(column.implicitHeight, maxListHeight)
+
+    anchorItem: PopupState.cardAnchor(kind, home)
+    visible: PopupState.isOpen(kind) && anchorItem !== null
+    placement: anchorItem?.mirrored ? "left" : "beside"
+    cardWidth: 460
+    cardHeight: 4 * grout + listY + listHeight
+    displaySeconds: 30
+    onDismissed: PopupState.hide(kind)
+    onVisibleChanged: {
+        if (visible) {
+            if (spot === null) {        // a moved card coming onto this screen keeps the place it shares
+                list.contentY = 0;
+            }
+            now = Date.now() / 1000;
+        }
+    }
+
+    Shared {
+        kind: root.kind
+        name: "scroll"
+        value: list.contentY
+        shown: root.visible
+        window: root
+        onTaken: v => list.contentY = v
+    }
+
+    // The times of the lines under way move on while the card shows.
+    Timer {
+        interval: 15000
+        running: root.visible
+        repeat: true
+        onTriggered: root.now = Date.now() / 1000
+    }
+
+    TitlePill {
+        text: Theme.relabel("Pipelines") + "  " + root.lines.length
+    }
+
+    Pill {
+        anchors.right: parent.right
+        text: Theme.relabel("ASK")
+        fill: Theme.color("lilac")
+        onClicked: {
+            PipelinesState.ask(false);
+            root.keepOpen();
+        }
+    }
+
+    PopupText {
+        y: root.pillHeight + root.grout
+        width: parent.width
+        height: root.lineHeight
+        visible: root.note !== ""
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        text: Theme.relabel(root.note) + (root.since !== "" ? "  ·  " + Theme.relabel("Rows from") + " " + root.since : "")
+        color: Theme.role("text_dim")
+        elide: Text.ElideRight
+    }
+
+    // What the program said, as written.
+    Text {
+        y: root.pillHeight + root.grout + root.lineHeight
+        width: parent.width
+        height: root.lineHeight
+        visible: root.error !== ""
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        text: root.error
+        textFormat: Text.PlainText
+        color: Theme.role("text_dim")
+        elide: Text.ElideRight
+        maximumLineCount: 1
+        font.family: Theme.font("body")
+        font.hintingPreference: Font.PreferFullHinting
+        font.pixelSize: 14
+    }
+
+    Flickable {
+        id: list
+
+        y: root.listY
+        width: parent.width
+        height: root.listHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        contentHeight: column.implicitHeight
+
+        Column {
+            id: column
+
+            width: list.width
+
+            Repeater {
+                model: ScriptModel {
+                    values: root.lines.map(line => line.key)
+                }
+
+                Item {
+                    id: line
+
+                    required property string modelData       // the line's key
+                    readonly property var entry: root.lineByKey[modelData] ?? null
+                    readonly property color mark: Theme.role(PipelinesLib.tone(entry?.status ?? ""))
+                    readonly property bool opens: PipelinesLib.openable(entry?.url ?? "")
+
+                    width: column.width
+                    height: root.lineHeight
+
+                    // Lit a little under the pointer: the line answers a click.
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 2
+                        color: Theme.role("text_body")
+                        opacity: tap.containsMouse && line.opens ? 0.07 : 0
+                    }
+
+                    MouseArea {
+                        id: tap
+
+                        anchors.fill: parent
+                        enabled: line.opens
+                        hoverEnabled: true
+                        onClicked: {
+                            Qt.openUrlExternally(line.entry.url);
+                            if (!root.pinned) {
+                                PopupState.hide(root.kind);
+                            }
+                        }
+                    }
+
+                    // The status's mark: a dot, or in a theme with plates a small square.
+                    Rectangle {
+                        id: dot
+
+                        x: root.grout
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 12
+                        height: 12
+                        radius: Theme.plates ? 2 : width / 2
+                        color: Theme.plates ? Qt.rgba(line.mark.r * 0.2, line.mark.g * 0.2, line.mark.b * 0.2, 1) : line.mark
+                        border.width: Theme.plates ? 2 : 0
+                        border.color: line.mark
+                    }
+
+                    PopupText {
+                        id: project
+
+                        anchors {
+                            left: dot.right
+                            leftMargin: root.grout
+                            verticalCenter: parent.verticalCenter
+                        }
+                        width: Math.min(implicitWidth, 110)
+                        text: PipelinesLib.shortProject(line.entry?.project ?? "")
+                        textFormat: Text.PlainText
+                        color: Theme.role("text_label")
+                        elide: Text.ElideRight
+                        font.pixelSize: 16
+                    }
+
+                    // The merge request's title, or the ref.
+                    Text {
+                        anchors {
+                            left: project.right
+                            leftMargin: root.grout
+                            right: status.left
+                            rightMargin: root.grout
+                            verticalCenter: parent.verticalCenter
+                        }
+                        text: line.entry ? (line.entry.title || line.entry.ref || "") : ""
+                        textFormat: Text.PlainText
+                        color: Theme.role("text_body")
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        font.family: Theme.font("body")
+                        font.hintingPreference: Font.PreferFullHinting
+                        font.pixelSize: 15
+                    }
+
+                    PopupText {
+                        id: status
+
+                        anchors {
+                            right: time.left
+                            rightMargin: root.grout
+                            verticalCenter: parent.verticalCenter
+                        }
+                        text: Theme.relabel(PipelinesLib.word(line.entry?.status ?? ""))
+                        textFormat: Text.PlainText
+                        color: line.mark
+                        font.pixelSize: 14
+                    }
+
+                    PopupText {
+                        id: time
+
+                        anchors {
+                            right: parent.right
+                            rightMargin: root.grout
+                            verticalCenter: parent.verticalCenter
+                        }
+                        width: 56
+                        horizontalAlignment: Text.AlignRight
+                        text: line.entry ? PipelinesLib.lasted(PipelinesLib.took(line.entry, root.now)) : ""
+                        color: Theme.role("text_dim")
+                        font.pixelSize: 15
+                    }
+                }
+            }
+        }
+    }
+
+    ScrollFade {
+        flickable: list
+        atBottom: false
+        shade: root.cardColor
+    }
+
+    ScrollFade {
+        flickable: list
+        shade: root.cardColor
+    }
+}

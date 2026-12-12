@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Print the state of GitLab CI pipelines, as one JSON object.
+
+Usage: lcars-pipelines [--program PROGRAM] [--host HOST] [--project PATH]... [--rows N]
+                       [--scope mine|all] [--track]
+
+For the pipelines block. Asks GitLab through PROGRAM (default glab, GitLab's own command-line
+client), always as `PROGRAM api graphql ...`, so that glab's sign-in does the signing in: this
+script reads no token, no secret from the environment, and none of glab's files. The program runs
+with its input closed, in a session of its own, with glab's prompts, update check, telemetry, and
+colours turned off, from the root directory so that no repository chooses the host, and for at
+most 20 seconds a call.
+
+It shows the head pipeline of each open merge request the signed-in person wrote, in one GraphQL
+query. With --project, each such project's newest pipelines as well, N of them (default 3): those
+the signed-in person started (--scope mine, the default) or anyone's (--scope all), in a second
+query. --host names a GitLab other than gitlab.com, passed on as glab's --hostname.
+
+The object:
+  state    "ok"; "no_program" when PROGRAM is not found; "signed_out" when GitLab does not know
+           who is asking; "no_answer" when there is no answer, as offline, after the time limit,
+           or on any other error
+  error    why, for any state but "ok", else ""
+  rows     the pipelines, those of the merge requests first, most recently updated first, then
+           each project's in the order named, newest first; a pipeline that is both is listed
+           once, as the merge request's. Each:
+             id        GitLab's global id of the pipeline
+             status    GitLab's own word, in lower case: created, waiting_for_resource,
+                       preparing, waiting_for_callback, pending, running, canceling, success,
+                       failed, canceled, skipped, manual, or scheduled
+             project   the project's full path
+             ref       the merge request's source branch, or the pipeline's ref
+             title     the merge request's title, or ""
+             url       the pipeline's page, or ""
+             started, finished
+                       seconds since the epoch, or null
+             duration  seconds it ran, as GitLab counts them, or null
+             newest    true for the newest pipeline of its merge request or project
+  counts   how many rows there are of each status
+  running  how many rows are under way: created, waiting_for_resource, preparing,
+           waiting_for_callback, pending, running, or canceling
+  failed   how many merge requests and projects have a newest pipeline that failed
+  ended    with --track, the pipelines seen under way by an earlier run that have since ended
+           (success, failed, canceled, or skipped), as rows; else []
+With --track, the pipelines under way are noted in ~/.local/state/lcars/pipelines.json, so that
+the next run can tell which have ended; a pipeline that had already ended when first seen is
+never in `ended`. A run that is not "ok" leaves the notes as they were. Without --track nothing
+is written. Exits 0, or 2 on a wrong argument.
+"""
+
+import argparse
+import datetime
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.parse
+from pathlib import Path
+
+TIMEOUT = 20
+UNDER_WAY = ("created", "waiting_for_resource", "preparing", "waiting_for_callback", "pending", "running", "canceling")
+ENDED = ("success", "failed", "canceled", "skipped")
+FORGET = 3 * 86400        # a pipeline noted under way and not seen for this long is forgotten
+SIGNED_OUT = ("unauthorized", "unauthenticated", "not authenticated", "auth login", "no token",
+              "token is invalid", "invalid token", "token was revoked", "token has expired")
+# A 401 counts only as a whole word after "HTTP" (beside "unauthorized", that word already counts),
+# never as digits inside an address, a port, or a request id.
+SIGNED_OUT_CODE = re.compile(r"\bhttp(?:/[\d.]+)?[\s:]+401\b")
+# Turns glab's questions, update check, telemetry, and colours off. GLAB_* are glab's current names;
+# the others are the older names it still reads. Debug output, which shows headers, is kept off.
+QUIET = {
+    "GLAB_NO_PROMPT": "true", "NO_PROMPT": "true", "PROMPT_DISABLED": "true",
+    "GLAB_CHECK_UPDATE": "false", "CHECK_UPDATE": "false", "GLAB_SEND_TELEMETRY": "false",
+    "GLAB_SHOW_WHATS_NEW": "false", "NO_COLOR": "1", "GLAB_COLOR": "never",
+}
+UNSET = ("GLAB_DEBUG_HTTP", "DEBUG")
+
+PIPELINE = "id status createdAt startedAt finishedAt duration path ref"
+MINE = """query {
+  currentUser {
+    username
+    authoredMergeRequests(state: opened, sort: UPDATED_DESC, first: 20) {
+      nodes {
+        title
+        sourceBranch
+        webUrl
+        project { fullPath webUrl }
+        headPipeline { %s }
+      }
+    }
+  }
+}""" % PIPELINE
+
+
+def projects_query(count: int, mine: bool) -> str:
+    """One query for `count` projects, $p0 to $pN-1, each with its newest $rows pipelines."""
+    variables = ", ".join("$p%d: ID!" % i for i in range(count)) + ", $rows: Int" + (", $user: String" if mine else "")
+    filters = "first: $rows" + (", username: $user" if mine else "")
+    parts = "\n".join("  p%d: project(fullPath: $p%d) { fullPath webUrl pipelines(%s) { nodes { %s } } }"
+                      % (i, i, filters, PIPELINE) for i in range(count))
+    return "query(%s) {\n%s\n}" % (variables, parts)
+
+
+class Refused(Exception):
+    """GitLab could not be asked: `state` is "signed_out" or "no_answer", `error` says why."""
+
+    def __init__(self, state: str, error: str):
+        super().__init__(error)
+        self.state = state
+        self.error = error
+
+
+def ask(program: str, host: str, query: str, fields: list[str]) -> dict:
+    """The `data` of one GraphQL query through `PROGRAM api graphql`, or Refused."""
+    command = [program, "api", "graphql"] + (["--hostname", host] if host else []) + ["-f", "query=" + query]
+    for field in fields:
+        command += ["-F" if field.startswith("rows=") else "-f", field]
+    env = {key: value for key, value in os.environ.items() if key not in UNSET}
+    env.update(QUIET)
+    try:
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+                              env=env, cwd="/", timeout=TIMEOUT, start_new_session=True, check=False)
+    except subprocess.TimeoutExpired:
+        raise Refused("no_answer", "no answer within %d s" % TIMEOUT)
+    except OSError as error:
+        raise Refused("no_answer", error.strerror or str(error))
+    said = next((line.strip() for line in done.stderr.splitlines() if line.strip()), "")[:200]
+    if done.returncode != 0:
+        lower = (done.stderr + done.stdout).lower()
+        if any(word in lower for word in SIGNED_OUT) or SIGNED_OUT_CODE.search(lower):
+            raise Refused("signed_out", said or "not signed in")
+        raise Refused("no_answer", said or "%s exited %d" % (Path(program).name, done.returncode))
+    try:
+        answer = json.loads(done.stdout)
+    except ValueError:
+        raise Refused("no_answer", "the answer is not JSON")
+    if not isinstance(answer, dict) or not isinstance(answer.get("data"), dict):
+        errors = answer.get("errors") if isinstance(answer, dict) else None
+        message = str(errors[0].get("message", "")) if isinstance(errors, list) and errors and isinstance(errors[0], dict) else ""
+        raise Refused("no_answer", message[:200] or "the answer holds no data")
+    return answer["data"]
+
+
+def seconds(stamp) -> int | None:
+    """An ISO 8601 time as GitLab gives it, in whole seconds since the epoch, or None."""
+    if not isinstance(stamp, str) or not stamp:
+        return None
+    try:
+        return int(datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        return None
+
+
+def page(project: dict, path, host: str) -> str:
+    """The pipeline's page: its path on the project's own site."""
+    if not isinstance(path, str) or not path.startswith("/"):
+        return ""
+    url = urllib.parse.urlsplit(str(project.get("webUrl") or ""))
+    if url.scheme in ("http", "https") and url.netloc:
+        return "%s://%s%s" % (url.scheme, url.netloc, path)
+    return "https://%s%s" % (host or "gitlab.com", path)
+
+
+def row(pipeline: dict, project: dict, ref: str, title: str, host: str, newest: bool) -> dict:
+    duration = pipeline.get("duration")
+    return {
+        "id": str(pipeline.get("id") or ""),
+        "status": str(pipeline.get("status") or "").lower(),
+        "project": str(project.get("fullPath") or ""),
+        "ref": ref,
+        "title": title,
+        "url": page(project, pipeline.get("path"), host),
+        "started": seconds(pipeline.get("startedAt")),
+        "finished": seconds(pipeline.get("finishedAt")),
+        "duration": duration if isinstance(duration, int) and not isinstance(duration, bool) else None,
+        "newest": newest,
+    }
+
+
+def nodes(connection) -> list:
+    found = connection.get("nodes") if isinstance(connection, dict) else None
+    return [node for node in found if isinstance(node, dict)] if isinstance(found, list) else []
+
+
+def gather(program: str, host: str, projects: list[str], rows: int, scope: str) -> list[dict]:
+    """Every row, or Refused."""
+    data = ask(program, host, MINE, [])
+    user = data.get("currentUser")
+    if not isinstance(user, dict):
+        raise Refused("signed_out", "GitLab does not know who is asking")
+    out = []
+    for request in nodes(user.get("authoredMergeRequests")):
+        pipeline = request.get("headPipeline")
+        project = request.get("project")
+        if isinstance(pipeline, dict) and isinstance(project, dict):
+            out.append(row(pipeline, project, str(request.get("sourceBranch") or ""), str(request.get("title") or ""),
+                           host, True))
+    if projects:
+        mine = scope == "mine"
+        fields = ["p%d=%s" % (i, p) for i, p in enumerate(projects)] + ["rows=%d" % rows]
+        if mine:
+            fields.append("user=%s" % str(user.get("username") or ""))
+        found = ask(program, host, projects_query(len(projects), mine), fields)
+        seen = {r["id"] for r in out}
+        for i in range(len(projects)):
+            project = found.get("p%d" % i)
+            if not isinstance(project, dict):
+                continue
+            for n, pipeline in enumerate(nodes(project.get("pipelines"))[:rows]):
+                made = row(pipeline, project, str(pipeline.get("ref") or ""), "", host, n == 0)
+                if made["id"] not in seen:
+                    seen.add(made["id"])
+                    out.append(made)
+    return out
+
+
+def track(rows: list[dict], now: int) -> list[dict]:
+    """The rows noted under way before that have ended since; notes those under way now."""
+    folder = Path.home() / ".local" / "state" / "lcars"
+    folder.mkdir(parents=True, exist_ok=True)
+    notes = folder / "pipelines.json"
+    with open(folder / "pipelines.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            noted = json.loads(notes.read_text()).get("under_way", {})
+            noted = noted if isinstance(noted, dict) else {}
+        except (OSError, ValueError, AttributeError):
+            noted = {}
+        ended = []
+        for item in rows:
+            if not item["id"]:
+                continue
+            if item["status"] in ENDED:
+                if noted.pop(item["id"], None) is not None:
+                    ended.append(item)
+            elif item["status"] in UNDER_WAY or item["id"] in noted:
+                noted[item["id"]] = now
+        noted = {key: when for key, when in noted.items() if isinstance(when, (int, float)) and now - when < FORGET}
+        temporary = notes.with_name(notes.name + ".new")
+        temporary.write_text(json.dumps({"under_way": noted}))
+        os.replace(temporary, notes)
+    return ended
+
+
+def describe(args) -> dict:
+    told = {"state": "ok", "error": "", "rows": [], "counts": {}, "running": 0, "failed": 0, "ended": []}
+    program = shutil.which(os.path.expanduser(args.program))
+    if program is None:
+        return dict(told, state="no_program", error="%s is not on PATH" % args.program)
+    program = os.path.abspath(program)        # it runs from the root directory
+    try:
+        rows = gather(program, args.host, args.project, args.rows, args.scope)
+    except Refused as refused:
+        return dict(told, state=refused.state, error=refused.error)
+    counts = {}
+    for item in rows:
+        counts[item["status"]] = counts.get(item["status"], 0) + 1
+    told.update(rows=rows, counts=counts,
+                running=sum(1 for item in rows if item["status"] in UNDER_WAY),
+                failed=sum(1 for item in rows if item["newest"] and item["status"] == "failed"))
+    if args.track:
+        told["ended"] = track(rows, int(time.time()))
+    return told
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="lcars-pipelines", add_help=False)
+    parser.add_argument("--program", default="glab")
+    parser.add_argument("--host", default="")
+    parser.add_argument("--project", action="append", default=[])
+    parser.add_argument("--rows", type=int, default=3)
+    parser.add_argument("--scope", choices=("mine", "all"), default="mine")
+    parser.add_argument("--track", action="store_true")
+    try:
+        args = parser.parse_args(argv[1:])
+    except SystemExit:
+        return 2
+    if not args.program.strip() or not 1 <= args.rows <= 20 or any(not p.strip() for p in args.project):
+        print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
+        return 2
+    print(json.dumps(describe(args)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
