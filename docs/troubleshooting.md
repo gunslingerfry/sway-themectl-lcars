@@ -18,7 +18,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `wl-copy` | The clipboard page and the emoji page show "WL-COPY IS NOT INSTALLED". |
 | A colour emoji font | The emoji page lists the names, with an empty box or nothing where each emoji should be. |
 | `slurp` or `wf-recorder` | The record button is left out. Without `wf-recorder`, the mark's config and `record-screend` are not installed either. Without `slurp`, the area and window screenshot buttons are left out too, and the screenshot menu's AREA and WINDOW items take no picture. |
-| `notify-send` | Recordings still work, with no message of where the file went, and the timer block ends with no notice. |
+| `notify-send` | Recordings still work, with no message of where the file went, the timer block ends with no notice, and the agents hook sends no notifications. |
 | `cava` | The spectrum block is hidden. It also hides while cava cannot run, and comes back when cava plays again. |
 | `wpctl` | A click on the audio block does nothing. |
 | `pactl` | The click changes the default output, and only the streams that follow the default move. A recording asked for `playing` or `both` sound is refused, with a notification that says pactl is not installed. |

@@ -36,8 +36,10 @@ QtObject {
         return value === undefined ? -1 : Math.max(0, Math.min(100, Number(value)));
     }
 
+    // The sender asked for no expiry (an expire time of 0), as the agents hook does for its notices.
+    readonly property bool lasting: source !== null && source.expireTimeout === 0
     // Popup lifetime in ms; 0 keeps it until dismissed.
-    readonly property int timeout: urgency === NotificationUrgency.Low ? 5000 : critical ? 0 : 10000
+    readonly property int timeout: critical || lasting ? 0 : urgency === NotificationUrgency.Low ? 5000 : 10000
 
     signal closeRequested()
 

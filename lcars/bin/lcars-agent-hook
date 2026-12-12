@@ -29,6 +29,8 @@ session, <dir>/<session id>.json, that bin/lcars-agents reads:
     kinds    what kind each of those was ("shell", "subagent", "workflow", ...)
     window   the sway window you were in when you last sent it a prompt: {"con": its container id,
              "app": its app id, or an X11 window's class}
+    notified the notification it has up: {"pid": its bin/lcars-agent-notify, "kind": "waiting"
+             or "finished"}
     at       when the file was last written, in milliseconds since the epoch
 By event:
     SessionStart         sets title and model. A new or cleared session forgets everything else;
@@ -61,9 +63,23 @@ By event:
 Every one of them but SessionEnd also sets mode, unless it comes from a subagent. Any other event
 changes nothing, and an event that changes nothing is not written.
 
+It also notifies you, a session at a time, through bin/lcars-agent-notify, which it starts
+detached for each notification and ends when the notification is no longer true:
+    waiting   when the session begins to wait for you: wants or asks set where neither was.
+              Withdrawn when neither is set any more
+    finished  at a Stop or StopFailure of a turn that a prompt of yours began, not a subagent's,
+              that took at least agents.finished_after minutes (0 sends none). Withdrawn at your
+              next prompt
+A new one takes the place of the one before, and SessionStart, but for a compaction, and
+SessionEnd withdraw either. The summary is the session's title, else the last part of its cwd;
+the body says only what kind of wait it is, or how long the turn took. agents.notify chooses
+which are sent: true (both), false (none), "waiting", or "finished". Both tokens are read from
+~/.config/themes/active/generated/theme.json, and are their defaults when it cannot be read.
+
 It only observes: it prints nothing, and it exits 0 whatever happens, so it can never hold up or
 change a session. It reads nothing but the event it is handed, and at a prompt of yours sway's
-tree (`swaymsg -t get_tree`, only with SWAYSOCK set) and its own forebears in /proc.
+tree (`swaymsg -t get_tree`, only with SWAYSOCK set) and its own forebears in /proc; and, to
+notify, the theme's tokens and the command line of the helper it would end.
 
 Claude Code may run several of these at once and in any order, so each takes a lock on <dir> for
 its read and write, and what is noted can lag a moment behind the session.
@@ -78,6 +94,7 @@ left behind are removed.
 import fcntl
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -90,6 +107,8 @@ ENDED = 60                  # seconds an ended session's file is kept, to turn l
 ASKING = ("AskUserQuestion", "ExitPlanMode")       # the tools that put something to you
 REPORT = "<task-notification"                      # how a background task's report to its session begins
 SWAY_TIMEOUT = 2                                    # seconds for one `swaymsg -t get_tree`
+FINISHED_AFTER = 5                                  # agents.finished_after's default, in minutes
+HELPER = "lcars-agent-notify"                       # the helper that shows a notification, beside this script
 
 
 def home_dir() -> Path:
@@ -265,6 +284,86 @@ def focused_window(event) -> dict:
     return {"con": focus[0], "app": focus[1]}
 
 
+def wanted() -> tuple:
+    """The agents tokens that govern notifying: (the kinds sent, the minutes a turn takes to count as long)."""
+    try:
+        tokens = json.loads((Path.home() / ".config/themes/active/generated/theme.json").read_text(encoding="utf-8"))
+        tokens = tokens.get("agents") if isinstance(tokens, dict) else None
+    except (OSError, ValueError):
+        tokens = None
+    tokens = tokens if isinstance(tokens, dict) else {}
+    notify = tokens.get("notify", True)
+    kinds = () if notify is False else (notify,) if notify in ("waiting", "finished") else ("waiting", "finished")
+    after = tokens.get("finished_after", FINISHED_AFTER)
+    after = after if isinstance(after, (int, float)) and not isinstance(after, bool) and after >= 0 else FINISHED_AFTER
+    return kinds, after
+
+
+def minutes(took: int) -> str:
+    """A turn's length in a few words: "7 min", "1 h 5 min"."""
+    whole = max(1, round(took / 60000))
+    return f"{whole // 60} h {whole % 60} min" if whole >= 60 else f"{whole} min"
+
+
+def end_helper(session: str, pid) -> None:
+    """Send SIGTERM to pid only if it is still this session's helper."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        return
+    try:
+        args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+    except OSError:
+        return
+    at = next((i for i, arg in enumerate(args) if arg.endswith(b"/" + HELPER.encode())), -1)
+    if 0 <= at < len(args) - 1 and args[at + 1] == session.encode():
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+
+def spawn(session: str, summary: str, body: str, window: dict) -> int:
+    """Start the helper for one notification, detached and holding none of this process's pipes; its pid, or 0."""
+    try:
+        return subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve().parent / HELPER), session, summary,
+                                 body, json.dumps(window), ",".join(str(pid) for pid in forebears(os.getpid()))],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                start_new_session=True).pid
+    except OSError:
+        return 0
+
+
+def notify(event: dict, before: dict, note: dict, inner: str) -> None:
+    """Send, replace, or withdraw the session's notification as the event calls for, and note it in note."""
+    kind = event.get("hook_event_name")
+    shown = before.get("notified") if isinstance(before.get("notified"), dict) else {}
+    waiting = bool(note.get("wants") or note.get("asks"))
+    send = ()
+    if kind in ("PreToolUse", "PermissionRequest") and waiting and not (before.get("wants") or before.get("asks")):
+        name = event.get("tool_name")
+        send = ("waiting", "has a plan to approve" if name == "ExitPlanMode" else
+                "asks a question" if name == "AskUserQuestion" else "wants permission")
+    elif kind in ("Stop", "StopFailure") and not inner and not note.get("woken") and count(note, "took") > 0:
+        send = ("finished", ("finished after " if kind == "Stop" else "stopped on an error after ") +
+                minutes(count(note, "took")))
+    if send:
+        kinds, after = wanted()
+        if send[0] not in kinds or (send[0] == "finished" and (not after or note["took"] < after * 60000)):
+            send = ()
+    gone = kind == "SessionEnd" or (kind == "SessionStart" and event.get("source") != "compact") \
+        or (kind == "UserPromptSubmit" and not note.get("woken")) or (shown.get("kind") == "waiting" and not waiting)
+    if not send and not (gone and shown):
+        return
+    session = event["session_id"]
+    end_helper(session, shown.get("pid"))
+    note.pop("notified", None)
+    if send:
+        cwd = event.get("cwd") if isinstance(event.get("cwd"), str) else ""
+        summary = line(note.get("title")) or line(Path(cwd).name) or "Claude Code"
+        pid = spawn(session, summary, send[1], note["window"] if isinstance(note.get("window"), dict) else {})
+        if pid:
+            note["notified"] = {"pid": pid, "kind": send[0]}
+
+
 def note_event(event: dict, directory: Path, path: Path, window: dict | None = None) -> None:
     """Bring the session's file at path up to date with one hook event. The caller holds the lock.
 
@@ -361,6 +460,10 @@ def note_event(event: dict, directory: Path, path: Path, window: dict | None = N
         note["mode"] = line(event["permission_mode"])
     if kind in ("SessionStart", "SessionEnd"):
         sweep(directory, path)
+    try:
+        notify(event, before, note, inner)
+    except Exception:       # a notification is never worth losing the note over
+        pass
     if note == before and path.exists():
         return                                  # nothing changed
     note["at"] = now

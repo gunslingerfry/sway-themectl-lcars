@@ -7,6 +7,7 @@ directory, and reads the session's file there. No Claude Code is involved.
 """
 
 import fcntl
+import importlib.util
 import json
 import os
 import shutil
@@ -16,6 +17,7 @@ import sys
 import tempfile
 import time
 import unittest
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -43,6 +45,13 @@ def sway_tree(*windows, focus=None):
     return {"id": 1, "type": "root", "focused": False, "nodes": [output], "floating_nodes": []}
 
 
+def theme(home, **agents):
+    """Gives home an active theme whose agents token holds agents."""
+    generated = home / ".config" / "themes" / "active" / "generated"
+    generated.mkdir(parents=True, exist_ok=True)
+    (generated / "theme.json").write_text(json.dumps({"agents": agents}))
+
+
 def tearDownModule():
     """`-I` ignores PYTHONDONTWRITEBYTECODE, so drop the cache that importing this module just wrote."""
     shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)
@@ -53,7 +62,9 @@ class AgentHook(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="lcars-hook-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.notes = self.tmp / "notes"
-        self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.tmp), "LCARS_AGENTS_DIR": str(self.notes)}
+        self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.tmp), "LCARS_AGENTS_DIR": str(self.notes),
+                    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"}
+        theme(self.tmp, notify=False)       # these tests run the real PATH: nothing may be sent
 
     def send(self, event=None, raw=None, session="s1", args=()):
         """Pipe one event to the script. Returns the finished process."""
@@ -483,6 +494,488 @@ class AgentHook(unittest.TestCase):
         before = self.note()
         self.event("Notification", message="x", permission_mode="plan")
         self.assertEqual(self.note(), before)
+
+
+# Stand-ins for the programs bin/lcars-agent-notify runs. Each writes what it was given to $CALLS,
+# one JSON list a line. notify-send takes its own pid for the notification's id and, as $NOTIFY says:
+# "hold" (the default) shows it until a stand-in bus tool closes it or it is interrupted; "click"
+# has its default action invoked at once; "fail" is notify-send with no bus to reach; "silent" a
+# notification service that never answers.
+STAND_IN = f"#!{sys.executable} -I\n" + """import json, os, signal, sys, time
+from pathlib import Path
+calls = Path(os.environ["CALLS"])
+def record(*what):
+    with calls.open("a") as out:
+        out.write(json.dumps(list(what)) + "\\n")
+name, args = Path(sys.argv[0]).name, sys.argv[1:]
+record(name, *args)
+"""
+NOTIFY_SEND = STAND_IN + """how = os.environ.get("NOTIFY", "hold")
+if how == "fail":
+    sys.exit(1)
+if how == "silent":
+    time.sleep(60)
+    sys.exit(0)
+me = os.getpid()
+def interrupted(*_):
+    record("interrupted", me)
+    sys.exit(0)
+signal.signal(signal.SIGINT, interrupted)
+print(me, flush=True)
+if how == "click":
+    print("default", flush=True)
+    record("closed", me)
+    sys.exit(0)
+for _ in range(1200):
+    if calls.with_name(f"closed-{me}").exists():
+        record("closed", me)
+        sys.exit(0)
+    time.sleep(0.05)
+"""
+BUS_TOOL = STAND_IN + """calls.with_name(f"closed-{args[-1]}").touch()
+"""
+SWAY = STAND_IN + """if args == ["-t", "get_tree"]:
+    print(Path(os.environ["TREE"]).read_text())
+elif args == ["-t", "get_seats"]:
+    print(json.dumps([{"name": "seat0", "focus": int(os.environ.get("FOCUS") or 0)}]))
+"""
+ASK = {"tool_name": "AskUserQuestion", "tool_input": {"questions": [{"question": "Which branch holds the secret fix?"}]}}
+PLAN = {"tool_name": "ExitPlanMode", "tool_input": {"plan": "# Rotate the private key"}}
+
+
+class AgentNotify(unittest.TestCase):
+    """The notifications the hook sends through bin/lcars-agent-notify, with stand-ins for all it runs."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="lcars-notify-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.addCleanup(self.end_helpers)
+        self.notes = self.tmp / "notes"
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        self.calls = self.tmp / "calls"
+        self.calls.touch()
+        for name, text in (("notify-send", NOTIFY_SEND), ("gdbus", BUS_TOOL), ("busctl", BUS_TOOL), ("swaymsg", SWAY)):
+            (self.bin / name).write_text(text)
+            (self.bin / name).chmod(0o755)
+        self.helpers = set()
+        # Only the stand-ins are on PATH, and there is no bus to reach: nothing here can send a real notification.
+        self.env = {"PATH": str(self.bin), "HOME": str(self.tmp), "LCARS_AGENTS_DIR": str(self.notes),
+                    "CALLS": str(self.calls), "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"}
+
+    def end_helpers(self):
+        """Ends, as the hook would, any helper a test left running, and waits for it."""
+        for pid in self.helpers:
+            try:
+                os.kill(pid, 15)
+            except OSError:
+                pass
+        for pid in self.helpers:
+            self.gone(pid, seconds=20)
+
+    def event(self, name, session="s1", **fields):
+        """Pipe one event to the hook; returns how long it took, in seconds."""
+        began = time.monotonic()
+        run = subprocess.run([sys.executable, "-I", str(HOOK)], capture_output=True, text=True, timeout=30, env=self.env,
+                             input=json.dumps({"session_id": session, "hook_event_name": name, "cwd": "/work/alpha", **fields}))
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (0, "", ""))
+        shown = self.note(session).get("notified") if (self.notes / f"{session}.json").exists() else None
+        if isinstance(shown, dict):
+            self.helpers.add(shown["pid"])
+        return time.monotonic() - began
+
+    def note(self, session="s1"):
+        return json.loads((self.notes / f"{session}.json").read_text())
+
+    def called(self):
+        return [json.loads(line) for line in self.calls.read_text().splitlines() if line]
+
+    def sent(self):
+        """The notify-send calls so far: their arguments."""
+        return [call[1:] for call in self.called() if call[0] == "notify-send"]
+
+    def wait_for(self, test, what, seconds=10):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if test():
+                return
+            time.sleep(0.05)
+        self.fail(f"waited {seconds} s for {what}; calls: {self.called()}")
+
+    def sends(self, count):
+        self.wait_for(lambda: len(self.sent()) >= count, f"{count} notification(s)")
+        time.sleep(0.2)
+        self.assertEqual(len(self.sent()), count)
+
+    def gone(self, pid, seconds=10):
+        """Waits until pid has ended."""
+        def ended():
+            try:
+                return Path(f"/proc/{pid}/stat").read_text().split(") ")[1][0] in "ZX"
+            except OSError:
+                return True
+        self.wait_for(ended, f"helper {pid} to end", seconds)
+
+    def closed(self):
+        return [call[1] for call in self.called() if call[0] == "closed"]
+
+    def long_turn(self, minutes, session="s1"):
+        """Makes the session's turn look as if it began minutes ago."""
+        note = self.note(session)
+        note["began"] -= int(minutes * 60000)
+        (self.notes / f"{session}.json").write_text(json.dumps(note))
+
+    # --- what is sent, and what it says
+
+    def test_a_permission_request_sends_one_notification_that_names_the_session_and_not_the_command(self):
+        self.event("UserPromptSubmit", prompt="clean up the build", session_title="auth refactor")
+        self.event("PermissionRequest", **BASH_RM)
+        self.sends(1)
+        args = self.sent()[0]
+        self.assertEqual(args[-2:], ["auth refactor", "wants permission"])
+        for option in (["--urgency", "normal"], ["--expire-time", "0"], ["--hint", "boolean:suppress-sound:true"],
+                       ["--action", "default=Open"], ["--app-name", "Claude Code"]):
+            self.assertIn(option, [args[i:i + 2] for i in range(len(args) - 1)])
+        self.assertIn("--print-id", args)
+        self.assertNotIn("rm -rf", json.dumps(self.called()))
+        self.assertNotIn("clean up", json.dumps(self.called()))
+        self.assertEqual(self.note()["notified"]["kind"], "waiting")
+
+    def test_a_question_and_a_plan_say_only_what_they_are(self):
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PreToolUse", **ASK)
+        self.sends(1)
+        self.event("PostToolUse", **ASK)
+        self.event("PreToolUse", **PLAN)
+        self.sends(2)
+        self.assertEqual([args[-2:] for args in self.sent()], [["alpha", "asks a question"], ["alpha", "has a plan to approve"]])
+        self.assertNotIn("secret", json.dumps(self.called()))
+        self.assertNotIn("private key", json.dumps(self.called()))
+
+    def test_a_wait_that_goes_on_sends_nothing_more(self):
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PermissionRequest", **BASH_RM)
+        self.event("PermissionRequest", **READ_HOSTS)
+        self.event("PreToolUse", agent_id="sub1", **READ_HOSTS)
+        self.sends(1)
+
+    def test_a_subagents_permission_request_is_a_wait_too(self):
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PermissionRequest", agent_id="sub1", **BASH_RM)
+        self.sends(1)
+
+    # --- it is withdrawn when it is no longer true
+
+    def test_the_answer_withdraws_the_wait_and_its_helper_ends(self):
+        for answer, fields in (("PostToolUse", BASH_RM), ("PermissionDenied", BASH_RM), ("PostToolBatch", {}),
+                               ("Stop", {}), ("UserPromptSubmit", {"prompt": "never mind"})):
+            with self.subTest(answer):
+                self.calls.write_text("")
+                self.event("UserPromptSubmit", prompt="go")
+                self.event("PermissionRequest", **BASH_RM)
+                self.sends(1)
+                helper = self.note()["notified"]["pid"]
+                self.event(answer, **fields)
+                self.gone(helper)
+                self.assertNotIn("notified", self.note())
+                shown = self.sent()
+                self.assertEqual(len(shown), 1)
+                self.assertTrue(any(call[0] == "gdbus" and "CloseNotification" in " ".join(call) for call in self.called()))
+                self.assertEqual(len(self.closed()), 1)
+
+    def test_the_end_of_a_session_withdraws_either_kind(self):
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PreToolUse", **ASK)
+        self.sends(1)
+        helper = self.note()["notified"]["pid"]
+        self.event("SessionEnd", reason="exit")
+        self.gone(helper)
+        self.assertEqual(self.note(), {"ended": True, "at": self.note()["at"]})
+        self.assertEqual(len(self.closed()), 1)
+
+    def test_a_session_that_starts_anew_withdraws_it_and_a_compaction_does_not(self):
+        for sent, source in enumerate(("startup", "resume", "clear"), 1):
+            with self.subTest(source=source):
+                self.event("UserPromptSubmit", prompt="go")
+                self.event("PermissionRequest", **BASH_RM)
+                self.sends(sent)                    # shown, so that withdrawing it has something to close
+                helper = self.note()["notified"]["pid"]
+                before = len(self.closed())
+                self.event("SessionStart", source=source)
+                self.gone(helper)
+                self.assertNotIn("notified", self.note())
+                self.assertEqual(len(self.closed()), before + 1)
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PermissionRequest", **BASH_RM)
+        self.sends(4)
+        helper = self.note()["notified"]["pid"]
+        before = len(self.closed())
+        self.event("SessionStart", source="compact")
+        time.sleep(0.5)
+        self.assertEqual(self.note()["notified"]["pid"], helper)
+        self.assertTrue(Path(f"/proc/{helper}").exists())
+        self.assertEqual(len(self.closed()), before)
+
+    def test_a_new_one_takes_the_place_of_the_old_one(self):
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PermissionRequest", **BASH_RM)
+        self.sends(1)
+        first = self.note()["notified"]["pid"]
+        self.long_turn(6)
+        self.event("Stop", last_assistant_message="Done.")
+        self.sends(2)
+        self.gone(first)
+        self.assertEqual(self.note()["notified"]["kind"], "finished")
+        self.wait_for(lambda: len(self.closed()) == 1, "the first to close")
+        self.assertEqual(self.sent()[1][-1], "finished after 6 min")
+
+    # --- the finished one
+
+    def test_a_long_turn_says_it_finished_and_a_short_one_says_nothing(self):
+        self.event("UserPromptSubmit", prompt="go")
+        self.long_turn(4.9)
+        self.event("Stop", last_assistant_message="Done.")
+        self.event("UserPromptSubmit", prompt="go on")
+        self.long_turn(65)
+        self.event("Stop", last_assistant_message="Done again.")
+        self.sends(1)
+        self.assertEqual(self.sent()[0][-2:], ["alpha", "finished after 1 h 5 min"])
+        self.assertNotIn("Done", json.dumps(self.called()))
+        self.event("UserPromptSubmit", prompt="<task-notification>\n<task-id>t1</task-id>\n</task-notification>")
+        time.sleep(0.3)
+        self.assertEqual(self.closed(), [])           # a report is no prompt of yours
+        helper = self.note()["notified"]["pid"]
+        self.event("UserPromptSubmit", prompt="thanks")
+        self.gone(helper)
+        self.assertEqual(len(self.closed()), 1)
+
+    def test_a_turn_that_failed_says_so(self):
+        self.event("UserPromptSubmit", prompt="go")
+        self.long_turn(8)
+        self.event("StopFailure", error="rate limited")
+        self.sends(1)
+        self.assertEqual(self.sent()[0][-1], "stopped on an error after 8 min")
+
+    def test_a_turn_a_background_task_began_and_a_subagents_end_never_count(self):
+        self.event("UserPromptSubmit", prompt="<task-notification>\n<task-id>t1</task-id>\n</task-notification>")
+        self.long_turn(30)
+        self.event("Stop", last_assistant_message="Reported.")
+        self.event("UserPromptSubmit", prompt="go")
+        self.long_turn(30)
+        self.event("SubagentStop", agent_id="sub1")
+        self.event("Stop", agent_id="sub1")
+        time.sleep(0.5)
+        self.assertEqual(self.sent(), [])
+
+    def test_the_threshold_and_the_choice_of_kinds_are_tokens(self):
+        for tokens, wants_waiting, wants_finished in (({"finished_after": 1}, True, True), ({"finished_after": 0}, True, False),
+                                                      ({"notify": False}, False, False), ({"notify": "waiting"}, True, False),
+                                                      ({"notify": "finished", "finished_after": 1}, False, True), ({"finished_after": "x"}, True, False)):
+            with self.subTest(tokens):
+                self.calls.write_text("")
+                theme(self.tmp, **tokens)
+                self.event("UserPromptSubmit", prompt="go")
+                self.event("PermissionRequest", **BASH_RM)
+                self.sends(int(wants_waiting))
+                self.event("PostToolUse", **BASH_RM)
+                self.long_turn(2)
+                self.event("Stop", last_assistant_message="Done.")
+                self.sends(int(wants_waiting) + int(wants_finished))
+                self.assertEqual([args[-1] for args in self.sent()],
+                                 ["wants permission"] * wants_waiting + ["finished after 2 min"] * wants_finished)
+                self.event("SessionEnd", reason="exit")
+
+    # --- the window
+
+    def with_sway(self, focus, learned=True):
+        """sway with two windows: 42, where the prompt was sent from, and 7; then focus has focus."""
+        for now in (42, focus):
+            (self.tmp / "tree.json").write_text(json.dumps(sway_tree((42, "foot", 900001), (7, "firefox", 900002), focus=now)))
+            self.env.update(SWAYSOCK=str(self.tmp / "sway.sock"), TREE=str(self.tmp / "tree.json"), FOCUS=str(now))
+            if now == 42:
+                self.event("UserPromptSubmit", prompt="go")
+        if not learned:
+            note = self.note()
+            note.pop("window", None)
+            (self.notes / "s1.json").write_text(json.dumps(note))
+
+    def test_nothing_is_sent_while_the_sessions_window_has_focus(self):
+        self.with_sway(focus=42)
+        self.event("PermissionRequest", **BASH_RM)
+        self.wait_for(lambda: any(call[:3] == ["swaymsg", "-t", "get_seats"] for call in self.called()), "the look at focus")
+        helper = self.note()["notified"]["pid"]
+        self.gone(helper)
+        self.assertEqual(self.sent(), [])
+        self.env["FOCUS"] = "7"
+        self.event("PostToolUse", **BASH_RM)
+        self.event("PermissionRequest", **BASH_RM)
+        self.sends(1)
+
+    def test_a_click_focuses_the_sessions_window(self):
+        self.with_sway(focus=7)
+        self.env["NOTIFY"] = "click"
+        self.event("PermissionRequest", **BASH_RM)
+        self.sends(1)
+        helper = self.note()["notified"]["pid"]
+        self.gone(helper)
+        self.assertIn(["swaymsg", "[con_id=42]", "focus"], self.called())
+
+    def test_a_click_with_no_window_known_focuses_nothing(self):
+        self.with_sway(focus=7, learned=False)
+        self.env["NOTIFY"] = "click"
+        self.event("PermissionRequest", **BASH_RM)
+        self.sends(1)
+        self.gone(self.note()["notified"]["pid"])
+        self.assertFalse([call for call in self.called() if call[0] == "swaymsg" and call[-1] == "focus"])
+
+    # --- whatever is missing, the hook is quick and nothing is left running
+
+    def missing(self, *names):
+        for name in names:
+            (self.bin / name).unlink()
+
+    def test_without_notify_send_nothing_is_sent_and_the_note_is_kept(self):
+        self.missing("notify-send")
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PermissionRequest", **BASH_RM)
+        self.gone(self.note()["notified"]["pid"])
+        self.assertEqual(self.note()["wants"], "Bash: rm -rf build")
+
+    def test_without_gdbus_busctl_closes_it_and_without_either_notify_send_is_interrupted(self):
+        for gone, closer in ((("gdbus",), "busctl"), (("gdbus", "busctl"), "interrupted")):
+            with self.subTest(closer):
+                self.calls.write_text("")
+                self.missing(*(name for name in gone if (self.bin / name).exists()))
+                self.event("UserPromptSubmit", prompt="go")
+                self.event("PermissionRequest", **BASH_RM)
+                self.sends(1)
+                helper = self.note()["notified"]["pid"]
+                self.event("PostToolUse", **BASH_RM)
+                self.gone(helper)
+                self.assertIn(closer, [call[0] for call in self.called()])
+
+    def test_without_sway_it_is_sent_and_a_click_only_closes_it(self):
+        self.missing("swaymsg")
+        self.env.update(NOTIFY="click", SWAYSOCK=str(self.tmp / "sway.sock"))
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PermissionRequest", **BASH_RM)
+        self.sends(1)
+        self.gone(self.note()["notified"]["pid"])
+
+    def test_without_a_session_bus_the_helper_ends(self):
+        self.env["NOTIFY"] = "fail"
+        self.event("UserPromptSubmit", prompt="go")
+        self.event("PermissionRequest", **BASH_RM)
+        self.sends(1)
+        self.gone(self.note()["notified"]["pid"])
+
+    def test_a_service_that_never_answers_holds_up_neither_the_hook_nor_the_session_for_long(self):
+        self.env["NOTIFY"] = "silent"
+        self.event("UserPromptSubmit", prompt="go")
+        took = self.event("PermissionRequest", **BASH_RM)
+        self.assertLess(took, 3)
+        helper = self.note()["notified"]["pid"]
+        self.event("SessionEnd", reason="exit")         # withdrawn before it was ever up
+        self.gone(helper, seconds=20)
+
+    def test_a_helper_that_is_no_longer_there_is_not_mistaken_for_another_process(self):
+        sleeper = subprocess.Popen(["/bin/sleep", "30"])
+        self.addCleanup(sleeper.wait)
+        self.addCleanup(sleeper.kill)
+        self.event("UserPromptSubmit", prompt="go")
+        note = self.note()
+        note["notified"] = {"pid": sleeper.pid, "kind": "finished"}
+        (self.notes / "s1.json").write_text(json.dumps(note))
+        self.event("UserPromptSubmit", prompt="again")
+        time.sleep(0.3)
+        self.assertIsNone(sleeper.poll())
+        self.assertNotIn("notified", self.note())
+
+    def test_only_this_sessions_own_helper_is_ended(self):
+        # Stand-ins that look like helpers by their command lines: another session's, then this one's.
+        script = self.tmp / "other" / "lcars-agent-notify"
+        script.parent.mkdir()
+        script.write_text("import time\ntime.sleep(30)\n")
+        for session, survives in (("s2", True), ("s1", False)):
+            with self.subTest(session=session):
+                stand_in = subprocess.Popen([sys.executable, "-I", str(script), session])
+                self.addCleanup(stand_in.wait)
+                self.addCleanup(stand_in.kill)
+                self.event("UserPromptSubmit", prompt="go")
+                note = self.note()
+                note["notified"] = {"pid": stand_in.pid, "kind": "finished"}
+                (self.notes / "s1.json").write_text(json.dumps(note))
+                self.event("UserPromptSubmit", prompt="again")
+                time.sleep(0.5)
+                self.assertEqual(stand_in.poll() is None, survives)
+                self.assertNotIn("notified", self.note())
+
+
+class NotifyHelper(unittest.TestCase):
+    """bin/lcars-agent-notify on its own."""
+
+    def test_it_stops_waiting_for_a_notification_that_is_never_shown(self):
+        loader = SourceFileLoader("lcars_agent_notify", str(HOOK.with_name("lcars-agent-notify")))
+        helper = importlib.util.module_from_spec(importlib.util.spec_from_loader("lcars_agent_notify", loader))
+        loader.exec_module(helper)
+        quiet, kept = os.pipe()
+        for fd in (quiet, kept):
+            self.addCleanup(os.close, fd)
+        began = time.monotonic()
+        self.assertEqual(list(helper.lines(quiet, time.monotonic() + 0.3)), [])
+        self.assertLess(time.monotonic() - began, 2)
+        told, tell = os.pipe()
+        self.addCleanup(os.close, told)
+        os.write(tell, b"17\ndefault\n")
+        os.close(tell)
+        self.assertEqual(list(helper.lines(told, time.monotonic() + 0.3)), ["17", "default"])
+
+    def test_a_session_whose_process_has_gone_is_noticed_between_lines(self):
+        loader = SourceFileLoader("lcars_agent_notify", str(HOOK.with_name("lcars-agent-notify")))
+        helper = importlib.util.module_from_spec(importlib.util.spec_from_loader("lcars_agent_notify", loader))
+        loader.exec_module(helper)
+        session = subprocess.Popen(["/bin/sleep", "30"])
+        self.addCleanup(session.wait)
+        self.addCleanup(session.kill)
+        # A shell started only to run the hook is passed over: by its command line, or by its age.
+        wrapper = subprocess.Popen(["/bin/sh", "-c", "sleep 30; : lcars-agent-hook"])     # two commands: no exec
+        self.addCleanup(wrapper.wait)
+        self.addCleanup(wrapper.kill)
+        time.sleep(0.2)
+        self.assertEqual(helper.session_process([wrapper.pid]), (0, 0.0))
+        self.assertEqual(helper.session_process([999999999, session.pid]), (0, 0.0))    # younger than this test
+        helper.YOUNG = float("-inf")    # age no longer counts: only the command line does
+        watched = helper.session_process([999999999, wrapper.pid, session.pid])
+        self.assertEqual(watched, (session.pid, helper.started(session.pid)))
+        self.assertGreater(watched[1], 0)
+        self.assertFalse(helper.session_gone(watched))
+        session.kill()
+        session.wait()
+        self.assertTrue(helper.session_gone(watched))
+        self.assertTrue(helper.session_gone((os.getpid(), 1.0)))        # the number is another process's now
+        self.assertFalse(helper.session_gone((0, 0.0)))                 # nothing to watch: never gone
+        told, tell = os.pipe()
+        for fd in (told, tell):
+            self.addCleanup(os.close, fd)
+        os.write(tell, b"17\n")
+        ticks = []
+
+        def idle():
+            ticks.append(1)
+            if len(ticks) == 2:
+                raise helper.Withdrawn
+
+        seen = []
+        with self.assertRaises(helper.Withdrawn):
+            for line in helper.lines(told, time.monotonic() + 1, idle, 0.1):
+                seen.append(line)
+        self.assertEqual((seen, len(ticks)), (["17"], 2))
+
+    def test_a_wrong_argument_is_a_usage_error(self):
+        run = subprocess.run([sys.executable, "-I", str(HOOK.with_name("lcars-agent-notify")), "s1"], capture_output=True,
+                             text=True, timeout=30, env={"PATH": "/nonexistent"})
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("Usage: lcars-agent-notify", run.stderr)
 
 
 if __name__ == "__main__":

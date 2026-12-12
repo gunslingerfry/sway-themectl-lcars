@@ -157,7 +157,7 @@ packages = { arch = "noto-fonts-emoji", debian = "fonts-noto-color-emoji", ubunt
 
 [[optional]]
 name = "notify-send"
-note = "bin/lcars-record says where each recording was saved, and the timer block says when it is done"
+note = "bin/lcars-record says where each recording was saved, the timer block says when it is done, and the agents hook says when a session waits for you or has finished a long turn"
 hint = "install libnotify"
 packages = { arch = "libnotify", debian = "libnotify-bin", ubuntu = "libnotify-bin", fedora = "libnotify" }
 

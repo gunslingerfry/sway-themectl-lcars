@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Shows one notification for a Claude Code session, and waits for a click on it.
+
+Usage: lcars-agent-notify SESSION SUMMARY BODY WINDOW PIDS
+
+bin/lcars-agent-hook starts it, detached, one for each notification, and ends it with SIGTERM
+when the notification is no longer true. SESSION is the session's id, there only so that the hook
+can tell its own helper from any other process; WINDOW is the hook's note of the session's window
+({"con", "app"}, as JSON, or {}); PIDS are the hook's forebears, the nearest first, separated by
+commas.
+
+The session's window is found as bin/lcars-agents finds it: the noted one if it is still there and
+the same program, else the one window of the nearest of the forebears still running that owns any.
+When that window has sway's focus, nothing is sent. Else notify-send sends SUMMARY and BODY at
+normal urgency, with no expiry, asking for no sound, and with a default action; a click on the
+notification then focuses the session's window, found again as it is then, or only closes the
+notification when there is none.
+
+It ends when the notification closes, however that happens; on SIGTERM, when it first closes the
+notification over the session bus (gdbus, else busctl, else by interrupting notify-send, which
+closes its own); and when notify-send has not said within SHOWN seconds that the notification is
+up. Without notify-send it sends nothing. It prints nothing and exits 0, or 2 on a wrong argument.
+"""
+
+import importlib.util
+import json
+import os
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+APP = "Claude Code"     # the name the notification is sent under
+SHOWN = 10              # seconds for notify-send to say the notification is up
+CLOSING = 3             # seconds for each step of closing it
+WATCH = 30              # seconds between looks at whether the session's process is still there
+YOUNG = 2               # seconds: a forebear younger than this at the helper's start only ran the hook
+HOOK = "lcars-agent-hook"
+BUS = "org.freedesktop.Notifications"
+BUS_PATH = "/org/freedesktop/Notifications"
+
+
+class Withdrawn(Exception):
+    """SIGTERM arrived: the hook wants the notification gone."""
+
+
+withdrawn = False       # SIGTERM arrived
+shown = 0               # the notification's id, once notify-send has told it
+
+
+def on_term(_signum, _frame):
+    global withdrawn
+    withdrawn = True
+    if shown:
+        raise Withdrawn
+
+
+def agents_module():
+    """bin/lcars-agents as a module, for its search for a session's window."""
+    sys.dont_write_bytecode = True
+    script = Path(__file__).resolve().parent / "lcars-agents"
+    loader = SourceFileLoader("lcars_agents", str(script))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("lcars_agents", loader))
+    loader.exec_module(module)
+    return module
+
+
+def session_window(agents, learned: dict, pids: list) -> int:
+    """The session's window as sway has it now, 0 when none is known."""
+    agents.sway_windows.cache_clear()
+    living = next((pid for pid in pids if Path(f"/proc/{pid}").exists()), 0)
+    return agents.resolve(living, learned, agents.sway_windows())[0]
+
+
+def sway(agents, *args) -> str:
+    """swaymsg's answer to args, "" without sway or on any error."""
+    if not os.environ.get("SWAYSOCK"):
+        return ""
+    try:
+        return subprocess.run(["swaymsg", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              timeout=agents.SWAY_TIMEOUT).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def focused(agents) -> int:
+    """The container id of what has sway's focus, 0 when it cannot be told."""
+    try:
+        seats = json.loads(sway(agents, "-t", "get_seats"))
+        return next((seat["focus"] for seat in seats if isinstance(seat.get("focus"), int)), 0)
+    except (ValueError, TypeError, AttributeError):
+        return 0
+
+
+def started(pid: int) -> float:
+    """When pid started, in seconds since boot; 0.0 when it cannot be told."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        return int(stat.rsplit(") ", 1)[1].split()[19]) / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
+def session_process(pids: list) -> tuple:
+    """The session's own process among the hook's forebears, as (pid, when it started), or (0, 0.0):
+    the nearest still running that was not started only to run the hook. Such a one names the hook
+    in its command line, or is no older than this helper by YOUNG seconds."""
+    mine = started(os.getpid())
+    for pid in pids:
+        try:
+            line = Path(f"/proc/{pid}/cmdline").read_bytes()
+        except OSError:
+            continue
+        began = started(pid)
+        if HOOK.encode() in line or (mine and began and mine - began < YOUNG):
+            continue
+        return pid, began
+    return 0, 0.0
+
+
+def session_gone(watched: tuple) -> bool:
+    """Whether the process session_process() named has ended (its number given to another counts as ended)."""
+    pid, began = watched
+    return bool(pid) and started(pid) != began
+
+
+def lines(fd: int, first_by: float, idle=None, every: float = WATCH):
+    """The lines a pipe gives until it closes; the first must come before first_by (monotonic). After
+    the first, `idle` is called whenever `every` seconds pass with nothing to read."""
+    kept = b""
+    first = True
+    while True:
+        if not select.select([fd], [], [], max(0.0, first_by - time.monotonic()) if first else every)[0]:
+            if first:
+                return
+            if idle:
+                idle()
+            continue
+        chunk = os.read(fd, 4096)
+        if not chunk:
+            return
+        kept += chunk
+        while b"\n" in kept:
+            line, kept = kept.split(b"\n", 1)
+            first = False
+            yield line.decode(errors="replace").strip()
+
+
+def close(notification: int, child) -> None:
+    """Close the notification: over the bus, else by interrupting notify-send, which closes it."""
+    for ask in (["gdbus", "call", "--session", "--timeout", str(CLOSING), "--dest", BUS, "--object-path", BUS_PATH,
+                 "--method", f"{BUS}.CloseNotification", str(notification)],
+                ["busctl", "--user", f"--timeout={CLOSING}", "call", BUS, BUS_PATH, BUS, "CloseNotification",
+                 "u", str(notification)]):
+        if shutil.which(ask[0]):
+            try:
+                if subprocess.run(ask, stdin=subprocess.DEVNULL, capture_output=True,
+                                  timeout=CLOSING + 1).returncode == 0:
+                    break
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    else:
+        child.send_signal(signal.SIGINT)
+
+
+def finish(child) -> None:
+    """Wait a moment for notify-send to end, then end it."""
+    for stop in (None, signal.SIGINT, signal.SIGKILL):
+        if stop:
+            child.send_signal(stop)
+        try:
+            child.wait(CLOSING)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def main(argv: list) -> int:
+    global shown
+    if len(argv) != 6:
+        print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
+        return 2
+    _, _session, summary, body, window, pids = argv
+    try:
+        learned = json.loads(window)
+        learned = learned if isinstance(learned, dict) else {}
+    except ValueError:
+        learned = {}
+    pids = [int(pid) for pid in pids.split(",") if pid.isdigit()]
+    signal.signal(signal.SIGTERM, on_term)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    watched = session_process(pids)     # chosen now, while the session is certainly there
+    agents = agents_module()
+    target = session_window(agents, learned, pids)
+    if withdrawn or not shutil.which("notify-send") or (target and target == focused(agents)):
+        return 0
+    child = subprocess.Popen(["notify-send", "--app-name", APP, "--urgency", "normal", "--expire-time", "0",
+                              "--hint", "boolean:suppress-sound:true", "--print-id", "--wait",
+                              "--action", "default=Open", "--", summary, body],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    def watch():
+        """A session that died sends no last event: withdraw its notification when its process is gone."""
+        if session_gone(watched):
+            raise Withdrawn
+
+    try:
+        for line in lines(child.stdout.fileno(), time.monotonic() + SHOWN, watch):
+            if not shown:
+                if not line.isdigit() or int(line) == 0:
+                    break
+                shown = int(line)
+                if withdrawn:
+                    raise Withdrawn
+            elif line == "default":
+                target = session_window(agents, learned, pids)
+                if target:
+                    sway(agents, f"[con_id={target}]", "focus")
+    except Withdrawn:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        close(shown, child)
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        finish(child)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv))
+    except Exception:       # it runs unseen; there is no one to tell
+        sys.exit(0)

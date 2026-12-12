@@ -94,7 +94,7 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | A colour emoji font | The emoji page draws each emoji with it. Noto Color Emoji is one. |
 | `slurp` | Picks the area for a screen recording, and the area or window for grimshot's screenshots. |
 | `wf-recorder` | Screen recording: the record button, `bin/lcars-record`, and a mark round the recorded area. |
-| `notify-send` | `bin/lcars-record` uses it to say where a recording was saved, and the timer block to say when it is done. |
+| `notify-send` | `bin/lcars-record` uses it to say where a recording was saved, the timer block to say when it is done, and the agents hook to say when a session waits for you or has finished a long turn. |
 | `cava` | The audio spectrum block. |
 | `claude` (Claude Code) | The agents block, which lists its sessions. |
 | `systemctl` (systemd) | The units block, which lists failed units. |
