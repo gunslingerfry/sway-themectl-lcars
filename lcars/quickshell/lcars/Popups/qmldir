@@ -12,3 +12,4 @@ TodoPopup 1.0 TodoPopup.qml
 AgentsPopup 1.0 AgentsPopup.qml
 BatteryPopup 1.0 BatteryPopup.qml
 WindowsPopup 1.0 WindowsPopup.qml
+Shared 1.0 Shared.qml

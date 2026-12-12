@@ -79,7 +79,7 @@ CardOverlay {
         return all.some(s => s.kind === "mains") ? "mains" : "";
     }
 
-    anchorItem: PopupState.anchorOn(kind, screen)
+    anchorItem: PopupState.cardAnchor(kind, home)
     visible: PopupState.isOpen(kind) && battery !== null
     // A battery that is gone takes its card with it, pinned or not.
     onBatteryChanged: {

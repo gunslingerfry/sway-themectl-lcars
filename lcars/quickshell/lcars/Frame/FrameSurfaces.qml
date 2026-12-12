@@ -5,6 +5,7 @@ import QtQuick
 import ".."
 import "../Modules"
 import "../Popups"
+import "../Sidebar"
 
 // Everything the frame puts on one screen: three transparent spacers that reserve the
 // exclusive zones (a middle screen, which has no sidebar, only the top and bottom ones), the
@@ -165,4 +166,33 @@ Scope {
         screen: root.screen
     }
     WindowsPopup { screen: root.screen }
+
+    // The moved meters card where it lies on this screen and its block is on another, fed from that
+    // block; on the block's own screen the block's card draws it.
+    LazyLoader {
+        id: movedMeters
+
+        readonly property var from: PopupState.origin("meters")     // a block even as the card goes, so its copy here never reads nothing
+
+        active: from !== null && PopupState.spot("meters") !== null && from.screen !== root.screen && PopupState.showsOn("meters", root.screen)
+
+        MeterGraphPopup {
+            readonly property var source: movedMeters.from?.graphCard ?? null
+
+            screen: root.screen
+            block: movedMeters.from
+            mirrored: source?.mirrored ?? false
+            metric: source?.metric
+            cores: source?.cores ?? []
+            coreTotal: source?.coreTotal ?? 0
+            temps: source?.temps ?? []
+            fans: source?.fans ?? []
+            fan: source?.fan ?? null
+            fanHistory: source?.fanHistory
+            sampleSeconds: source?.sampleSeconds ?? 2
+            visible: true
+            pinned: PopupState.isPinned("meters")
+            onPinToggled: PopupState.setPinned("meters", false)
+        }
+    }
 }

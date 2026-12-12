@@ -64,7 +64,7 @@ While they are out, `net`, `weather`, and `agents` go on asking, to learn when t
 A block's card, such as the calendar, the weather, the todo list, the agents, or a meter's graph, closes at a click elsewhere or after a while. To keep one, click the pin on the small tab that stands on the card's top edge, or drag the card away by that tab:
 
 - A pinned card stays until you unpin it or click its block. It no longer closes by itself, and a click elsewhere goes to whatever is under it.
-- Drag it by its bracket or pipe to anywhere on its screen. Unpinning puts it back beside its block.
+- Drag it by its bracket or pipe to anywhere on the desktop, across to another screen too, where it shows the same. Over the seam between two screens, each draws its part. Unpinning puts it back beside its block.
 - Several can be pinned at once, and a pinned card stays when you open another.
 - It sits above ordinary windows and below fullscreen ones. `"popups": { "pinned_layer": "overlay" }` in your `tokens.json` keeps it above fullscreen windows too.
 - Pins and positions last until the frame restarts.
@@ -75,7 +75,11 @@ From a shell or a key binding:
 qs ipc -c lcars call popups pin agents      # clock, weather, todo, agents, windows, or meters
 qs ipc -c lcars call popups unpin agents
 qs ipc -c lcars call popups pinned          # the pinned cards, as a JSON list
+qs ipc -c lcars call popups move agents 2400 200    # a pinned card's top left, in the desktop's coordinates
+qs ipc -c lcars call popups where agents    # JSON: pinned, moved, and the card's box on each screen that shows it
 ```
+
+The desktop's coordinates are those `swaymsg -t get_outputs` gives each screen. Asked for a place that no screen covers, or one too near a sidebar or bar that the theme keeps cards clear of, the card takes the nearest place allowed. A screen that goes away leaves the card on one that remains.
 
 The frame also has a clock card, a PWR block that opens the power menu, a workspace indicator, a now-playing block and a binding-mode block in the bar, and a memorial card, `qs ipc -c lcars call tribute open`.
 

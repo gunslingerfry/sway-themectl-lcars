@@ -23,7 +23,10 @@ import "../Frame/Rows.js" as Rows
 // itself, by a click outside, or by Escape; its input region shrinks to the card (the whole screen
 // again for the length of a drag), so clicks reach the windows beneath; the window moves from the
 // Overlay layer to the one popups.pinned_layer names; and it can be dragged, after which place()
-// leaves it where it was put. Unpinning puts it back beside its block.
+// leaves it where it was put. Dragged, it is one card on the desktop and may cross onto another
+// screen: PopupState keeps its place (`spot`), and the overlay of its kind on each screen it lies
+// on draws it there; a card shown on a screen other than its block's takes that block as anchorItem
+// (PopupState.cardAnchor()). Unpinning puts it back beside its block.
 PanelWindow {
     id: root
 
@@ -45,10 +48,38 @@ PanelWindow {
     readonly property real contentWidth: inner.width
     readonly property color cardColor: card.color
     readonly property bool pinned: PopupState.isPinned(kind)
+    readonly property var spot: PopupState.spot(kind)     // where the card lies on the desktop once moved, or null
+    readonly property Item cardBody: card                 // its Popups/PopupCard, for PopupState
+    // `screen` as it was given, for the anchor's binding: a window's screen signals a change as the
+    // window is mapped, and the anchor that maps it would be asked again in the middle of that.
+    property var home: null
 
     default property alias content: inner.data
 
     signal dismissed()
+
+    // Moves the pinned card so that its top left lies at (x, y) on the desktop, or as near as it may
+    // lie (PopupState.place()). False when it is not pinned and shown here.
+    function moveCard(x, y) {
+        if (!pinned || !visible) {
+            return false;
+        }
+        card.moved = true;
+        card.reach = 0;
+        PopupState.place(kind, card, spot?.block ?? anchorItem, screen?.name ?? "", x, y);
+        return true;
+    }
+
+    // The card's box on the desktop, and the screen this overlay draws it on.
+    function box() {
+        return {
+            "screen": screen?.name ?? "",
+            "x": (screen?.x ?? 0) + card.x,
+            "y": (screen?.y ?? 0) + card.y,
+            "width": card.width,
+            "height": card.height
+        };
+    }
 
     function keepOpen() {
         if (!pinned) {
@@ -59,8 +90,17 @@ PanelWindow {
     // Puts the card against the anchor, kept on screen: level with the anchor's top and clear of
     // its block's edge for a card at the side, left edges aligned for one above or below. Then
     // tells the card where its block is, for the duct that joins them in a conduit theme.
-    // A card that has been dragged is only kept on screen.
+    // A card that has been dragged is only kept on screen; one that PopupState places lies at its spot.
     function place() {
+        if (spot !== null) {
+            if (!PopupState.present(screen)) {
+                return;                         // this screen has gone
+            }
+            card.x = spot.x - (screen?.x ?? 0);
+            card.y = spot.y - (screen?.y ?? 0);
+            card.reach = 0;     // a moved card has no duct to its block
+            return;
+        }
         if (card.moved) {
             card.keepOn();
             return;
@@ -146,7 +186,7 @@ PanelWindow {
     }
 
     WlrLayershell.layer: lowered && !PopupState.pinnedOnOverlay ? WlrLayer.Top : WlrLayer.Overlay
-    WlrLayershell.namespace: "lcars-popup"
+    WlrLayershell.namespace: "lcars-card"
     WlrLayershell.keyboardFocus: !visible ? WlrKeyboardFocus.None : takesKeys && !pinned ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
 
     onVisibleChanged: {
@@ -170,6 +210,23 @@ PanelWindow {
         }
     }
     onPlacementChanged: place()
+    onSpotChanged: {
+        card.moved = spot !== null;
+        placing.restart();
+    }
+
+    // Places the card as soon as its spot has changed, through a timer: a declared function cannot
+    // be called on an overlay whose context is gone, as when a sidebar is laid out again.
+    Timer {
+        id: placing
+
+        interval: 0
+        onTriggered: root.place()
+    }
+    Component.onCompleted: {
+        home = screen;
+        PopupState.enlist(root);
+    }
 
     // The block can move under an open card with no signal to say so: a theme switch lays the
     // sidebar out again and changes how far the card stands off, and a block above may come or
@@ -180,8 +237,14 @@ PanelWindow {
         running: root.visible
         onTriggered: root.place()
     }
-    onCardWidthChanged: place()
-    onCardHeightChanged: place()
+    onCardWidthChanged: {
+        place();
+        PopupState.keepSoon();
+    }
+    onCardHeightChanged: {
+        place();
+        PopupState.keepSoon();
+    }
 
     Timer {
         id: closeTimer
@@ -221,12 +284,15 @@ PanelWindow {
             height: root.cardHeight
             bracketColor: root.bracketColor
             pinned: root.pinned
+            roams: true
             onDraggingChanged: {
                 if (!dragging) {
                     settle.restart();
+                    PopupState.release(root.kind);
                 }
             }
             onPinToggled: PopupState.togglePin(root.kind)
+            onRoamed: (nx, ny) => root.moveCard(nx + (root.screen?.x ?? 0), ny + (root.screen?.y ?? 0))
             pipeSide: root.placement === "left" ? "right" : root.placement === "above" ? "bottom" : root.placement === "below" ? "top" : "left"
 
             Item {

@@ -33,7 +33,7 @@ CardOverlay {
     // The sessions whose entries are open, by key().
     property var opened: ({})
     readonly property int listY: pillHeight + grout
-    readonly property int maxListHeight: Math.round((screen?.height ?? 1080) / 2)
+    readonly property int maxListHeight: Math.round((anchorItem?.screen?.height ?? screen?.height ?? 1080) / 2)     // its block's screen, wherever a moved card lies
     readonly property int listHeight: Math.max(lineHeight, Math.min(column.implicitHeight, maxListHeight))
 
     // A length of time in milliseconds as 3D 04H, 5H 12M, 9M, or under a minute 45S; with
@@ -127,7 +127,7 @@ CardOverlay {
         keepOpen();
     }
 
-    anchorItem: PopupState.anchorOn(kind, screen)
+    anchorItem: PopupState.cardAnchor(kind, home)
     visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: anchorItem?.mirrored ? "left" : "beside"
     cardWidth: 520
@@ -135,10 +135,28 @@ CardOverlay {
     displaySeconds: 60
     onDismissed: PopupState.hide(kind)
     onVisibleChanged: {
-        if (visible) {
+        if (visible && spot === null) {     // a moved card coming onto this screen keeps what it shares
             list.contentY = 0;
             opened = ({});
         }
+    }
+
+    Shared {
+        kind: root.kind
+        name: "scroll"
+        value: list.contentY
+        shown: root.visible
+        window: root
+        onTaken: v => list.contentY = v
+    }
+
+    Shared {
+        kind: root.kind
+        name: "opened"
+        value: root.opened
+        shown: root.visible
+        window: root
+        onTaken: v => root.opened = v
     }
 
     TitlePill {

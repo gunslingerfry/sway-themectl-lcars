@@ -17,7 +17,8 @@ import ".."
 //
 // A pin button sits at the top of the bracket, or at the start of the pipe; a click on it emits
 // pinToggled(). While `pinned`, the bracket, the pipe, and the pin button drag the card about its
-// parent, kept wholly on it with its pipe; `moved` then stays true until the owner clears it.
+// parent, kept wholly on it with its pipe, or, while `roams`, where its owner lets it lie, which may
+// be past the parent's edge; `moved` then stays true until the owner clears it.
 // `extent` is everything the card draws but its pin's tab, in its own coordinates; `tab` is the tab and
 // `bounds` the two together. `dragging` is true while a drag runs.
 Item {
@@ -30,6 +31,7 @@ Item {
     property bool pinned: false
     property bool moved: false           // the card has been dragged; the owner then leaves its place alone
     property bool dragging: false
+    property bool roams: false           // the owner keeps a dragged card's place, across screens: see moveTo()
     readonly property bool piped: Theme.conduit
     readonly property int grout: Theme.geometry("g")
     readonly property int bracketWidth: 20
@@ -60,6 +62,7 @@ Item {
     readonly property rect bounds: Qt.rect(extent.x, extent.y - (tabBelow ? 0 : tabHeight - 1), extent.width, extent.height + tabHeight - 1)
 
     signal pinToggled()
+    signal roamed(real nx, real ny)      // a drag asks for (nx, ny) in the parent's coordinates, while `roams`
 
     // Puts the card back wholly on its parent.
     function keepOn() {
@@ -70,13 +73,26 @@ Item {
         y = Math.max(-bounds.y, Math.min(y, parent.height - bounds.y - bounds.height));
     }
 
-    // Drags the card to (nx, ny), kept on the parent, and marks it moved.
+    // Drags the card to (nx, ny), kept on the parent, and marks it moved. While `roams` it emits
+    // roamed() instead, and the owner places it.
     function moveTo(nx, ny) {
+        if (roams) {
+            reach = 0;
+            moved = true;
+            roamed(nx, ny);
+            return;
+        }
         x = nx;
         y = ny;
         reach = 0;      // away from its block, so no duct to it
         moved = true;
         keepOn();
+    }
+
+    // The room the card keeps from each edge of screen `s` once moved, as { left, right, top, bottom }:
+    // none, so it stays wholly on the desktop (Popups/Desktop.js).
+    function clearance(s) {
+        return { "left": 0, "right": 0, "top": 0, "bottom": 0 };
     }
 
     // A drag ends with its pin, whatever became of the pointer: the owner's input region is the

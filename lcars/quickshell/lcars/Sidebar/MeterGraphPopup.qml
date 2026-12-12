@@ -20,12 +20,19 @@ import "../Frame/Rows.js" as Rows
 // While `pinned` (set by the owner, which reacts to pinToggled()) the card never closes by itself,
 // by a click outside, or by Escape; the input region shrinks to the card (the whole screen again
 // for the length of a drag); the window moves from the Overlay layer to the one popups.pinned_layer
-// names; and the card can be dragged, after which place() leaves it where it was put.
+// names; and the card can be dragged, after which place() leaves it where it was put. Dragged, it
+// is one card on the desktop, as a Popups/CardOverlay card is: PopupState keeps its place (`spot`),
+// its block's own card draws it on that block's screen, and Frame/FrameSurfaces one on each other
+// screen it lies on, fed from that block.
 // The owner drives visible and reacts to dismissed(), and feeds the lists only while it is shown.
 // metrics entries: { key, name, unit, min, max, warn, crit, view, history }; NaN warn/crit draw no rules.
 PanelWindow {
     id: root
 
+    readonly property string kind: "meters"
+    property Item block                 // the meters block this card belongs to
+    readonly property var spot: PopupState.spot(kind)     // where the card lies on the desktop once moved, or null
+    readonly property Item cardBody: card                 // its Popups/PopupCard, for PopupState
     property var metric
     property Item anchorItem
     property bool mirrored: false       // the meter is on the right-hand sidebar; set by place()
@@ -75,6 +82,29 @@ PanelWindow {
         }
     }
 
+    // Moves the pinned card so that its top left lies at (x, y) on the desktop, or as near as it may
+    // lie (PopupState.place()). False when it is not pinned and shown here.
+    function moveCard(x, y) {
+        if (!pinned || !visible) {
+            return false;
+        }
+        card.moved = true;
+        card.reach = 0;
+        PopupState.place(kind, card, spot?.block ?? block, screen?.name ?? "", x, y);
+        return true;
+    }
+
+    // The card's box on the desktop, and the screen this overlay draws it on.
+    function box() {
+        return {
+            "screen": screen?.name ?? "",
+            "x": (screen?.x ?? 0) + card.x,
+            "y": (screen?.y ?? 0) + card.y,
+            "width": card.width,
+            "height": card.height
+        };
+    }
+
     function refresh() {
         if (!visible) {
             return;
@@ -89,8 +119,18 @@ PanelWindow {
     // Puts the card beside anchorItem, level with its top, kept on screen: to the right of the
     // sidebar row that holds it, or to its left when the meter stands on the right-hand sidebar.
     // In a conduit theme it stands off by the length of the duct that joins it to the meter, and
-    // is told where the meter is. A card that has been dragged is only kept on screen.
+    // is told where the meter is. A card that has been dragged is only kept on screen; one that
+    // PopupState places lies at its spot.
     function place() {
+        if (spot !== null) {
+            if (!PopupState.present(screen)) {
+                return;                         // this screen has gone
+            }
+            card.x = spot.x - (screen?.x ?? 0);
+            card.y = spot.y - (screen?.y ?? 0);
+            card.reach = 0;     // a moved card has no duct to its meter
+            return;
+        }
         if (card.moved) {
             card.keepOn();
             return;
@@ -166,7 +206,7 @@ PanelWindow {
     }
 
     WlrLayershell.layer: lowered && !PopupState.pinnedOnOverlay ? WlrLayer.Top : WlrLayer.Overlay
-    WlrLayershell.namespace: "lcars-popup"
+    WlrLayershell.namespace: "lcars-card"
     WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     onVisibleChanged: {
@@ -188,7 +228,24 @@ PanelWindow {
         }
     }
     onAnchorItemChanged: place()
-    onCardHeightChanged: place()
+    onCardHeightChanged: {
+        place();
+        PopupState.keepSoon();
+    }
+    onSpotChanged: {
+        card.moved = spot !== null;
+        placing.restart();
+    }
+
+    // Places the card as soon as its spot has changed, through a timer: a declared function cannot
+    // be called on an overlay whose context is gone, as when a sidebar is laid out again.
+    Timer {
+        id: placing
+
+        interval: 0
+        onTriggered: root.place()
+    }
+    Component.onCompleted: PopupState.enlist(root)
 
     // The meter can move under an open card with no signal to say so, as when a theme switch
     // lays the sidebar out again. So an open card is put back against it a few times a second.
@@ -201,6 +258,15 @@ PanelWindow {
     onMetricChanged: {
         keepOpen();
         refresh();
+    }
+
+    // Which metric a moved card shows, for a meters block that takes it over (Modules/Meters.qml).
+    Shared {
+        kind: root.kind
+        name: "metric"
+        value: root.metric?.key ?? ""
+        shown: root.visible
+        window: root
     }
 
     Connections {
@@ -249,12 +315,15 @@ PanelWindow {
             height: root.cardHeight
             pipeSide: root.mirrored ? "right" : "left"
             pinned: root.pinned
+            roams: true
             onDraggingChanged: {
                 if (!dragging) {
                     settle.restart();
+                    PopupState.release(root.kind);
                 }
             }
             onPinToggled: root.pinToggled()
+            onRoamed: (nx, ny) => root.moveCard(nx + (root.screen?.x ?? 0), ny + (root.screen?.y ?? 0))
 
             Item {
                 anchors.fill: parent

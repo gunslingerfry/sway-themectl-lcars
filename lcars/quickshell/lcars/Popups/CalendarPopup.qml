@@ -58,7 +58,7 @@ CardOverlay {
         return columnX(column + 1) - columnX(column) - grout;
     }
 
-    anchorItem: PopupState.anchorOn(kind, screen)
+    anchorItem: PopupState.cardAnchor(kind, home)
     visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: "above"
     hostDepth: anchorItem?.barH ? anchorItem.height - anchorItem.barH : 0     // an elbow's bar lies along its bottom edge; a bar's block is all bar
@@ -66,8 +66,20 @@ CardOverlay {
     cardHeight: 4 * grout + gridY + rows * pillHeight + (rows - 1) * grout
     onDismissed: PopupState.hide(kind)
     onVisibleChanged: {
-        if (visible) {
+        if (visible && spot === null) {     // a moved card coming onto this screen shows the month it shares
             showToday();
+        }
+    }
+
+    Shared {
+        kind: root.kind
+        name: "month"
+        value: [root.year, root.month]
+        shown: root.visible
+        window: root
+        onTaken: v => {
+            root.year = v[0];
+            root.month = v[1];
         }
     }
 

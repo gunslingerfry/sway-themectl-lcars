@@ -15,7 +15,8 @@ import "../Frame/Rows.js" as Rows
 // fill colours the first cell; the rest continue down the sidebar rotation.
 // `only` ("meters:cpu" in modules.json) shows that one metric's cell. A block is not `available`
 // with no cell to show, such as "temp" without the sensor. Meters blocks on one screen open one
-// card at a time between them.
+// card at a time between them. A moved card (PopupState.spot("meters")) is the card of the block it
+// was moved from, wherever it lies; the other blocks' cards stay hidden until it is unpinned.
 Item {
     id: root
 
@@ -63,6 +64,7 @@ Item {
         }
     ]
     readonly property var shownMetric: metrics.find(m => m.key === shownKey) ?? metrics[0]
+    readonly property var graphCard: popup      // its card, which another screen's copy of a moved card reads
 
     function show(key) {
         const index = metrics.findIndex(m => m.key === key);
@@ -105,6 +107,9 @@ Item {
     // A closed card is never pinned. The pin is one for every meters block, so it goes only
     // when the last of their cards has closed.
     onShownKeyChanged: {
+        if (shownKey === "" && PopupState.spot("meters")?.block === root) {
+            PopupState.drop("meters");
+        }
         if (shownKey === "" && !PopupState.blocks("meters").some(block => block !== root && block.shownKey !== "")) {
             PopupState.setPinned("meters", false);
         }
@@ -184,6 +189,7 @@ Item {
         readonly property bool isOpen: root.shownKey !== ""
 
         screen: root.QsWindow.window?.screen ?? null
+        block: root
         metric: root.shownMetric
         cores: isOpen ? SystemStats.cores : []
         coreTotal: SystemStats.cpu
@@ -192,12 +198,30 @@ Item {
         fan: Sensors.graphed(SystemStats.fans)
         fanHistory: fanHistory
         sampleSeconds: root.sampleMs / 1000
-        visible: isOpen
+        visible: isOpen && (PopupState.spot("meters") === null || PopupState.origin("meters") === root && PopupState.showsOn("meters", root.screen))
         pinned: PopupState.isPinned("meters")
         onDismissed: root.hide()
         onPinToggled: PopupState.setPinned("meters", !pinned)
     }
 
-    // Known to the shell's `meters` IPC target, which opens a card on the newest meters block.
-    Component.onCompleted: PopupState.register("meters", root)
+    // Known to the shell's `meters` IPC target, which opens a card on the newest meters block. A
+    // moved card whose block this one replaces, as when the sidebar is laid out again, opens here.
+    Component.onCompleted: {
+        PopupState.register("meters", root);
+        if (PopupState.spot("meters") !== null) {
+            takeOver.start();
+        }
+    }
+
+    // Opens the moved card once the block this one replaces has gone and it has been handed here.
+    Timer {
+        id: takeOver
+
+        interval: 600
+        onTriggered: {
+            if (PopupState.spot("meters")?.block === root && root.shownKey === "") {
+                root.show(PopupState.view("meters", "metric") ?? root.metrics[0]?.key ?? "");
+            }
+        }
+    }
 }

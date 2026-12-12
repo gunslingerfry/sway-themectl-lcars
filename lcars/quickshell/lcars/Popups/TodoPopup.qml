@@ -16,7 +16,7 @@ CardOverlay {
     readonly property int rowHeight: pillHeight + grout
     readonly property int entryHeight: 40
     readonly property int tagWidth: 56
-    readonly property int maxListHeight: Math.round((screen?.height ?? 1080) / 2)
+    readonly property int maxListHeight: Math.round((anchorItem?.screen?.height ?? screen?.height ?? 1080) / 2)     // its block's screen, wherever a moved card lies
     readonly property int listHeight: Math.max(rowHeight, Math.min(list.contentHeight, maxListHeight))
     readonly property int listY: pillHeight + grout
     readonly property int entryY: listY + listHeight + grout
@@ -54,7 +54,7 @@ CardOverlay {
         keepOpen();
     }
 
-    anchorItem: PopupState.anchorOn(kind, screen)
+    anchorItem: PopupState.cardAnchor(kind, home)
     visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: anchorItem?.mirrored ? "left" : "beside"
     cardWidth: 460
@@ -64,13 +64,33 @@ CardOverlay {
     onDismissed: PopupState.hide(kind)
     onVisibleChanged: {
         if (visible) {
-            list.positionViewAtBeginning();
+            if (spot === null) {        // a moved card coming onto this screen keeps the place it shares
+                list.positionViewAtBeginning();
+            }
             Qt.callLater(entry.focusInput);
-        } else {
+        } else if (spot === null) {     // a moved card's copy that leaves this screen must not empty the entry they share
             entry.text = "";
         }
     }
     Component.onCompleted: sync()
+
+    Shared {
+        kind: root.kind
+        name: "scroll"
+        value: list.contentY
+        shown: root.visible
+        window: root
+        onTaken: v => list.contentY = v
+    }
+
+    Shared {
+        kind: root.kind
+        name: "entry"
+        value: entry.text
+        shown: root.visible
+        window: root
+        onTaken: v => entry.text = v
+    }
 
     Connections {
         target: TodoList

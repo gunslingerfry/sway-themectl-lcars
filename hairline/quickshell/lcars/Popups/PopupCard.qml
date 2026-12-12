@@ -12,11 +12,12 @@ import ".."
 // (pipeSide, reach, joinAt, piped, hang, bore, across, far, standoff, tone, pipeX, pipeY,
 // pipeLength, reachLeft, reachTop) keep the base's values for a theme without conduit, and
 // nothing is drawn for them. A click on the pin emits pinToggled(); while `pinned`, the rail and
-// the pin drag the card about its parent, kept wholly on it; `moved` then stays true until the
-// owner clears it. `extent` and `tab` are as in the base. `bounds`, which the owners keep on the
-// screen, also takes in room on every side (a sidebar's width and a grout across, a bar's height
-// and two grout up and down, clear of the corners' arcs), so that a card put against its block,
-// or dragged, stays clear of the frame's panels and bars.
+// the pin drag the card about its parent, kept wholly on it or, while `roams`, where its owner lets
+// it lie; `moved` then stays true until the owner clears it. `extent` and `tab` are as in the base.
+// `bounds`, which the owners keep on the screen, also takes in room on every side (a sidebar's
+// width and a grout across, a bar's height and two grout up and down, clear of the corners' arcs),
+// so that a card put against its block, or dragged, stays clear of the frame's panels and bars;
+// clearance() gives that room for any screen, for a card that crosses between screens.
 Item {
     id: root
 
@@ -27,6 +28,7 @@ Item {
     property bool pinned: false
     property bool moved: false           // the card has been dragged; the owner then leaves its place alone
     property bool dragging: false
+    property bool roams: false           // the owner keeps a dragged card's place, across screens: see moveTo()
     readonly property bool piped: Theme.conduit
     readonly property int grout: Theme.geometry("g")
     readonly property int bracketWidth: 20
@@ -69,6 +71,7 @@ Item {
         extent.width + clearLeft + clearRight, extent.height + tabHeight - 1 + 2 * clearY)
 
     signal pinToggled()
+    signal roamed(real nx, real ny)      // a drag asks for (nx, ny) in the parent's coordinates, while `roams`
 
     // Puts the card back wholly on its parent.
     function keepOn() {
@@ -79,13 +82,42 @@ Item {
         y = Math.max(-bounds.y, Math.min(y, parent.height - bounds.y - bounds.height));
     }
 
-    // Drags the card to (nx, ny), kept on the parent, and marks it moved.
+    // Drags the card to (nx, ny), kept on the parent, and marks it moved. While `roams` it emits
+    // roamed() instead, and the owner places it.
     function moveTo(nx, ny) {
+        if (roams) {
+            reach = 0;
+            moved = true;
+            roamed(nx, ny);
+            return;
+        }
         x = nx;
         y = ny;
         reach = 0;
         moved = true;
         keepOn();
+    }
+
+    // The edge of screen `here` that holds the sidebar, by the rule of `sideEdge`, which keeps its
+    // own copy: a binding that calls a function of its item warns while the item is torn down.
+    function sideOf(here) {
+        const xs = Quickshell.screens.map(s => s.x);
+        if (!here || here.x === Math.min(...xs)) {
+            return "left";
+        }
+        return here.x === Math.max(...xs) ? "right" : "";
+    }
+
+    // The room the card keeps from each edge of screen `s` once moved, as { left, right, top, bottom }:
+    // what `bounds` keeps on that screen (Popups/Desktop.js lets it cross a seam between screens side by side).
+    function clearance(s) {
+        const edge = sideOf(s);
+        return {
+            "left": edge === "left" ? Theme.geometry("W") + grout : grout,
+            "right": edge === "right" ? Theme.geometry("W") + grout : grout,
+            "top": clearY,
+            "bottom": clearY
+        };
     }
 
     // A drag ends with its pin, whatever became of the pointer: the owner's input region is the

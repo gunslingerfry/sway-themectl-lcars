@@ -208,7 +208,7 @@ ShellRoot {
 
     // qs ipc -c lcars call popups debug: which card is open and every registered anchor block.
     // pin <kind> opens a card and pins it, unpin <kind> frees it, pinned lists the pinned kinds as JSON.
-    // Kinds: clock, weather, todo, agents, windows, meters.
+    // move <kind> <x> <y> and where <kind>: see below. Kinds: clock, weather, todo, agents, windows, meters.
     IpcHandler {
         target: "popups"
 
@@ -236,6 +236,18 @@ ShellRoot {
 
         function pinned(): string {
             return JSON.stringify(PopupState.pinned);
+        }
+
+        // Moves a pinned card so that its top left lies at (x, y) in the desktop's coordinates,
+        // onto another screen or across a seam, or as near as it may lie. "" when moved, else why not.
+        function move(kind: string, x: int, y: int): string {
+            return PopupState.moveCard(kind, x, y);
+        }
+
+        // JSON: whether the card is pinned and moved, and for each screen that shows it, the card's
+        // box on the desktop.
+        function where(kind: string): string {
+            return JSON.stringify(PopupState.where(kind));
         }
 
         function debug(): string {

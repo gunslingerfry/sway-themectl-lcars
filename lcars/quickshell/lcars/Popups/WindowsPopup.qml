@@ -26,10 +26,10 @@ CardOverlay {
     readonly property int headingHeight: 26
     readonly property int iconSize: 20
     readonly property int listY: pillHeight + grout
-    readonly property int maxListHeight: Math.round((screen?.height ?? 1080) / 2)
+    readonly property int maxListHeight: Math.round((anchorItem?.screen?.height ?? screen?.height ?? 1080) / 2)     // its block's screen, wherever a moved card lies
     readonly property int listHeight: Math.max(lineHeight, Math.min(column.implicitHeight, maxListHeight))
 
-    anchorItem: PopupState.anchorOn(kind, screen)
+    anchorItem: PopupState.cardAnchor(kind, home)
     visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: anchorItem?.mirrored ? "left" : "beside"
     cardWidth: 460
@@ -37,9 +37,18 @@ CardOverlay {
     displaySeconds: 30
     onDismissed: PopupState.hide(kind)
     onVisibleChanged: {
-        if (visible) {
+        if (visible && spot === null) {     // a moved card coming onto this screen keeps the place it shares
             list.contentY = 0;
         }
+    }
+
+    Shared {
+        kind: root.kind
+        name: "scroll"
+        value: list.contentY
+        shown: root.visible
+        window: root
+        onTaken: v => list.contentY = v
     }
 
     TitlePill {
