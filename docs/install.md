@@ -80,7 +80,7 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 |---|---|
 | swayfx, in place of sway | Rounded corners, blur, shadows, and the dimming of unfocused windows. Without it the windows are square and plain; the frame is the same. |
 | `rsvg-convert` | The build renders the still wallpapers, the wallpaper ship, and the login screen's wallpaper from SVG. It comes with librsvg (`librsvg2-bin` on Debian). Without it the frame shows its stars and no ship, the still wallpaper of the `low` preset is black, and so is the login screen behind its frame. |
-| `python3` | The build draws the wallpaper ship with it, and `bin/lcars-fetch` runs on it. sway-themectl needs it too, so it is normally there. |
+| `python3` | The build draws the wallpaper ship with it, and `bin/lcars-fetch` and the run page (`bin/lcars-run`) run on it. sway-themectl needs it too, so it is normally there. |
 | `qsb` | The build compiles a shader again when you have changed its source, or when your Qt cannot load the compiled copy the set ships. It is part of the Qt 6 shader tools. The check also accepts the file named by the `QSB` variable, or `/usr/lib/qt6/bin/qsb`. Without it the frame uses the compiled shaders the set ships. |
 | `swayidle` | Locks the screen after 770 seconds idle and before sleep, and turns the outputs off after 1070 seconds. The manual lock also uses it for its own output-off timer. |
 | `swaylock` | The fallback lock screen. Its package also provides the PAM service, `/etc/pam.d/swaylock`, that the Quickshell lock signs in through: without that file nothing locks. See [Lock screen](features.md#lock-screen) before you rely on the lock. |
@@ -90,13 +90,14 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | `konsole` | A colour scheme and a profile named LCARS. |
 | `rofi` | An LCARS theme for rofi. The set's own menus are Quickshell pages and do not use rofi. |
 | `grimshot` | The screenshot buttons and the screenshot menu. |
-| `cliphist` | The clipboard page, which lists what it has stored. The `clipboard` offer starts its watcher; by hand, add `exec wl-paste --watch cliphist store` to your sway configuration. |
+| `cliphist` | The clipboard page, which lists what it has stored. The `clipboard` offer starts its watcher; by hand, add `exec wl-paste --watch ~/.config/themes/active/bin/lcars-clip-store` to your sway configuration. That stores what you copy as `cliphist store` does, but never what a password manager marks as a password. |
 | `wl-copy` (wl-clipboard) | The clipboard page and the emoji page copy with it. |
 | A colour emoji font | The emoji page draws each emoji with it. Noto Color Emoji is one. |
 | `sway-themectl`, on the `PATH` that sway starts with | The themes page lists and switches themes with it, through `bin/lcars-themes`, which runs on `python3`. |
 | `slurp` | Picks the area for a screen recording, and the area or window for grimshot's screenshots. |
 | `wf-recorder` | Screen recording: the record button, `bin/lcars-record`, and a mark round the recorded area. |
-| `notify-send` | `bin/lcars-record` uses it to say where a recording was saved, the timer block to say when it is done, the agents hook to say when a session waits for you or has finished a long turn, and the pipelines block to tell of a pipeline's end. |
+| `notify-send` | `bin/lcars-record` uses it to say where a recording was saved, the timer block to say when it is done, the agents hook to say when a session waits for you or has finished a long turn, the pipelines block to tell of a pipeline's end, and the run page to tell of a command's end. |
+| `less` | A click on a run page notification, and Enter on a command still running, show its output with it in a terminal. |
 | `xdg-open` (xdg-utils) | A click on a pipelines block's notification opens the pipeline's page with it. |
 | `cava` | The audio spectrum block. |
 | `claude` (Claude Code) | The agents block, which lists its sessions. |

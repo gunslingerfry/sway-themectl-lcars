@@ -41,7 +41,7 @@ packages = { arch = "librsvg", debian = "librsvg2-bin", ubuntu = "librsvg2-bin",
 
 [[optional]]
 name = "python3"
-note = "the build draws the wallpaper ship, and bin/lcars-fetch, the agents block, and the details on the battery block's card run on it"
+note = "the build draws the wallpaper ship, and bin/lcars-fetch, the agents block, the details on the battery block's card, and the run page (bin/lcars-run) run on it"
 hint = "install python 3"
 packages = { arch = "python", debian = "python3", ubuntu = "python3", fedora = "python3" }
 
@@ -183,7 +183,7 @@ packages = { arch = "wf-recorder", debian = "wf-recorder", ubuntu = "wf-recorder
 [[optional]]
 name = "cliphist"
 note = "the clipboard page lists what it has stored"
-hint = "install cliphist; the clipboard offer starts its watcher, or add to your sway configuration: exec wl-paste --watch cliphist store"
+hint = "install cliphist; the clipboard offer starts its watcher, or add to your sway configuration: exec wl-paste --watch ~/.config/themes/active/bin/lcars-clip-store"
 packages = { arch = "cliphist", debian = "cliphist", ubuntu = "cliphist", fedora = "cliphist" }
 
 [[optional]]
@@ -206,9 +206,15 @@ hint = "put the directory that holds sway-themectl on the PATH that sway starts 
 
 [[optional]]
 name = "notify-send"
-note = "bin/lcars-record says where each recording was saved, the timer block says when it is done, the agents hook says when a session waits for you or has finished a long turn, and the pipelines block tells of a pipeline's end"
+note = "bin/lcars-record says where each recording was saved, the timer block says when it is done, the agents hook says when a session waits for you or has finished a long turn, the pipelines block tells of a pipeline's end, and the run page tells of a command's end"
 hint = "install libnotify"
 packages = { arch = "libnotify", debian = "libnotify-bin", ubuntu = "libnotify-bin", fedora = "libnotify" }
+
+[[optional]]
+name = "less"
+note = "a click on the run page's notification, or Enter on a command still running, shows its output with it in a terminal (the terminal.float token); without it the terminal closes at once"
+hint = "install less"
+packages = { arch = "less", debian = "less", ubuntu = "less", fedora = "less" }
 
 [[optional]]
 name = "xdg-open"
@@ -460,10 +466,10 @@ sway = ["bindsym --no-warn $mod+d exec ~/.config/themes/active/bin/lcars-launch.
 [[offer]]
 name = "clipboard"
 about = "Pick from what you copied earlier (needs cliphist and wl-clipboard)."
-note = ["The second line records what you copy. Leave it off if your configuration already runs it."]
+note = ["The second line records what you copy, but not what a password manager marks as a password. Leave it off if your configuration already runs it."]
 sway = [
     "bindsym --no-warn $mod+c exec ~/.config/themes/active/bin/clipboard-menu.sh",
-    "exec wl-paste --watch cliphist store",
+    "exec wl-paste --watch ~/.config/themes/active/bin/lcars-clip-store",
 ]
 
 [[offer]]
@@ -475,6 +481,12 @@ sway = ["bindsym --no-warn $mod+z exec ~/.config/themes/active/bin/emoji-menu.sh
 name = "themes"
 about = "Pick a theme from a list and switch to it."
 sway = ["bindsym --no-warn $mod+Shift+t exec ~/.config/themes/active/bin/theme-menu.sh"]
+
+[[offer]]
+name = "run"
+about = "Run a shell command in the background and get its output in a notification (needs python3)."
+note = ["sway's own configuration uses $mod+r for resizing, so this takes $mod+Shift+d. Typing > in the launcher opens the page too."]
+sway = ["bindsym --no-warn $mod+Shift+d exec ~/.config/themes/active/bin/run-menu.sh"]
 
 [[offer]]
 name = "power"

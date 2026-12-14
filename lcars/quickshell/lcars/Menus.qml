@@ -3,6 +3,7 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "Run.js" as RunRows
 
 // The frame's command menus, and which one is open on which screen. One menu is open at a time.
 // A menu is { prompt, needs, ... } and gets its entries in one of three ways:
@@ -16,6 +17,9 @@ import QtQuick
 // entries, and says which. The check runs when the shell starts and again each time a menu opens.
 // A menu may also carry `width` for its card, `empty` to say when it has no entries, and `strike`,
 // where and how a conduit theme breaks its screen (see Launcher/LauncherPanel).
+// `typed` names the function here that makes an entry of the typed text, or null for none: that
+// entry comes first, above the entries the text narrows, so Enter takes the text as it is. `plain`
+// shows the typed text as written, not in capitals.
 // A chosen command runs a moment after the menu has closed, so a screenshot never shows the menu.
 Singleton {
     id: root
@@ -27,6 +31,7 @@ Singleton {
     property string listing: ""      // the menu whose `lists` command is running
     property string relist: ""       // the menu to list next, asked for while that command ran
     property string filing: ""       // the menu whose `reads` file is being read
+    property string seed: ""         // text the next menu to open starts with, taken by its page
 
     readonly property string themeDir: Quickshell.env("HOME") + "/.config/themes/active/"
     readonly property string bin: themeDir + "bin/"
@@ -85,6 +90,19 @@ Singleton {
             // The bottom left corner itself, under the colours: its breaks run up the left edge and
             // along the bottom, across neither the colours nor the names.
             "strike": { "x": 6, "y": -4, "seed": 0.10, "size": 0.55, "calmFrom": 4.6, "calmTo": 6.3 }
+        },
+        "run": {
+            "prompt": Theme.relabel("RUN"),
+            "needs": "python3",
+            "lists": [bin + "lcars-run", "list"],
+            "line": "ran",
+            "typed": "toRun",
+            "plain": true,
+            "empty": Theme.relabel("TYPE A COMMAND"),
+            "width": 760,
+            // The top left corner itself: its breaks run along the top and down the left edge, across
+            // neither the prompt nor the commands.
+            "strike": { "x": 8, "y": 8, "seed": 0.91, "size": 0.45, "calmFrom": 0.1, "calmTo": 1.47 }
         }
     })
     // Every program some menu needs, each once.
@@ -164,6 +182,16 @@ Singleton {
         };
     }
 
+    // One line of `lcars-run list`: a run still going, or an earlier one (Run.js).
+    function ran(line) {
+        return RunRows.entry(line, bin, word => Theme.relabel(word));
+    }
+
+    // The typed text as a command to run, or null (Run.js).
+    function toRun(text) {
+        return RunRows.typed(text, bin, word => Theme.relabel(word));
+    }
+
     // The entries `name` has to offer now.
     function entriesOf(name) {
         return menus[name]?.entries ?? fetched[name] ?? [];
@@ -202,7 +230,8 @@ Singleton {
         lister.running = true;
     }
 
-    function open(name, onScreen) {
+    // Opens `name` on `onScreen`, with `typed`, if given, in its entry field.
+    function open(name, onScreen, typed) {
         const menu = menus[name];
         if (!menu || !onScreen) {
             return;
@@ -216,6 +245,7 @@ Singleton {
         }
         screen = onScreen;
         shown = name;
+        seed = typed ?? "";             // once shown: its page takes it (Modules/CommandMenu)
     }
 
     // Closes `name`, or whichever menu is open when no name is given.

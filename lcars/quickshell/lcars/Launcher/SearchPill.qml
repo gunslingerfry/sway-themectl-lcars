@@ -3,6 +3,7 @@ import ".."
 
 // Butterscotch pill holding a black prompt and the entry field. Navigation keys are reported, not handled.
 // In a theme with plates (Theme.plates) it is a plate instead: square, dark, outlined, and lettered in its colour.
+// `plain` shows the typed text as written, in the body face, as for a command; else it is in capitals.
 // The entry field exists only while `active`: a TextInput sets the pointer cursor, and Quickshell 0.3 aborts
 // at exit when it tears down an item that was the last cursor owner of a window (QPixmap after QGuiApplication).
 Rectangle {
@@ -10,6 +11,7 @@ Rectangle {
 
     property string prompt: "APPS"
     property bool active: true
+    property bool plain: false
     property string text
     readonly property int inset: Theme.geometry("g")
     readonly property color tint: Theme.role("focus")
@@ -79,10 +81,10 @@ Rectangle {
                 color: Theme.role("text_label")
                 selectionColor: Theme.role("focus")
                 selectedTextColor: Theme.role("text_on_color")
-                font.family: Theme.displayFamily
+                font.family: root.plain ? Theme.font("body") : Theme.displayFamily
                 font.hintingPreference: Font.PreferFullHinting
-                font.pixelSize: Theme.font("size_label")
-                font.capitalization: Font.AllUppercase
+                font.pixelSize: root.plain ? 18 : Theme.font("size_label")
+                font.capitalization: root.plain ? Font.MixedCase : Font.AllUppercase
                 cursorDelegate: Rectangle {
                     width: 2
                     color: Theme.role("text_label")

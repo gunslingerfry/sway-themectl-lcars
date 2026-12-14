@@ -1,0 +1,14 @@
+#!/bin/sh
+# Stores what was copied in cliphist's history, unless the program that copied it marked it as a
+# password or a key. Run by `wl-paste --watch` in place of `cliphist store`; any arguments go to
+# cliphist ahead of `store`, such as -max-items 200.
+#
+# wl-paste --watch says what the clipboard holds in CLIPBOARD_STATE: `sensitive` (a password
+# manager's copy, or wl-copy --sensitive) is read and dropped, so it never reaches the disk; `data`,
+# `nil`, `clear`, an unset state, and any other go to cliphist as they are, which acts on each.
+case ${CLIPBOARD_STATE-} in
+sensitive)
+    exec cat > /dev/null
+    ;;
+esac
+exec cliphist "$@" store

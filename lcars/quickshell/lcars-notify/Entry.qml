@@ -17,8 +17,9 @@ QtObject {
     readonly property string image: source ? source.image : (fake.image ?? "")
     readonly property string summary: source ? source.summary : (fake.summary ?? "")
     // The sender's text with its img tags taken out. The card shows a body as styled text, which
-    // could otherwise load whatever address such a tag names.
-    readonly property string body: withoutImages(source ? source.body : (fake.body ?? ""))
+    // could otherwise load whatever address such a tag names, and which takes a line break only
+    // as a tag: so each of the sender's line breaks becomes one.
+    readonly property string body: withoutImages(source ? source.body : (fake.body ?? "")).replace(/\r?\n/g, "<br>")
     readonly property int urgency: source ? source.urgency : (fake.urgency ?? NotificationUrgency.Normal)
     readonly property bool resident: source ? source.resident : (fake.resident ?? false)
     readonly property bool ephemeral: source ? source.transient : (fake.transient ?? false)

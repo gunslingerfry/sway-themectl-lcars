@@ -1,0 +1,511 @@
+#!/usr/bin/env python3
+"""Run a shell command apart from the frame, and tell of its end in one notification.
+
+Usage: lcars-run start [--] TEXT
+       lcars-run list
+       lcars-run show ID
+
+start runs TEXT with the shell of the `run.shell` token in a session of its own, which outlives
+the frame and the process that started it, and returns at once, printing the run's id. Its output
+and errors go to a file only you can read in $XDG_RUNTIME_DIR/lcars-run/ID/, never to the journal;
+without that directory nothing runs. When it ends, one silent notification says DONE, FAILED
+(EXIT n), or STOPPED AFTER the `run.limit` token's seconds, with the command and the last four
+lines of its output that are not blank; a click on it opens the whole output in a terminal (the
+`terminal.float` token). A TEXT that starts with a space is private: it is not written to the
+history, and its notification is transient and names neither the command nor its output.
+
+list prints one JSON object to a line: the runs still going, newest first, as {"id", "command",
+"private", "running": true, "started", "took"}, then the earlier commands of the history, newest
+first, as {"id", "command", "running": false, "started", "ended", "exit", "signal", "stopped"}.
+A private run has no "command".
+
+show opens the output of run ID in a terminal, following it while the run goes on.
+
+The history is ~/.local/state/lcars/run-history.json: the newest `run.history` commands, each
+once. As many ended runs keep their output; older ones are removed. Tokens come from the active
+theme's generated/theme.json. Exits 0, 1 when it cannot run, or 2 on a wrong argument.
+"""
+
+import fcntl
+import html
+import json
+import os
+import pwd
+import re
+import secrets
+import select
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+LIMIT = 7200                    # run.limit's default, in seconds; 0 is none
+HISTORY = 20                    # run.history's default
+KILL_AFTER = 10                 # seconds between the stop and the kill
+DRAIN = 2                       # seconds to read on after the shell ends, for its children's output
+OUTPUT_CAP = 8 << 20            # bytes of output the file keeps from the start
+TAIL = 64 << 10                 # bytes kept from the end past that, and read for the notification
+NOTIFY_WAIT = 86400             # seconds a notification may wait for its click
+NOTIFY_RETRY = 600              # seconds to go on trying while no notification server takes it (a frame restarting)
+NOTIFY_PAUSE = 5                # seconds between those tries
+LAST_LINES = 4
+LINE_WIDTH = 120
+SUMMARY_WIDTH = 100
+ID = re.compile(r"[0-9a-f]{11,16}-[0-9a-f]{6}")
+# What `bash -i` says when it has no terminal, before the command runs.
+BASH_NOISE = re.compile(rb"bash: (cannot set terminal process group \(-?\d+\): .*|no job control in this shell)")
+ESCAPES = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]?")
+CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def home() -> Path:
+    return Path(os.environ.get("HOME") or Path.home())
+
+
+def tokens() -> dict:
+    """The active theme's merged tokens, or {} when they cannot be read."""
+    try:
+        data = json.loads((home() / ".config/themes/active/generated/theme.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def whole(value, default: int) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else default
+
+
+def settings(found: dict) -> dict:
+    """The run tokens with their defaults: shell (a list of words), limit, history, terminal."""
+    run = found.get("run") if isinstance(found.get("run"), dict) else {}
+    terminal = found.get("terminal") if isinstance(found.get("terminal"), dict) else {}
+    shell = run.get("shell")
+    if not (isinstance(shell, list) and shell and all(isinstance(word, str) and word for word in shell)):
+        shell = default_shell(os.environ.get("SHELL") or login_shell())
+    float_term = terminal.get("float")
+    return {
+        "shell": shell,
+        "limit": whole(run.get("limit"), LIMIT),
+        "history": whole(run.get("history"), HISTORY),
+        "terminal": float_term if isinstance(float_term, str) and float_term.strip() else "foot",
+    }
+
+
+def login_shell() -> str:
+    """Your login shell by the user database, or "" when it does not say."""
+    try:
+        return pwd.getpwuid(os.getuid()).pw_shell
+    except KeyError:
+        return ""
+
+
+def default_shell(login: str) -> list[str]:
+    """Your login shell; zsh and bash interactive, so that what your .zshrc or .bashrc defines is there."""
+    login = login if login.startswith("/") else "/bin/sh"
+    return [login, "-i", "-c"] if Path(login).name in ("zsh", "bash") else [login, "-c"]
+
+
+def base_dir() -> Path | None:
+    """$XDG_RUNTIME_DIR/lcars-run, made private; None without a runtime directory of your own."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    if not runtime.startswith("/") or not os.path.isdir(runtime) or os.stat(runtime).st_uid != os.getuid():
+        return None
+    base = Path(runtime) / "lcars-run"
+    try:
+        base.mkdir(mode=0o700, exist_ok=True)
+        if base.is_symlink() or base.stat().st_uid != os.getuid():
+            return None
+        base.chmod(0o700)
+    except OSError:
+        return None
+    return base
+
+
+def state_dir() -> Path:
+    folder = home() / ".local/state/lcars"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return folder
+
+
+def write_private(path: Path, text: str) -> None:
+    """Writes `path` whole, for its owner alone from the first byte, by a rename."""
+    spare = path.with_name(path.name + ".%d.new" % os.getpid())
+    fd = os.open(spare, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.write(text)
+    os.replace(spare, path)
+
+
+def read_json(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def started_at(pid: int) -> str:
+    """The start time of process `pid` in clock ticks since boot, or "" when there is none."""
+    try:
+        stat = Path("/proc/%d/stat" % pid).read_text()
+    except OSError:
+        return ""
+    return stat[stat.rfind(")") + 2:].split()[19]
+
+
+def running(record: dict) -> bool:
+    pid = record.get("pid")
+    return isinstance(pid, int) and pid > 1 and started_at(pid) == record.get("since")
+
+
+def one_line(text: str, width: int) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= width else flat[:width - 1] + "…"
+
+
+def readable(raw: bytes) -> list[str]:
+    """The lines of `raw` as a terminal would leave them: escapes and controls gone, each \\r's overwrite done."""
+    lines = []
+    for line in raw.decode("utf-8", errors="replace").split("\n"):
+        line = ESCAPES.sub("", line.rstrip("\r"))
+        line = CONTROLS.sub("", line.split("\r")[-1]).replace("\t", " ").rstrip()
+        lines.append(line)
+    return lines
+
+
+def last_lines(raw: bytes) -> list[str]:
+    kept = [line for line in readable(raw) if line.strip()]
+    return [line if len(line) <= LINE_WIDTH else line[:LINE_WIDTH - 1] + "…" for line in kept[-LAST_LINES:]]
+
+
+def span(seconds: int) -> str:
+    """A length of time in the words of the summary: 90 S, 5 MIN, 2 H."""
+    if seconds and seconds % 3600 == 0:
+        return "%d H" % (seconds // 3600)
+    if seconds >= 60 and seconds % 60 == 0:
+        return "%d MIN" % (seconds // 60)
+    return "%d S" % seconds
+
+
+def verdict(end: dict, limit: int) -> str:
+    if end.get("stopped"):
+        return "STOPPED AFTER " + span(limit)
+    if end.get("signal") is not None:
+        return "FAILED (SIGNAL %d)" % end["signal"]
+    return "DONE" if end.get("exit") == 0 else "FAILED (EXIT %d)" % end.get("exit", -1)
+
+
+def notice(command: str, private: bool, end: dict, limit: int, tail: bytes) -> tuple[str, str | None]:
+    """The notification's summary and body; a private run's has no body and names no command."""
+    said = verdict(end, limit)
+    if private:
+        return said, None
+    lines = last_lines(tail)
+    body = "\n".join(html.escape(line, quote=False) for line in lines) if lines else "(no output)"
+    return said + " · " + one_line(command, SUMMARY_WIDTH), body
+
+
+class Lead:
+    """Drops what bash -i says about the missing terminal from the start of a stream."""
+
+    def __init__(self, active: bool):
+        self.held = b""
+        self.active = active
+
+    def feed(self, chunk: bytes) -> bytes:
+        if not self.active:
+            return chunk
+        self.held += chunk
+        while self.active:
+            cut = self.held.find(b"\n")
+            if cut < 0:
+                if len(self.held) > 4096:
+                    self.active = False
+                return b"" if self.active else self.flush()
+            if BASH_NOISE.fullmatch(self.held[:cut].rstrip(b"\r")):
+                self.held = self.held[cut + 1:]
+            else:
+                self.active = False
+        return self.flush()
+
+    def flush(self) -> bytes:
+        out, self.held = self.held, b""
+        return out
+
+
+class Output:
+    """The output file: the first OUTPUT_CAP bytes, then the end; and the tail, for the notification."""
+
+    def __init__(self, path: Path):
+        self.file = os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")
+        self.written = 0
+        self.total = 0
+        self.tail = b""
+
+    def add(self, data: bytes) -> None:
+        if not data:
+            return
+        self.total += len(data)
+        self.tail = (self.tail + data)[-TAIL:]
+        room = OUTPUT_CAP - self.written
+        if room > 0:
+            self.file.write(data[:room])
+            self.written += min(room, len(data))
+            self.file.flush()
+
+    def close(self) -> None:
+        dropped = self.total - self.written
+        if dropped > len(self.tail):
+            self.file.write(b"\n[lcars-run: %d bytes left out]\n" % (dropped - len(self.tail)) + self.tail)
+        elif dropped > 0:
+            self.file.write(self.tail[-dropped:])
+        self.file.close()
+
+
+def stop_group(pgid: int, sig: int) -> None:
+    try:
+        os.killpg(pgid, sig)
+    except OSError:
+        pass
+
+
+def supervise(folder: Path, text: str, private: bool, told: dict, ready: int) -> None:
+    """Runs `text`, keeps its output, records its end, and tells of it."""
+    environment = dict(os.environ, LCARS_RUN_ID=folder.name)
+    output = Output(folder / "output")
+    try:
+        child = subprocess.Popen(told["shell"] + [text], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, cwd=str(home()), env=environment, start_new_session=True)
+    except OSError as error:
+        child = None
+        output.add(("lcars-run: %s\n" % (error.strerror or error)).encode())
+    began = time.time()
+    record = {"id": folder.name, "private": private, "started": began, "pid": os.getpid(),
+              "since": started_at(os.getpid())}
+    if not private:
+        record["command"] = text
+    write_private(folder / "run.json", json.dumps(record))
+    os.write(ready, b"!")
+    os.close(ready)
+    end = {"exit": 127, "signal": None, "stopped": False}
+    if child is not None:
+        end = watch(child, output, told["limit"], Lead(Path(told["shell"][0]).name == "bash" and "-i" in told["shell"]))
+    output.close()
+    end["ended"] = time.time()
+    write_private(folder / "end.json", json.dumps(end))
+    if not private and told["history"] > 0:
+        remember(text, record, end, told["history"])
+    prune(folder.parent, max(1, told["history"]))      # this run's output stays for its click
+    picked = tell(*notice(text, private, end, told["limit"], output.tail), private=private)
+    if picked == "default" and (folder / "output").exists():
+        open_terminal(told["terminal"], folder / "output", follow=False)
+    if told["history"] == 0 and picked != "default":    # a terminal just opened on it: the next run clears it away
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def watch(child: subprocess.Popen, output: Output, limit: int, lead: Lead) -> dict:
+    """Reads the child's output until it ends; stops its whole group at the limit."""
+    began = time.monotonic()
+    stopped_at = None
+    ended_at = None
+    stream = child.stdout.fileno()
+    while True:
+        now = time.monotonic()
+        if child.poll() is not None and ended_at is None:
+            ended_at = now
+        if ended_at is not None and now - ended_at > DRAIN:
+            break                   # a child left in the background holds the pipe: stop reading
+        if limit and stopped_at is None and now - began >= limit:
+            stopped_at = now
+            stop_group(child.pid, signal.SIGHUP)        # as a closed terminal does: an interactive shell ignores TERM
+            stop_group(child.pid, signal.SIGTERM)
+        if stopped_at is not None and now - stopped_at >= KILL_AFTER:
+            stop_group(child.pid, signal.SIGKILL)
+        readable_now, _, _ = select.select([stream], [], [], 0.5)
+        if readable_now:
+            chunk = os.read(stream, 65536)
+            if not chunk:
+                break
+            output.add(lead.feed(chunk))
+    output.add(lead.flush())
+    child.stdout.close()
+    code = child.wait()
+    return {"exit": code if code >= 0 else None, "signal": -code if code < 0 else None,
+            "stopped": stopped_at is not None}
+
+
+def remember(text: str, record: dict, end: dict, keep: int) -> None:
+    """Puts the run first in the history, once, and keeps the newest `keep`."""
+    path = state_dir() / "run-history.json"
+    with open(state_dir() / "run-history.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        known = read_json(path)
+        known = [entry for entry in known if isinstance(entry, dict) and entry.get("command") != text] \
+            if isinstance(known, list) else []
+        entry = {"id": record["id"], "command": text, "started": record["started"], "ended": end["ended"],
+                 "exit": end["exit"], "signal": end["signal"], "stopped": end["stopped"]}
+        write_private(path, json.dumps([entry] + known[:keep - 1], indent=1) + "\n")
+
+
+def runs(base: Path) -> list[tuple[Path, dict, dict | None]]:
+    """Every run in `base` with its record and its end, newest first."""
+    found = []
+    for folder in base.iterdir():
+        if not ID.fullmatch(folder.name) or not folder.is_dir():
+            continue
+        record = read_json(folder / "run.json")
+        if isinstance(record, dict):
+            end = read_json(folder / "end.json")
+            found.append((folder, record, end if isinstance(end, dict) else None))
+    return sorted(found, key=lambda run: run[1].get("started", 0), reverse=True)
+
+
+def prune(base: Path, keep: int) -> None:
+    """Removes the output of all but the newest `keep` ended runs, of runs that died untold, and of
+    starts that never began."""
+    for folder in base.iterdir():
+        try:
+            unborn = ID.fullmatch(folder.name) and not (folder / "run.json").exists() \
+                and time.time() - folder.stat().st_mtime > 60
+        except OSError:
+            unborn = False
+        if unborn:
+            shutil.rmtree(folder, ignore_errors=True)
+    ended = 0
+    for folder, record, end in runs(base):
+        if end is None and running(record):
+            continue
+        ended += 1
+        if end is None or ended > keep:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def tell(summary: str, body: str | None, private: bool) -> str:
+    """Sends the notification and waits for its click: "default" when clicked, else ""."""
+    program = shutil.which("notify-send")
+    if program is None:
+        return ""
+    args = [program, "-a", "Run", "-u", "normal", "-h", "boolean:suppress-sound:true", "-A", "default=Open"]
+    args += ["-e", "--", summary] if private else ["--", summary, body]     # either may begin with a dash
+    give_up = time.monotonic() + NOTIFY_RETRY
+    while True:
+        try:
+            done = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  text=True, timeout=NOTIFY_WAIT, check=False)
+        except (subprocess.TimeoutExpired, OSError):
+            return ""
+        if done.returncode == 0:
+            return done.stdout.strip()
+        if time.monotonic() >= give_up:     # no notification server all that while: the list still has the run
+            return ""
+        time.sleep(NOTIFY_PAUSE)
+
+
+def open_terminal(token: str, output: Path, follow: bool) -> bool:
+    """Opens `output` in the terminal of `token`, split into words as a shell would; False when it cannot."""
+    try:
+        words = shlex.split(token)
+    except ValueError:
+        return False
+    if not words or shutil.which(words[0]) is None:
+        return False
+    try:
+        subprocess.Popen(words + ["less", "-R", "+F" if follow else "+G", str(output)], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        return False
+    return True
+
+
+def detach(work) -> bool:
+    """Runs work(ready) in a grandchild in a session of its own, so that the caller's end does not end
+    it, and waits until it writes to `ready`; False when it never did."""
+    reader, writer = os.pipe()
+    child = os.fork()
+    if child > 0:
+        os.close(writer)
+        os.waitpid(child, 0)
+        ready, _, _ = select.select([reader], [], [], 10)
+        said = os.read(reader, 1) if ready else b""
+        os.close(reader)
+        return said == b"!"
+    try:
+        os.close(reader)
+        os.setsid()
+        if os.fork() > 0:
+            os._exit(0)
+        quiet = os.open(os.devnull, os.O_RDWR)
+        for stream in (0, 1, 2):
+            os.dup2(quiet, stream)
+        work(writer)
+    finally:
+        os._exit(0)
+
+
+def start(text: str) -> int:
+    base = base_dir()
+    if base is None:
+        print("lcars-run: no runtime directory of your own (XDG_RUNTIME_DIR); nothing runs", file=sys.stderr)
+        return 1
+    told = settings(tokens())
+    private = text[:1] in (" ", "\t")
+    run_id = "%x-%s" % (int(time.time() * 1000), secrets.token_hex(3))
+    folder = base / run_id
+    folder.mkdir(mode=0o700)
+    prune(base, told["history"])
+    if not detach(lambda ready: supervise(folder, text, private, told, ready)):
+        return 1
+    print(run_id)
+    return 0
+
+
+def listing() -> int:
+    base = base_dir()
+    now = time.time()
+    shown = 0
+    for folder, record, end in runs(base) if base else []:
+        if end is None and running(record):
+            row = {"id": record.get("id"), "private": record.get("private") is True, "running": True,
+                   "started": record.get("started"), "took": max(0, int(now - record.get("started", now)))}
+            if not row["private"]:
+                row["command"] = record.get("command", "")
+            print(json.dumps(row))
+            shown += 1
+    known = read_json(home() / ".local/state/lcars/run-history.json")
+    for entry in known if isinstance(known, list) else []:
+        if isinstance(entry, dict) and isinstance(entry.get("command"), str):
+            print(json.dumps({"id": entry.get("id"), "command": entry["command"], "running": False,
+                              "started": entry.get("started"), "ended": entry.get("ended"),
+                              "exit": entry.get("exit"), "signal": entry.get("signal"),
+                              "stopped": entry.get("stopped") is True}))
+    return 0
+
+
+def show(run_id: str) -> int:
+    base = base_dir()
+    folder = base / run_id if base else None
+    if folder is None or not (folder / "output").is_file():
+        return 1
+    record = read_json(folder / "run.json")
+    going = isinstance(record, dict) and not (folder / "end.json").exists() and running(record)
+    return 0 if open_terminal(settings(tokens())["terminal"], folder / "output", follow=going) else 1
+
+
+def main(argv: list[str]) -> int:
+    args = argv[1:]
+    if args[:1] == ["start"]:
+        rest = args[2:] if args[1:2] == ["--"] else args[1:]
+        if len(rest) == 1 and rest[0].strip():
+            return start(rest[0])
+    elif args == ["list"]:
+        return listing()
+    elif len(args) == 2 and args[0] == "show" and ID.fullmatch(args[1]):
+        return show(args[1])
+    print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

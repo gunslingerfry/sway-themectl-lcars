@@ -58,6 +58,8 @@ python3 -I -m unittest discover -s tests
 ```
 
 `test_lcars_themes.py` runs the themes page's helper against stand-ins for `sway-themectl` and `notify-send`, in a made-up home directory.
+`test_lcars_run.py` runs the run page's helper with made-up commands, in a made-up home and runtime directory, with stand-ins for `notify-send` and the terminal, and its rows (`Run.js`) with `node`.
+`test_lcars_clip_store.py` runs the clipboard history filter against a stand-in for `cliphist`.
 `test_render_ship.py` runs the ship drawings.
 `test_make_emoji_list.py` checks the tool that makes the emoji list, and the list the set ships.
 `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them.
@@ -103,4 +105,5 @@ Not built yet:
 - **A block that raises its own alarm.** A meter readout changes colour past its `warn` and `crit`; the other shapes cannot. A way for any readout's command to turn the block to the theme's warning or alert colour is not there yet. i3blocks does the like with a third output line that holds a colour. A colour of the block's own, in place of the theme's, could follow.
 - **Emoji you use most, first.** The emoji page lists every emoji in Unicode's order each time. The launcher already remembers what you start; the emoji page could do the same.
 - **Pictures in the clipboard page.** A copied picture shows as one line of text about it. A thumbnail would say more.
+- **Stopping a run from the page.** A command the run page started stops at `run.limit`, or when you end it yourself, as with `pkill`. A key on its row to stop it would be quicker.
 - **An order of your own for the todo list.** Items stay in the order they were added. Dragging a row, or keys to move one, would let you sort them.

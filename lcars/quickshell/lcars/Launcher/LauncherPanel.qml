@@ -16,6 +16,7 @@ Rectangle {
     property alias text: pill.text
     property alias active: pill.active
     property alias prompt: pill.prompt
+    property alias plain: pill.plain
     property string notice: "NO MATCHES"
     property int cardWidth: 760
     readonly property int maxRows: 10

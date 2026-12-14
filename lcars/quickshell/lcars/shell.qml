@@ -513,6 +513,48 @@ ShellRoot {
         }
     }
 
+    // qs ipc -c lcars call run open, close, and toggle: the run page. run type <text>: opens it with
+    // that text typed. run start <text>: runs a command as the page does, apart from the frame.
+    // run rows: what the open page lists now, filtered as typed, as JSON [{ command, state, kind }],
+    // where kind is typed, running, or earlier; [] while it is closed.
+    IpcHandler {
+        target: "run"
+
+        function open(): void {
+            root.openMenu("run");
+        }
+
+        function close(): void {
+            Menus.close("run");
+        }
+
+        function toggle(): void {
+            root.toggleMenu("run");
+        }
+
+        function type(text: string): void {
+            root.hideLaunchers();
+            Menus.open("run", root.focusedSurface()?.screen ?? null, text);
+        }
+
+        function start(text: string): string {
+            if (text.trim() === "") {
+                return "nothing to run";
+            }
+            Quickshell.execDetached([Menus.bin + "lcars-run", "start", "--", text]);
+            return "";
+        }
+
+        function rows(): string {
+            const page = surfaces.instances.map(s => s.commandMenu).find(m => m.name === "run");
+            return JSON.stringify((page?.results ?? []).map(r => ({
+                "command": r.name,
+                "state": r.genericName,
+                "kind": r.id === "typed" ? "typed" : r.id.startsWith("running:") ? "running" : "earlier"
+            })));
+        }
+    }
+
     // Every call returns the effective settings as JSON, or an "error: ..." line when refused.
     IpcHandler {
         target: "fx"

@@ -9,7 +9,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | Missing | What happens |
 |---|---|
 | `rsvg-convert` | No still wallpapers, no ship, and no login screen wallpaper: the frame shows its stars, and the `low` preset's wallpaper is black. |
-| `python3` | No ship on the wallpaper, the lock screen, or the login screen, and `bin/lcars-fetch` does not run. |
+| `python3` | No ship on the wallpaper, the lock screen, or the login screen, `bin/lcars-fetch` does not run, and the run page shows "PYTHON3 IS NOT INSTALLED". |
 | `qsb` | The frame uses the compiled shaders the set ships. A change you make to a shader's source does nothing until you install it. |
 | `swayidle` | No idle lock and no idle screen-off. `$lockman` still locks. |
 | `swaylock` | No fallback lock, and `~/.config/swaylock/config` is not installed. Its package brings the PAM service too: without that file nothing locks, as [Lock screen](features.md#lock-screen) explains. |
@@ -19,8 +19,9 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | A colour emoji font | The emoji page lists the names, with an empty box or nothing where each emoji should be. |
 | `sway-themectl`, on the `PATH` that sway starts with | The themes page shows "SWAY-THEMECTL IS NOT INSTALLED", and without `python3` "PYTHON3 IS NOT INSTALLED". Without `notify-send`, a switch that fails says nothing. |
 | `slurp` or `wf-recorder` | The record button is left out. Without `wf-recorder`, the mark's config and `record-screend` are not installed either. Without `slurp`, the area and window screenshot buttons are left out too, and the screenshot menu's AREA and WINDOW items take no picture. |
-| `notify-send` | Recordings still work, with no message of where the file went, the timer block ends with no notice, the agents hook sends no notifications, and the pipelines block tells of no pipeline's end. |
+| `notify-send` | Recordings still work, with no message of where the file went, the timer block ends with no notice, the agents hook sends no notifications, the pipelines block tells of no pipeline's end, and the run page tells of no command's end. |
 | `xdg-open` | A click on a pipelines block's notification does nothing. |
+| `less` | The terminal that a click on a run page notification opens closes at once. |
 | `cava` | The spectrum block is hidden. It also hides while cava cannot run, and comes back when cava plays again. |
 | `wpctl` | A click on the audio block does nothing. |
 | `pactl` | The click changes the default output, and only the streams that follow the default move. A recording asked for `playing` or `both` sound is refused, with a notification that says pactl is not installed. |
@@ -63,5 +64,7 @@ Then read what the programs said. Each Quickshell process keeps a log, and sway-
 | What `apply` and `rollback` did, line by line | `~/.local/state/sway-themectl/journal.log` |
 
 Nothing at all after you log in, though `sway-themectl apply` from a terminal works: sway did not find `sway-themectl` on its own `PATH`. `setup` writes the full path into its file; in an `exec` line of your own, write the path in full too. A frame that never appears, with `Could not find "lcars" config directory` in `~/.local/state/sway-themectl/process-logs/lcars-shell.log`, means a `shell.qml` lies directly in `~/.config/quickshell`: Quickshell then runs only that file. `sway-themectl apply` moves it aside; see [Install](install.md#install). A frame that never appears otherwise is most often Quickshell failing to start, and the reason is in `process-logs/`. Notifications that look like another program's, or a notification centre that stays empty, mean another daemon holds the name: see "Your old notification daemon" under [What `setup` does](install.md#what-setup-does). A block that is missing from the sidebar is most often hidden on purpose: [When a program is missing](#when-a-program-is-missing) lists why.
+
+A password you copied that shows on the clipboard page means your sway file still has the clipboard offer's old line, `exec wl-paste --watch cliphist store`, which a switch keeps as you left it: run `sway-themectl setup --off clipboard --no-apply`, then `sway-themectl setup --on clipboard`, and log in again, since sway starts the watcher only when it starts.
 
 A pipelines block that says `SIGN IN` means glab is not signed in to that GitLab: run `glab auth login` once in a terminal, with `--hostname` and the host for a GitLab other than gitlab.com, since the block itself never asks.
