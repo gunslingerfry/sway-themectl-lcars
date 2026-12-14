@@ -29,6 +29,7 @@ Item {
     property bool moved: false           // the card has been dragged; the owner then leaves its place alone
     property bool dragging: false
     property bool roams: false           // the owner keeps a dragged card's place, across screens: see moveTo()
+    property bool calm: false            // as in the base; nothing here moves or starts the frame's machinery, so it changes nothing
     readonly property bool piped: Theme.conduit
     readonly property int grout: Theme.geometry("g")
     readonly property int bracketWidth: 20

@@ -100,6 +100,13 @@ hint = "install KDE Connect, and pair the phone with it; the block never starts 
 packages = { arch = "kdeconnect", debian = "kdeconnect", ubuntu = "kdeconnect", fedora = "kde-connect" }
 
 [[optional]]
+name = "pinentry"
+test = ["sh", "-c", "for p in pinentry pinentry-qt pinentry-gnome3 pinentry-gtk pinentry-gtk-2 pinentry-curses pinentry-tty; do command -v \"$p\" >/dev/null && exit 0; done; exit 1"]
+note = "bin/lcars-pinentry, the passphrase card, which needs python3, hands a request to a stock pinentry when it cannot draw the card; without one such a request fails"
+hint = "install pinentry (pinentry-curses on Debian and Ubuntu)"
+packages = { arch = "pinentry", debian = "pinentry-curses", ubuntu = "pinentry-curses", fedora = "pinentry" }
+
+[[optional]]
 name = "qsb"
 test = ["sh", "-c", "command -v qsb >/dev/null || test -x \"${QSB:-/usr/lib/qt6/bin/qsb}\""]
 note = "the build compiles a shader again when its source has changed or your Qt cannot read the shipped copy; without it the frame uses the compiled copies the set ships"

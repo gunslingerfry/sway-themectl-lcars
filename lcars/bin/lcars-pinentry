@@ -1,0 +1,1136 @@
+#!/usr/bin/env python3
+"""A pinentry that asks on a card in the theme's look.
+
+Usage: lcars-pinentry [options]
+
+Speaks the pinentry protocol (Assuan) on standard input and output, as gpg-agent expects of its
+pinentry-program, and takes the command-line options that the stock pinentry programs take
+(--display, --ttyname, --ttytype, --lc-ctype, --lc-messages, --timeout, --no-global-grab,
+--parent-wid, --colors, --ttyalert, --debug, --version, --help).
+
+GETPIN, CONFIRM, and MESSAGE are asked on a card: the Quickshell configuration
+quickshell/lcars/pinentry.qml of the active theme, started for that one request and ended with it.
+The card reaches this program through a Unix socket in a directory of mode 0700 under the runtime
+directory, whose peer must be the card this program started; the socket is removed as soon as the
+card is connected. The passphrase comes back on that socket only, and leaves only as the data line.
+
+When the card cannot be drawn (no Wayland display in the environment gpg-agent handed over, no
+`qs`, no configuration, a card that is not up within UP_SECONDS, or one that ends without an
+answer), the request is not lost: the first installed stock pinentry is started, told again
+everything this program was told, and the request and its answer are passed through it. From then
+on every request goes to that pinentry. The token `pinentry.fallback` names the one to use.
+
+Test aid: the environment variable LCARS_PINENTRY_CARD names a program to start in place of the
+card. It gets the socket's path in LCARS_PINENTRY_SOCKET and is checked as the card is.
+"""
+
+import ctypes
+import errno
+import json
+import os
+import re
+import resource
+import selectors
+import shutil
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+PROGRAM = "lcars-pinentry"
+VERSION = "1.0"
+UP_SECONDS = 8            # how long a card may take to come up before the stock pinentry is asked
+REPLY_SECONDS = 10        # how long a stock pinentry may take over a request that draws nothing
+END_SECONDS = 2           # how long a card may take to end by itself once it has answered
+DEFAULT_TIMEOUT = 60      # seconds, as the stock programs start with
+LINE_MAX = 1001           # the longest request line libassuan reads, without its line feed
+DATA_CUT = 998            # libassuan ends a data line when it reaches this many characters
+SECRET_SIZE = 64 * 1024   # the card's answer, percent-encoded: room for far more than 2048 characters
+STOCK = ("pinentry", "pinentry-qt", "pinentry-gnome3", "pinentry-gtk", "pinentry-gtk-2", "pinentry-curses", "pinentry-tty")
+
+# Replies, worded as libassuan and libgpg-error word them: (source << 24) | code.
+ERR_UNKNOWN_COMMAND = "ERR 536871187 Unknown IPC command <User defined source 1>"
+ERR_NOT_IMPLEMENTED = "ERR 536870981 Not implemented <User defined source 1>"
+ERR_SYNTAX = "ERR 536871188 IPC syntax error <User defined source 1> - "
+ERR_UNKNOWN_OPTION = "ERR 83886254 Unknown option <Pinentry>"
+ERR_PARAMETER = "ERR 83886360 IPC parameter error <Pinentry>"
+ERR_CANCELED = "ERR 83886179 Operation cancelled <Pinentry>"
+ERR_TIMEOUT = "ERR 83886142 Timeout <Pinentry>"
+ERR_NOT_CONFIRMED = "ERR 83886194 Not confirmed <Pinentry>"
+ERR_NO_PINENTRY = "ERR 83886165 No pinentry <Pinentry>"
+TIMEOUT_CODE = 83886142
+
+# The options of pinentry 1.3: those that take no value, and those that take one.
+FLAG_OPTIONS = {"grab", "no-grab", "allow-external-password-cache", "formatted-passphrase",
+                "constraints-enforce", "allow-emacs-prompt"}
+VALUE_OPTIONS = {"debug-wait", "display", "ttyname", "ttytype", "ttyalert", "lc-ctype", "lc-messages",
+                 "owner", "parent-wid", "touch-file", "default-ok", "default-cancel", "default-prompt",
+                 "default-pwmngr", "default-cf-visi", "default-tt-visi", "default-tt-hide",
+                 "default-capshint", "invisible-char", "formatted-passphrase-hint",
+                 "constraints-hint-short", "constraints-hint-long", "constraints-error-title"}
+# The command line: options that take a value, by long and short name, and those that do not.
+ARG_VALUES = {"display": "D", "ttyname": "T", "ttytype": "N", "lc-ctype": "C", "lc-messages": "M",
+              "timeout": "o", "parent-wid": "W", "colors": "c", "ttyalert": "a"}
+ARG_FLAGS = {"debug": "d", "no-global-grab": "g", "help": "h", "version": None}
+# The commands, in the order HELP lists them: libassuan's own, then pinentry's.
+COMMANDS = ("NOP", "CANCEL", "OPTION", "BYE", "AUTH", "RESET", "END", "HELP", "SETDESC", "SETPROMPT",
+            "SETKEYINFO", "SETREPEAT", "SETREPEATERROR", "SETREPEATOK", "SETERROR", "SETOK", "SETNOTOK",
+            "SETCANCEL", "GETPIN", "CONFIRM", "MESSAGE", "SETQUALITYBAR", "SETQUALITYBAR_TT", "SETGENPIN",
+            "SETGENPIN_TT", "GETINFO", "SETTITLE", "SETTIMEOUT", "CLEARPASSPHRASE")
+TEXTS = {"SETDESC": "description", "SETPROMPT": "prompt", "SETREPEAT": "repeat", "SETREPEATERROR": "repeat_error",
+         "SETREPEATOK": "repeat_ok", "SETERROR": "error", "SETOK": "ok", "SETNOTOK": "notok",
+         "SETCANCEL": "cancel", "SETTITLE": "title", "SETQUALITYBAR_TT": "quality_tt", "SETGENPIN": "genpin",
+         "SETGENPIN_TT": "genpin_tt"}
+DRAWING = {"GETPIN", "CONFIRM", "MESSAGE"}
+
+PR_SET_PDEATHSIG = 1
+PR_SET_DUMPABLE = 4
+SO_PEERCRED_FORMAT = "3i"
+
+try:
+    LIBC = ctypes.CDLL(None, use_errno=True)
+except OSError:
+    LIBC = None
+
+
+class AgentGone(Exception):
+    """gpg-agent closed its end, or a signal asked this program to end."""
+
+
+def harden() -> None:
+    """No core dump and no ptrace of this process by others of the same user, where the system allows."""
+    try:
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    except (OSError, ValueError):
+        pass
+    if LIBC is not None:
+        try:
+            LIBC.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)
+        except (AttributeError, OSError):
+            pass
+
+
+class Locked:
+    """A fixed buffer for bytes that may hold a secret: locked in memory where the limit allows, wiped on wipe()."""
+
+    def __init__(self, size: int):
+        self.data = bytearray(size)
+        self.view = memoryview(self.data)
+        self.address = ctypes.addressof((ctypes.c_char * size).from_buffer(self.data))
+        self.locked = False
+        if LIBC is not None:
+            try:
+                self.locked = LIBC.mlock(ctypes.c_void_p(self.address), ctypes.c_size_t(size)) == 0
+            except (AttributeError, OSError):
+                self.locked = False
+
+    def wipe(self, start: int = 0, end: int | None = None) -> None:
+        end = len(self.data) if end is None else end
+        if end > start:
+            ctypes.memset(self.address + start, 0, end - start)
+
+
+class Reader:
+    """Lines from a file descriptor, read into a Locked buffer so that a secret in them can be wiped."""
+
+    def __init__(self, fd: int, size: int):
+        self.fd = fd
+        self.buf = Locked(size)
+        self.start = 0
+        self.end = 0
+        self.eof = False
+
+    def line(self) -> tuple[int, int] | None:
+        """Where the next whole line lies in the buffer, without its line feed, or None."""
+        at = self.buf.data.find(b"\n", self.start, self.end)
+        return None if at < 0 else (self.start, at)
+
+    def pending(self) -> int:
+        return self.end - self.start
+
+    def consume(self, end: int) -> None:
+        """Drops everything before `end` (a line's end), wiping it."""
+        self.buf.wipe(self.start, end)
+        self.start = end
+        if self.start == self.end:
+            self.start = self.end = 0
+
+    def fill(self) -> bool:
+        """Reads what the descriptor has. False at its end; raises OverflowError on a line longer than the buffer."""
+        size = len(self.buf.data)
+        if self.end == size:
+            if self.start == 0:
+                raise OverflowError("line too long")
+            kept = self.end - self.start
+            ctypes.memmove(self.buf.address, self.buf.address + self.start, kept)
+            self.buf.wipe(kept, self.end)
+            self.start, self.end = 0, kept
+        try:
+            count = os.readv(self.fd, [self.buf.view[self.end:]])
+        except (BlockingIOError, InterruptedError):
+            return True
+        except OSError:
+            count = 0
+        if count == 0:
+            self.eof = True
+            return False
+        self.end += count
+        return True
+
+    def text(self, start: int, end: int) -> str:
+        """The bytes between start and end as text. Only for lines that hold no secret."""
+        line = bytes(self.buf.view[start:end])
+        if line.endswith(b"\r"):
+            line = line[:-1]
+        return line.decode("utf-8", "surrogateescape")
+
+    def close(self) -> None:
+        self.buf.wipe()
+
+
+def write_all(fd: int, data) -> None:
+    view = memoryview(data)
+    while view:
+        try:
+            done = os.write(fd, view)
+        except InterruptedError:
+            continue
+        except OSError as error:
+            raise AgentGone() from error
+        view = view[done:]
+
+
+def unescape(raw: str) -> str:
+    """Decodes %XX in a request's text, as pinentry does."""
+    data = raw.encode("utf-8", "surrogateescape")
+    out = bytearray()
+    at = 0
+    while at < len(data):
+        if data[at] == 0x25 and at + 2 < len(data) and re.fullmatch(rb"[0-9A-Fa-f]{2}", data[at + 1:at + 3]):
+            out.append(int(data[at + 1:at + 3], 16))
+            at += 3
+        else:
+            out.append(data[at])
+            at += 1
+    return out.decode("utf-8", "replace")
+
+
+def strip_accel(text: str) -> str:
+    """A button or prompt text without its accelerator marks: "_" goes, "__" is one underscore."""
+    return re.sub(r"_(.)", r"\1", text)
+
+
+def atoi(text: str) -> int:
+    match = re.match(r"\s*([+-]?\d+)", text)
+    return int(match.group(1)) if match else 0
+
+
+def parse_option(arg: str) -> tuple[str, str] | str:
+    """(name, value) of an OPTION line's argument as libassuan splits it, or the syntax error's text."""
+    key = arg.lstrip(" \t")
+    if not key:
+        return "argument required"
+    if key[0] == "=":
+        return "no option name given"
+    cut = 0
+    while cut < len(key) and key[cut] not in " \t=":
+        cut += 1
+    name, rest = key[:cut], key[cut:]
+    value = ""
+    if rest:
+        if rest[0] in " \t":
+            rest = rest[1:]
+        rest = rest.lstrip(" \t")
+        if rest.startswith("="):
+            rest = rest[1:].lstrip(" \t")
+            if not rest:
+                return "option argument expected"
+        value = rest
+        last = len(value) - 1
+        while last > 0 and value[last] in " \t":
+            last -= 1
+        if last > 0:
+            value = value[:last + 1]
+    if name.startswith("--") and len(name) > 2:
+        name = name[2:]
+    if name.startswith("-"):
+        return "option should not begin with one dash"
+    return name, value
+
+
+def parse_args(argv: list[str]) -> tuple[dict, list[str]]:
+    """The command line's options by long name, and warnings for what it did not know."""
+    found, warnings = {}, []
+    shorts = {short: name for name, short in {**ARG_VALUES, **ARG_FLAGS}.items() if short}
+    at = 0
+    while at < len(argv):
+        arg = argv[at]
+        at += 1
+        name, value = None, None
+        if arg.startswith("--") and len(arg) > 2:
+            name, _, inline = arg[2:].partition("=")
+            value = inline if "=" in arg else None
+        elif arg.startswith("-") and len(arg) > 1 and arg[1] in shorts:
+            name = shorts[arg[1]]
+            value = arg[2:] or None
+        if name not in ARG_VALUES and name not in ARG_FLAGS:
+            warnings.append('%s: invalid option "%s"' % (PROGRAM, arg))
+            continue
+        if name in ARG_FLAGS:
+            found[name] = True
+            continue
+        if value is None:
+            if at >= len(argv):
+                warnings.append('%s: missing argument for option "%s"' % (PROGRAM, arg))
+                continue
+            value = argv[at]
+            at += 1
+        found[name] = value
+    return found, warnings
+
+
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def parent_of(pid: int) -> int:
+    try:
+        stat_line = Path("/proc/%d/stat" % pid).read_text(encoding="ascii", errors="replace")
+        return int(stat_line.rsplit(")", 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def descends(pid: int, ancestor: int) -> bool:
+    """Whether process `pid` is `ancestor` or one of its descendants."""
+    for _ in range(64):
+        if pid == ancestor:
+            return True
+        if pid <= 1:
+            return False
+        pid = parent_of(pid)
+    return False
+
+
+def runtime_dir() -> str | None:
+    """The runtime directory: $XDG_RUNTIME_DIR, else /run/user/UID when it is this user's and private."""
+    for path in (os.environ.get("XDG_RUNTIME_DIR"), "/run/user/%d" % os.getuid()):
+        if not path:
+            continue
+        try:
+            info = os.stat(path)
+        except OSError:
+            continue
+        if stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077:
+            return path
+    return None
+
+
+def sweep(runtime: str) -> None:
+    """Removes socket directories left by an lcars-pinentry that was killed before it could."""
+    try:
+        entries = os.listdir(runtime)
+    except OSError:
+        return
+    for entry in entries:
+        match = re.fullmatch(r"lcars-pinentry\.(\d+)\..+", entry)
+        if not match or pid_alive(int(match.group(1))):
+            continue
+        path = os.path.join(runtime, entry)
+        try:
+            if os.lstat(path).st_uid == os.getuid() and stat.S_ISDIR(os.lstat(path).st_mode):
+                shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def theme_tokens() -> dict:
+    path = os.environ.get("LCARS_THEME_JSON") or os.path.expanduser("~/.config/themes/active/generated/theme.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            tokens = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return tokens if isinstance(tokens, dict) else {}
+
+
+def card_config() -> str | None:
+    """The card's Quickshell configuration, a file in the frame's folder: the active theme's, else the one
+    beside this program. The path is kept as it is, not resolved, so that a theme's own frame files are found."""
+    here = Path(os.path.abspath(__file__)).parent.parent
+    for root in (Path(os.path.expanduser("~/.config/themes/active")), here):
+        config = root / "quickshell" / "lcars" / "pinentry.qml"
+        if config.is_file():
+            return str(config)
+    return None
+
+
+def own_program() -> str:
+    try:
+        return os.path.realpath(__file__)
+    except OSError:
+        return ""
+
+
+def find_stock() -> str | None:
+    """The stock pinentry to fall back on: the token's, else the first of STOCK on PATH that is not this program."""
+    tokens = theme_tokens().get("pinentry")
+    named = str(tokens.get("fallback") or "") if isinstance(tokens, dict) else ""
+    candidates = [os.path.expanduser(named)] if named else list(STOCK)
+    for name in candidates:
+        path = shutil.which(name)
+        if path and os.path.realpath(path) != own_program() and os.path.basename(path) != PROGRAM:
+            return path
+    return None
+
+
+def owner_text(owner: str) -> str:
+    """The program that asks, from OPTION owner (PID/UID HOST), as "name [PID]", when it is this user's here."""
+    match = re.match(r"(\d+)(?:/(\d+))?\s*(\S*)", owner)
+    if not match or match.group(3) != os.uname().nodename:
+        return ""
+    pid = int(match.group(1))
+    try:
+        info = os.stat("/proc/%d" % pid)
+        name = Path("/proc/%d/comm" % pid).read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+    if match.group(2) is not None and info.st_uid != int(match.group(2)):
+        return ""
+    return "%s [%d]" % (name, pid)
+
+
+def kill_group(process: subprocess.Popen, wait: float) -> None:
+    """Ends a child and its process group: lets it end by itself for `wait` seconds, then terminates it."""
+    for sig, grace in ((None, wait), (signal.SIGTERM, 1.0), (signal.SIGKILL, 1.0)):
+        if sig is not None:
+            try:
+                os.killpg(process.pid, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+        try:
+            process.wait(timeout=grace)
+            break
+        except subprocess.TimeoutExpired:
+            continue
+    try:
+        os.killpg(process.pid, signal.SIGKILL)       # anything the child left behind in its group
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def ended_by_itself(process, seconds: float) -> bool:
+    """Waits up to `seconds` for a child to end; whether it did."""
+    if process is None:
+        return True
+    try:
+        process.wait(timeout=seconds)
+        return True
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def die_with_parent() -> None:
+    if LIBC is not None:
+        LIBC.prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
+
+
+class Card:
+    """One card for one request: started, asked over the socket, and ended."""
+
+    def __init__(self, session, request: dict):
+        self.session = session
+        self.request = request
+        self.process = None
+        self.listener = None
+        self.conn = None
+        self.dir = None
+        self.path = None
+        self.reader = None
+
+    def command(self) -> list[str] | None:
+        stand_in = os.environ.get("LCARS_PINENTRY_CARD")
+        if stand_in:
+            return [stand_in]
+        qs = shutil.which("qs")
+        config = card_config()
+        return [qs, "-p", config] if qs and config else None
+
+    def environment(self, runtime: str) -> dict:
+        env = {key: value for key, value in os.environ.items()
+               if key not in ("QS_CONFIG_PATH", "QS_CONFIG_NAME", "QS_MANIFEST", "LCARS_PINENTRY_CARD")}
+        env.update(XDG_RUNTIME_DIR=runtime, QT_QPA_PLATFORM="wayland", LCARS_PINENTRY_SOCKET=self.path)
+        return env
+
+    def ask(self) -> tuple | None:
+        """The answer: ("pin", start, end) in self.reader's buffer, ("ok",), ("notok",), ("cancel",), or
+        ("timeout",); None when the card could not be drawn or ended without an answer."""
+        runtime = runtime_dir()
+        if runtime is None or not wayland_socket(runtime):
+            return None
+        command = self.command()
+        if command is None:
+            return None
+        sweep(runtime)
+        try:
+            self.dir = tempfile.mkdtemp(prefix="lcars-pinentry.%d." % os.getpid(), dir=runtime)
+            self.path = os.path.join(self.dir, "card")
+            self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.listener.bind(self.path)
+            os.chmod(self.path, 0o600)
+            self.listener.listen(1)
+            self.listener.setblocking(False)
+            self.process = subprocess.Popen(command, env=self.environment(runtime), stdin=subprocess.DEVNULL,
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                            process_group=0, preexec_fn=die_with_parent, close_fds=True)
+        except OSError:
+            return None
+        return self.wait()
+
+    def accept(self) -> None:
+        try:
+            conn, _ = self.listener.accept()
+        except (BlockingIOError, InterruptedError):
+            return
+        pid, uid, _ = struct.unpack(SO_PEERCRED_FORMAT, conn.getsockopt(
+            socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize(SO_PEERCRED_FORMAT)))
+        if self.conn is not None or uid != os.getuid() or not descends(pid, self.process.pid):
+            conn.close()
+            return
+        self.conn = conn
+        self.conn.setblocking(False)
+        self.reader = Reader(self.conn.fileno(), SECRET_SIZE)
+        self.unlink()
+        message = json.dumps(self.request) + "\n"
+        try:
+            self.conn.setblocking(True)
+            self.conn.settimeout(REPLY_SECONDS)
+            self.conn.sendall(message.encode("utf-8"))
+            self.conn.setblocking(False)
+        except OSError:
+            self.conn.close()
+            self.conn = None
+
+    def wait(self) -> tuple | None:
+        """Waits for the card to come up within UP_SECONDS, then for its answer within the request's timeout."""
+        selector = selectors.DefaultSelector()
+        selector.register(self.listener, selectors.EVENT_READ, "listen")
+        selector.register(self.session.agent.fd, selectors.EVENT_READ, "agent")
+        try:
+            pidfd = os.pidfd_open(self.process.pid)
+            selector.register(pidfd, selectors.EVENT_READ, "exit")
+        except (AttributeError, OSError):
+            pidfd = None
+        up = False
+        limit = time.monotonic() + UP_SECONDS
+        try:
+            while True:
+                now = time.monotonic()
+                if limit is not None and now >= limit:
+                    return ("timeout",) if up else None
+                # Without a pidfd, the card's end is looked for twice a second.
+                pause = None if limit is None else limit - now
+                if pidfd is None:
+                    pause = 0.5 if pause is None else min(pause, 0.5)
+                for key, _ in selector.select(pause):
+                    if key.data == "listen":
+                        self.accept()
+                        if self.conn is not None:
+                            selector.unregister(self.listener)
+                            selector.register(self.conn, selectors.EVENT_READ, "card")
+                    elif key.data == "agent":
+                        self.session.listen()
+                    elif key.data == "exit":
+                        selector.unregister(pidfd)
+                        if self.conn is None:
+                            return None        # it ended before it connected; else its socket's end decides
+                    elif key.data == "card":
+                        if not self.reader.fill() and self.reader.line() is None:
+                            return None
+                    while self.reader is not None and (span := self.reader.line()) is not None:
+                        outcome = self.heard(span)
+                        if outcome == "up" and not up:
+                            up = True
+                            timeout = self.session.timeout
+                            limit = time.monotonic() + timeout if timeout > 0 else None
+                        elif outcome not in (None, "up"):
+                            return outcome
+                if pidfd is None and self.conn is None and self.process.poll() is not None:
+                    return None
+        except OverflowError:
+            return None
+        finally:
+            selector.close()
+            if pidfd is not None:
+                os.close(pidfd)
+
+    def heard(self, span: tuple[int, int]):
+        """Takes one line of the card's; "up", an answer, or None for a line it does not know."""
+        start, end = span
+        view = self.reader.buf.view
+        word_end = self.reader.buf.data.find(b" ", start, end)
+        word = view[start:word_end if word_end >= 0 else end]      # compared in place: a line may hold the secret
+        if word == b"PIN" and self.request["kind"] == "pin":
+            value_start = word_end + 1 if word_end >= 0 else end
+            length = percent_decode(self.reader.buf, value_start, end)
+            return ("pin", value_start, value_start + length, end + 1)
+        answer = next((name for name in (b"UP", b"OK", b"NOTOK", b"CANCEL") if word == name), None)
+        self.reader.consume(end + 1)
+        if answer == b"UP":
+            return "up"
+        return None if answer is None else (answer.decode().lower(),)
+
+    def unlink(self) -> None:
+        if self.path:
+            try:
+                os.unlink(self.path)
+            except OSError:
+                pass
+            self.path = None
+        if self.dir:
+            try:
+                os.rmdir(self.dir)
+            except OSError:
+                shutil.rmtree(self.dir, ignore_errors=True)
+            self.dir = None
+
+    def end(self) -> None:
+        """Ends the card however far it got, and leaves nothing behind."""
+        if self.conn is not None:
+            try:
+                self.conn.send(b"END\n")      # the card quits by itself, without a warning about a lost socket
+            except OSError:
+                pass
+            ended_by_itself(self.process, END_SECONDS)
+            try:
+                self.conn.close()
+            except OSError:
+                pass
+            self.conn = None
+        if self.listener is not None:
+            self.listener.close()
+            self.listener = None
+        self.unlink()
+        if self.process is not None:
+            kill_group(self.process, END_SECONDS)
+            self.process = None
+        if self.reader is not None:
+            self.reader.close()
+            self.reader = None
+
+
+def wayland_socket(runtime: str) -> str | None:
+    name = os.environ.get("WAYLAND_DISPLAY")
+    if not name:
+        return None
+    path = name if name.startswith("/") else os.path.join(runtime, name)
+    try:
+        return path if stat.S_ISSOCK(os.stat(path).st_mode) else None
+    except OSError:
+        return None
+
+
+def hex_value(byte: int) -> int:
+    if 0x30 <= byte <= 0x39:
+        return byte - 0x30
+    if 0x41 <= byte <= 0x46:
+        return byte - 0x37
+    if 0x61 <= byte <= 0x66:
+        return byte - 0x57
+    return -1
+
+
+def percent_decode(buf: Locked, start: int, end: int) -> int:
+    """Decodes %XX between start and end of buf in place; returns the decoded length, and wipes the rest."""
+    data = buf.data
+    read, write = start, start
+    while read < end:
+        byte = data[read]
+        if byte == 0x25 and read + 2 < end:
+            high, low = hex_value(data[read + 1]), hex_value(data[read + 2])
+            if high >= 0 and low >= 0:
+                data[write] = high * 16 + low
+                write += 1
+                read += 3
+                continue
+        data[write] = byte
+        write += 1
+        read += 1
+    buf.wipe(write, end)
+    return write - start
+
+
+def send_data(fd: int, source: Locked, start: int, end: int, line: Locked) -> None:
+    """Writes source[start:end] as data lines, escaped and cut as libassuan does, through `line`."""
+    data, out = source.data, line.data
+    length = 0
+    at = start
+    while at < end:
+        if length == 0:
+            out[0:2] = b"D "
+            length = 2
+        while at < end and length < DATA_CUT:
+            byte = data[at]
+            if byte in (0x25, 0x0D, 0x0A):
+                out[length] = 0x25
+                out[length + 1] = b"0123456789ABCDEF"[byte >> 4]
+                out[length + 2] = b"0123456789ABCDEF"[byte & 15]
+                length += 3
+            else:
+                out[length] = byte
+                length += 1
+            at += 1
+        if length >= DATA_CUT:
+            out[length] = 0x0A
+            write_all(fd, line.view[:length + 1])
+            line.wipe(0, length + 1)
+            length = 0
+    if length:
+        out[length] = 0x0A
+        write_all(fd, line.view[:length + 1])
+        line.wipe(0, length + 1)
+
+
+class Stock:
+    """A stock pinentry this program has fallen back on, told everything so far, then passed every request."""
+
+    def __init__(self, session, program: str):
+        self.session = session
+        self.process = subprocess.Popen([program, *session.argv], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        process_group=0, preexec_fn=die_with_parent, close_fds=True)
+        self.reader = Reader(self.process.stdout.fileno(), 8192)
+        self.fd = self.process.stdin.fileno()
+
+    def read_line(self, deadline: float | None, agent_watch: bool) -> tuple[int, int] | None:
+        """The next line of the stock pinentry's, or None when it ended or missed the deadline."""
+        while (span := self.reader.line()) is None:
+            now = time.monotonic()
+            if deadline is not None and now >= deadline:
+                return None
+            selector = selectors.DefaultSelector()
+            selector.register(self.reader.fd, selectors.EVENT_READ, "stock")
+            if agent_watch:
+                selector.register(self.session.agent.fd, selectors.EVENT_READ, "agent")
+            try:
+                events = selector.select(None if deadline is None else deadline - now)
+            finally:
+                selector.close()
+            for key, _ in events:
+                if key.data == "agent":
+                    self.session.listen()
+                if key.data == "stock" and not self.reader.fill() and self.reader.line() is None:
+                    return None
+        return span
+
+    def greet(self) -> bool:
+        span = self.read_line(time.monotonic() + REPLY_SECONDS, True)
+        if span is None or not self.reader.text(*span).startswith("OK"):
+            return False
+        self.reader.consume(span[1] + 1)
+        return True
+
+    def replay(self, lines: list[bytes]) -> bool:
+        """Tells it again what this program was told, in order; its replies are not passed on."""
+        for raw in lines:
+            try:
+                write_all(self.fd, raw + b"\n")
+            except AgentGone:
+                return False
+            while True:
+                span = self.read_line(time.monotonic() + REPLY_SECONDS, True)
+                if span is None:
+                    return False
+                done = self.reader.text(*span).split(" ", 1)[0] in ("OK", "ERR")
+                self.reader.consume(span[1] + 1)
+                if done:
+                    break
+        return True
+
+    def relay(self, raw: memoryview, drawing: bool) -> bool:
+        """Passes one request on and its answer back, and gpg-agent's answers to any inquiry. False if it ended."""
+        try:
+            write_all(self.fd, raw)
+        except AgentGone:
+            return False
+        if drawing:
+            timeout = self.session.timeout
+            deadline = time.monotonic() + timeout + UP_SECONDS + REPLY_SECONDS if timeout > 0 else None
+        else:
+            deadline = time.monotonic() + REPLY_SECONDS
+        while True:
+            span = self.read_line(deadline, True)
+            if span is None:
+                return False
+            start, end = span
+            line = self.reader.buf.view[start:end]            # compared in place: a data line holds the secret
+            inquiry = line[:8] == b"INQUIRE "
+            last = line == b"OK" or line[:3] == b"OK " or line[:4] == b"ERR "
+            write_all(1, self.reader.buf.view[start:end + 1])
+            self.reader.consume(end + 1)
+            if inquiry:
+                self.session.pass_inquiry(self.fd)
+                continue
+            if last:
+                return True
+
+    def end(self) -> None:
+        for stream in (self.process.stdin, self.process.stdout):
+            try:
+                stream.close()
+            except OSError:
+                pass
+        kill_group(self.process, END_SECONDS)
+        self.reader.close()
+
+
+class Session:
+    """What gpg-agent has told this program so far, and its answers."""
+
+    def __init__(self, argv: list[str], options: dict):
+        self.argv = argv
+        self.options = options
+        self.agent = Reader(0, 8192)
+        self.line = Locked(1024)
+        self.timeout = atoi(options["timeout"]) if "timeout" in options else DEFAULT_TIMEOUT
+        self.texts = {}
+        self.values = {}
+        self.replay = []              # every line that changed what a stock pinentry would show, in order
+        self.stock = None
+        self.card = None
+        self.program = os.path.basename(sys.argv[0]) or PROGRAM
+        if "display" in options:
+            self.values["display"] = options["display"]
+        for name in ("ttyname", "ttytype"):
+            if name in options:
+                self.values[name] = options[name]
+
+    def say(self, text: str) -> None:
+        write_all(1, (text + "\n").encode("utf-8", "surrogateescape"))
+
+    def serve(self) -> None:
+        self.say("OK Pleased to meet you, process %d" % os.getpid())
+        while True:
+            span = self.agent.line()
+            if span is None:
+                if self.agent.pending() > LINE_MAX + 1:
+                    self.too_long()
+                if not self.agent.fill():
+                    return
+                continue
+            start, end = span
+            if end - start > LINE_MAX + (1 if self.agent.buf.data[end - 1:end] == b"\r" else 0):
+                self.too_long()
+            if self.stock is not None:
+                raw = bytes(self.agent.buf.view[start:end + 1])      # a request; a secret comes only in an inquiry's answer
+                command = self.agent.text(start, end).split(" ", 1)[0].upper()
+                self.agent.consume(end + 1)
+                alive = self.stock.relay(memoryview(raw), command in DRAWING)
+                if not alive:
+                    self.say(ERR_NO_PINENTRY)
+                    self.stock.end()
+                    self.stock = None
+                    self.replay = []
+                    continue
+                if command == "BYE":
+                    return
+                continue
+            text = self.agent.text(start, end)
+            self.agent.consume(end + 1)
+            if not text or text.startswith("#"):
+                continue
+            if self.handle(text) == "bye":
+                return
+
+    def listen(self) -> None:
+        """Reads what gpg-agent sent while a request is open; it only ever sends its end."""
+        try:
+            if not self.agent.fill():
+                raise AgentGone()
+        except OverflowError:
+            self.too_long()
+        if self.agent.line() is None and self.agent.pending() > LINE_MAX + 1:
+            self.too_long()
+
+    def too_long(self) -> None:
+        sys.stderr.write("%s: Assuan processing failed: Line passed to IPC too long\n" % PROGRAM)
+        raise AgentGone()
+
+    def handle(self, text: str):
+        if text.startswith("D "):
+            self.say(ERR_NOT_IMPLEMENTED)
+            return None
+        match = re.match(r"([^ \t]*)[ \t]*(.*)", text, re.S)
+        word, arg = match.group(1), match.group(2)
+        if not word:
+            self.say(ERR_SYNTAX + "leading white-space")
+            return None
+        command = word.upper()
+        if command not in COMMANDS and command not in ("INPUT", "OUTPUT"):
+            self.say(ERR_UNKNOWN_COMMAND)
+            return None
+        if command in ("INPUT", "OUTPUT"):
+            self.say(ERR_UNKNOWN_COMMAND)
+        elif command in ("CANCEL", "END", "AUTH"):
+            self.say(ERR_NOT_IMPLEMENTED)
+        elif command == "NOP":
+            self.say("OK")
+        elif command == "BYE":
+            self.say("OK closing connection")
+            return "bye"
+        elif command == "HELP":
+            for name in COMMANDS:
+                self.say("# " + name)
+            self.say("OK")
+        elif command == "OPTION":
+            self.option(text, arg)
+        elif command == "RESET":
+            self.reset()
+            self.replay.append(text.encode("utf-8", "surrogateescape"))
+            self.say("OK")
+        elif command == "GETINFO":
+            self.getinfo(arg)
+        elif command in TEXTS:
+            self.texts[TEXTS[command]] = unescape(arg)
+            if command in ("SETGENPIN", "SETGENPIN_TT", "SETQUALITYBAR_TT") and not arg:
+                self.texts.pop(TEXTS[command], None)
+            self.replay.append(text.encode("utf-8", "surrogateescape"))
+            self.say("OK")
+        elif command == "SETQUALITYBAR":
+            self.texts["quality"] = unescape(arg) or "Quality:"
+            self.replay.append(text.encode("utf-8", "surrogateescape"))
+            self.say("OK")
+        elif command == "SETKEYINFO":
+            self.texts["keyinfo"] = arg if arg and arg != "--clear" else ""
+            self.replay.append(text.encode("utf-8", "surrogateescape"))
+            self.say("OK")
+        elif command == "SETTIMEOUT":
+            if arg:
+                self.timeout = atoi(arg)
+            self.replay.append(text.encode("utf-8", "surrogateescape"))
+            self.say("OK")
+        elif command == "CLEARPASSPHRASE":
+            self.say("OK")                 # no passphrase is ever kept, so there is none to clear
+        else:
+            self.ask(command, arg, text)
+        return None
+
+    def option(self, text: str, arg: str) -> None:
+        parsed = parse_option(arg)
+        if isinstance(parsed, str):
+            self.say(ERR_SYNTAX + parsed)
+            return
+        name, value = parsed
+        if (name in FLAG_OPTIONS and value) or (name not in FLAG_OPTIONS and name not in VALUE_OPTIONS):
+            self.say(ERR_UNKNOWN_OPTION)
+            return
+        if name in ("formatted-passphrase-hint", "constraints-hint-short", "constraints-hint-long",
+                    "constraints-error-title"):
+            value = unescape(value)
+        self.values[name] = value
+        self.replay.append(text.encode("utf-8", "surrogateescape"))
+        self.say("OK")
+
+    def reset(self) -> None:
+        """Forgets the texts of the request, keeping the options and the timeout, as pinentry's RESET does."""
+        self.texts = {}
+
+    def getinfo(self, what: str) -> None:
+        if what == "version":
+            value = VERSION
+        elif what == "pid":
+            value = str(os.getpid())
+        elif what == "flavor":
+            value = self.program[9:] if self.program.startswith("pinentry-") and len(self.program) > 9 else self.program
+        elif what == "ttyinfo":
+            tty = self.values.get("ttyname") or ""
+            value = "%s %s %s %s %d/%d -" % (tty or "-", self.values.get("ttytype") or "-",
+                                             self.values.get("display") or "-", device_stat(tty),
+                                             os.geteuid(), os.getegid())
+        else:
+            self.say(ERR_PARAMETER)
+            return
+        self.say("D " + value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
+        self.say("OK")
+
+    def request(self, command: str, arg: str) -> dict:
+        """What the card is to show, from what gpg-agent set."""
+        texts, values = self.texts, self.values
+        kind = "pin" if command == "GETPIN" else "message" if command == "MESSAGE" or "--one-button" in arg else "confirm"
+        prompt = texts.get("prompt") or values.get("default-prompt") or "PIN:"
+        return {
+            "kind": kind,
+            "title": texts.get("title", ""),
+            "description": texts.get("description", ""),
+            "prompt": strip_accel(prompt),
+            "error": texts.get("error", "") if kind == "pin" else "",
+            "ok": strip_accel(texts.get("ok") or values.get("default-ok") or ""),
+            "cancel": strip_accel(texts.get("cancel") or values.get("default-cancel") or ""),
+            "notok": strip_accel(texts.get("notok", "")) if kind == "confirm" else "",
+            "repeat": strip_accel(texts["repeat"]) if kind == "pin" and texts.get("repeat") else "",
+            "repeatError": texts.get("repeat_error", ""),
+            "focus": "ok" if "--focus=ok" in arg else "cancel" if "--focus=cancel" in arg else "",
+            "owner": owner_text(values.get("owner", "")),
+        }
+
+    def ask(self, command: str, arg: str, text: str) -> None:
+        request = self.request(command, arg)
+        repeat = bool(request["repeat"])
+        # What the request leaves behind, as pinentry leaves it: the error and the repeat go after a GETPIN,
+        # the error after a CONFIRM.
+        self.texts.pop("error", None)
+        if command == "GETPIN":
+            self.texts.pop("repeat", None)
+            self.texts.pop("quality", None)
+        self.card = Card(self, request)
+        try:
+            outcome = self.card.ask()
+            if outcome is None:
+                self.card.end()
+                self.card = None
+                self.fall_back(text)
+                return
+            self.answer(request, outcome, repeat)
+        finally:
+            if self.card is not None:
+                self.card.end()
+                self.card = None
+
+    def answer(self, request: dict, outcome: tuple, repeat: bool) -> None:
+        kind = request["kind"]
+        if outcome[0] == "timeout":
+            self.say("S ERROR %s.? %d " % (self.program.split("-", 1)[-1] or self.program, TIMEOUT_CODE))
+            self.say(ERR_TIMEOUT)
+        elif outcome[0] == "pin":
+            _, start, end, line_end = outcome
+            reader = self.card.reader
+            if end > start:
+                if repeat:
+                    self.say("S PIN_REPEATED")
+                send_data(1, reader.buf, start, end, self.line)
+            reader.consume(line_end)
+            self.say("OK")
+        elif outcome[0] == "ok":
+            self.say("OK")
+        elif kind == "message":
+            self.say("OK")
+        elif outcome[0] == "notok":
+            self.say(ERR_NOT_CONFIRMED)
+        else:
+            self.say(ERR_CANCELED)
+
+    def fall_back(self, text: str) -> None:
+        """Hands this request, and every one after it, to a stock pinentry."""
+        program = find_stock()
+        if program is None:
+            self.say(ERR_NO_PINENTRY)
+            return
+        try:
+            self.stock = Stock(self, program)
+        except OSError:
+            self.stock = None
+            self.say(ERR_NO_PINENTRY)
+            return
+        if not self.stock.greet() or not self.stock.replay(self.replay):
+            self.stock.end()
+            self.stock = None
+            self.say(ERR_NO_PINENTRY)
+            return
+        self.replay = []
+        if not self.stock.relay(memoryview((text + "\n").encode("utf-8", "surrogateescape")), True):
+            self.stock.end()
+            self.stock = None
+            self.say(ERR_NO_PINENTRY)
+
+    def pass_inquiry(self, stock_fd: int) -> None:
+        """Passes gpg-agent's lines to the stock pinentry until END or CAN ends its inquiry."""
+        while True:
+            span = self.agent.line()
+            if span is None:
+                self.listen()
+                continue
+            start, end = span
+            line = self.agent.buf.view[start:end]             # compared in place: an answer may hold a secret
+            last = any(line == word for word in (b"END", b"CAN", b"END\r", b"CAN\r"))
+            write_all(stock_fd, self.agent.buf.view[start:end + 1])
+            self.agent.consume(end + 1)
+            if last:
+                return
+
+    def close(self) -> None:
+        if self.card is not None:
+            self.card.end()
+            self.card = None
+        if self.stock is not None:
+            self.stock.end()
+            self.stock = None
+        self.agent.close()
+        self.line.wipe()
+
+
+def device_stat(tty: str) -> str:
+    if not tty:
+        return "-"
+    try:
+        info = os.stat(tty)
+    except OSError:
+        return "?"
+    return "%o/%d/%d" % (info.st_mode, info.st_uid, info.st_gid)
+
+
+USAGE = """Usage: {0} [options] (-h for help)
+
+Ask for a secret on a card in the theme's look and pass it to gpg-agent.
+Options:
+ -d, --debug                Turn on debugging output (prints no secret)
+ -D, --display DISPLAY      Set the X display
+ -T, --ttyname FILE         Set the tty terminal node name
+ -N, --ttytype NAME         Set the tty terminal type
+ -C, --lc-ctype STRING      Set the tty LC_CTYPE value
+ -M, --lc-messages STRING   Set the tty LC_MESSAGES value
+ -o, --timeout SECS         Timeout waiting for input after this many seconds
+ -g, --no-global-grab       Grab keyboard only while window is focused
+ -W, --parent-wid           Parent window ID (for positioning)
+ -c, --colors STRING        Set custom colors for ncurses
+ -a, --ttyalert STRING      Set the alert mode (none, beep or flash)
+"""
+
+
+def stop(signum, frame) -> None:
+    raise AgentGone()
+
+
+def main(argv: list[str]) -> int:
+    harden()
+    options, warnings = parse_args(argv[1:])
+    if "version" in options or "help" in options:
+        print("%s %s" % (PROGRAM, VERSION))
+        if "help" in options:
+            print(USAGE.format(PROGRAM), end="")
+        return 0
+    for warning in warnings:
+        sys.stderr.write(warning + "\n")
+    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(signum, stop)
+    session = Session(argv[1:], options)
+    try:
+        session.serve()
+    except AgentGone:
+        pass
+    finally:
+        session.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

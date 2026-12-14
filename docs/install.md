@@ -104,6 +104,7 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | `checkupdates` (pacman-contrib), `fakeroot`, `arch-audit`, and `paru` or `yay` | The updates block: `checkupdates`, which needs `fakeroot`, counts the waiting updates, `arch-audit` marks the security fixes, and paru or yay counts the AUR's and runs the upgrade. Elsewhere a command of your own takes their place. |
 | `kdeconnect-cli` (KDE Connect) | The phone block, which shows a paired phone and rings, pings, or sends it the clipboard. |
 | `glab` | The pipelines block, which asks GitLab with it. |
+| A stock pinentry (`pinentry`, `pinentry-curses`, or another) | The [passphrase card](features.md#passphrase-card) hands a request to it when it cannot draw the card, as from a text console. |
 | `wpctl` | The audio block's click makes the next output the default. |
 | `pactl` | The same click also moves streams that were sent to one output on purpose. A recording of what is playing, or of both sides of a call, also needs it. |
 | `pw-link` (PipeWire) | A recording with both the input and what is playing mixed. |

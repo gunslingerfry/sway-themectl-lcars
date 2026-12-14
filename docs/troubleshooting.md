@@ -33,6 +33,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `paru` and `yay` | The updates block counts no updates from the AUR, and its upgrade runs `sudo pacman -Syu`. |
 | `kdeconnect-cli` | The phone block is hidden. |
 | `glab` | The pipelines block is hidden. |
+| A stock pinentry | A passphrase request that the card cannot take, as from a text console, fails with "No pinentry". |
 | `blueman-manager` | A click on the Bluetooth block does nothing. |
 | `fastfetch` | `bin/lcars-fetch` stops with an error. |
 | `rofi`, `kvantummanager`, `qt5ct`, `qt6ct`, `konsole` | Their files are not installed. |

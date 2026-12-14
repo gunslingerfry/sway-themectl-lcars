@@ -95,6 +95,26 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/$(id -u) swaylock -f
 
 If that fails, end the session: `swaymsg -s "$(ls /run/user/$(id -u)/sway-ipc.*.sock | head -n 1)" exit`. Try the lock from a text console once, before you depend on it.
 
+## Passphrase card
+
+`bin/lcars-pinentry` is a pinentry: the program that gpg-agent, and anything else that speaks the pinentry protocol, runs to ask you for a passphrase, a yes or no, or an acknowledgement. It asks on a card in the active theme's look, on the screen that has the focus, above everything else, and it holds the keyboard until you answer. Enter accepts, and in the first of two passphrase fields moves to the second; Escape cancels; Tab moves between the fields and the buttons, and a confirmation starts on Cancel unless the program asking prefers OK. Each request gets its own card, `quickshell/lcars/pinentry.qml` run as a Quickshell process of its own and ended with the request, so the passphrase is in a process that lives for that one request, and a frame that is restarting cannot lose it. The card is drawn with the theme's parts but runs none of the frame's machinery: in a theme of pipes its pipe stands still, and it starts no program, polls nothing, and writes no state of the frame's. Its words can be renamed with `relabel`: PASSPHRASE, CONFIRM, MESSAGE, OK, CANCEL, and DOES NOT MATCH.
+
+To use it, add this line to `~/.gnupg/gpg-agent.conf`, with your own home directory written out in full, and then tell the agent to read its configuration again:
+
+```
+pinentry-program /home/you/.config/themes/active/bin/lcars-pinentry
+```
+
+```sh
+gpg-connect-agent reloadagent /bye
+```
+
+To go back, delete the line and run the same command. The set never edits gpg's files and never restarts the agent. Any other program that lets you name its pinentry can name this one the same way.
+
+When the card cannot be drawn, the request is not lost: without a Wayland display in what the agent handed over (a request from a text console, or over ssh), without Quickshell or the card's file, or when the card is not up within 8 seconds or ends without an answer, `lcars-pinentry` starts the first stock pinentry it finds (`pinentry`, `pinentry-qt`, `pinentry-gnome3`, `pinentry-gtk`, `pinentry-gtk-2`, `pinentry-curses`, or `pinentry-tty`), tells it everything it was told, and passes the request and the answer through it. The token `pinentry.fallback` names the one to use.
+
+The passphrase goes from the card to `lcars-pinentry` over a socket that only the card it started may use, and from there only to the agent. It is never on a command line, in the environment, in a file, or in a log. `lcars-pinentry` leaves no core dump, cannot be read by your other programs, and locks the memory that holds the passphrase where the system lets it. The card cannot do that. The stock pinentry programs keep what you type in memory that is never written to swap; the card is Quickshell and Qt, which keep it in ordinary memory, where the system may write it to swap and where it is not wiped when the card ends. If that matters to you, use a stock pinentry.
+
 ## Login screen
 
 `lcars/sddm/lcars` is an SDDM theme. It is plain QtQuick and needs SDDM built for Qt 6. Each variant builds its own copy with its own colours, wallpaper, and ship into its `sddm/lcars/` directory. The login screen is self-contained because the `sddm` user cannot read your home directory.

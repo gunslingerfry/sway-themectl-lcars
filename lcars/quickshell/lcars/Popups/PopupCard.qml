@@ -21,6 +21,8 @@ import ".."
 // be past the parent's edge; `moved` then stays true until the owner clears it.
 // `extent` is everything the card draws but its pin's tab, in its own coordinates; `tab` is the tab and
 // `bounds` the two together. `dragging` is true while a drag runs.
+// While `calm`, the pipe is a still one in the theme's metal and tone, and the card makes none of the
+// frame's moving parts (no Conduit, no FlexDuct), so it starts none of the frame's singletons beyond Theme.
 Item {
     id: root
 
@@ -32,6 +34,7 @@ Item {
     property bool moved: false           // the card has been dragged; the owner then leaves its place alone
     property bool dragging: false
     property bool roams: false           // the owner keeps a dragged card's place, across screens: see moveTo()
+    property bool calm: false            // for a card outside the frame: see above
     readonly property bool piped: Theme.conduit
     readonly property int grout: Theme.geometry("g")
     readonly property int bracketWidth: 20
@@ -156,23 +159,27 @@ Item {
     }
 
     // The duct to the block. It starts a little over the block's edge and ends under the pipe.
-    FlexDuct {
-        readonly property real level: Math.max(4, Math.min(root.joinAt - root.bore / 2, root.pipeLength - root.bore - 4))
-        readonly property real spot: Math.max(root.pipeX + 4, Math.min(root.joinAt - root.bore / 2, root.pipeX + root.pipeLength - root.bore - 4))
+    Loader {
+        active: !root.calm
 
-        visible: root.piped && root.reach >= 3
-        vertical: root.across
-        x: root.across ? spot : root.far ? root.pipeX + root.bracketWidth - 4 : root.pipeX - root.reach - 3
-        y: !root.across ? level : root.far ? root.pipeY + root.bracketWidth - 4 : root.pipeY - root.reach - 3
-        width: root.across ? root.bore : root.reach + 7
-        height: root.across ? root.reach + 7 : root.bore
-        tone: root.tone
-        phase: 0.61
+        sourceComponent: FlexDuct {
+            readonly property real level: Math.max(4, Math.min(root.joinAt - root.bore / 2, root.pipeLength - root.bore - 4))
+            readonly property real spot: Math.max(root.pipeX + 4, Math.min(root.joinAt - root.bore / 2, root.pipeX + root.pipeLength - root.bore - 4))
+
+            visible: root.piped && root.reach >= 3
+            vertical: root.across
+            x: root.across ? spot : root.far ? root.pipeX + root.bracketWidth - 4 : root.pipeX - root.reach - 3
+            y: !root.across ? level : root.far ? root.pipeY + root.bracketWidth - 4 : root.pipeY - root.reach - 3
+            width: root.across ? root.bore : root.reach + 7
+            height: root.across ? root.reach + 7 : root.bore
+            tone: root.tone
+            phase: 0.61
+        }
     }
 
     // Flex ducts from the pipe to the screen: two, and a third on a long side.
     Repeater {
-        model: !root.piped ? [] : root.pipeLength > 260 ? [0.16, 0.5, 0.84] : [0.25, 0.75]
+        model: !root.piped || root.calm ? [] : root.pipeLength > 260 ? [0.16, 0.5, 0.84] : [0.25, 0.75]
 
         FlexDuct {
             required property real modelData
@@ -190,7 +197,7 @@ Item {
     }
 
     Loader {
-        active: root.piped
+        active: root.piped && !root.calm
         x: root.pipeX
         y: root.pipeY
         width: root.across ? root.pipeLength : root.bracketWidth
@@ -200,6 +207,65 @@ Item {
             vertical: !root.across
             flip: root.far
             tone: root.tone
+        }
+    }
+
+    // The still pipe of a calm card: a duct in the theme's metal, flanged in `tone` at each end, hung
+    // on plain struts where the flex ducts would be.
+    Item {
+        id: still
+
+        readonly property int large: Math.round(root.bracketWidth * 0.4)
+        readonly property int strut: 4
+
+        visible: root.piped && root.calm
+        x: root.pipeX
+        y: root.pipeY
+        width: root.across ? root.pipeLength : root.bracketWidth
+        height: root.across ? root.bracketWidth : root.pipeLength
+
+        Repeater {
+            model: root.piped && root.calm ? (root.pipeLength > 260 ? [0.16, 0.5, 0.84] : [0.25, 0.75]) : []
+
+            Rectangle {
+                required property real modelData
+
+                x: root.across ? Math.round(root.pipeLength * modelData) : root.far ? -root.hang : still.width / 2
+                y: !root.across ? Math.round(root.height * modelData) : root.far ? -root.hang : still.height / 2
+                width: root.across ? still.strut : still.width / 2 + root.hang
+                height: root.across ? still.height / 2 + root.hang : still.strut
+                color: Theme.metal
+            }
+        }
+
+        Rectangle {
+            x: root.across ? 0 : (parent.width - still.large) / 2
+            y: root.across ? (parent.height - still.large) / 2 : 0
+            width: root.across ? parent.width : still.large
+            height: root.across ? still.large : parent.height
+            gradient: Gradient {
+                orientation: root.across ? Gradient.Vertical : Gradient.Horizontal
+
+                GradientStop { position: 0; color: Qt.darker(Theme.metal, 2.0) }
+                GradientStop { position: 0.3; color: Qt.lighter(Theme.metal, 1.6) }
+                GradientStop { position: 1; color: Qt.darker(Theme.metal, 2.8) }
+            }
+        }
+
+        Repeater {
+            model: root.piped && root.calm ? [0, 1] : []
+
+            Rectangle {
+                required property int modelData
+
+                x: root.across ? modelData * (still.width - width) : 0
+                y: root.across ? 0 : modelData * (still.height - height)
+                width: root.across ? 4 : still.width
+                height: root.across ? still.height : 4
+                color: Qt.darker(root.tone, 1.6)
+                border.width: 1
+                border.color: root.tone
+            }
         }
     }
 
