@@ -269,7 +269,7 @@ class LcarsRun(unittest.TestCase):
             time.sleep(0.1)
         output = self.runtime / "lcars-run" / run_id / "output"
         self.assertEqual((self.fake / "term").read_text().splitlines(),
-                         ["--title", "a run", "less", "-R", "+G", str(output)])
+                         ["--title", "a run", "less", "-R", "-+F", "+G", str(output)])
         self.assertEqual(output.read_text(), "1\n2\n3\n4\n5\n")
 
     def test_show_follows_a_run_that_is_still_going(self):
@@ -279,7 +279,7 @@ class LcarsRun(unittest.TestCase):
             if (self.fake / "term").exists():
                 break
             time.sleep(0.1)
-        self.assertEqual((self.fake / "term").read_text().splitlines()[2:5], ["less", "-R", "+F"])
+        self.assertEqual((self.fake / "term").read_text().splitlines()[2:6], ["less", "-R", "-+F", "+F"])
 
     def test_without_a_runtime_directory_nothing_runs(self):
         run = self.helper("start", "--", "echo never", env={"XDG_RUNTIME_DIR": None})

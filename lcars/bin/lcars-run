@@ -412,7 +412,8 @@ def open_terminal(token: str, output: Path, follow: bool) -> bool:
     if not words or shutil.which(words[0]) is None:
         return False
     try:
-        subprocess.Popen(words + ["less", "-R", "+F" if follow else "+G", str(output)], stdin=subprocess.DEVNULL,
+        # -+F: a LESS of the person's own that quits on a short file would close the terminal at once
+        subprocess.Popen(words + ["less", "-R", "-+F", "+F" if follow else "+G", str(output)], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError:
         return False
