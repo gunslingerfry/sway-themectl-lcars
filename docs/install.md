@@ -98,12 +98,12 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | `wf-recorder` | Screen recording: the record button, `bin/lcars-record`, and a mark round the recorded area. |
 | `notify-send` | `bin/lcars-record` uses it to say where a recording was saved, the timer block to say when it is done, the agents hook to say when a session waits for you or has finished a long turn, the pipelines block to tell of a pipeline's end, and the run page to tell of a command's end. |
 | `less` | A click on a run page notification, and Enter on a command still running, show its output with it in a terminal. |
-| `xdg-open` (xdg-utils) | A click on a pipelines block's notification opens the pipeline's page with it. |
+| `xdg-open` (xdg-utils) | A click on a pipelines block's notification opens the pipeline's page with it, and the phone card's FILES the phone's files. |
 | `cava` | The audio spectrum block. |
 | `claude` (Claude Code) | The agents block, which lists its sessions. |
 | `systemctl` (systemd) | The units block, which lists failed units. |
 | `checkupdates` (pacman-contrib), `fakeroot`, `arch-audit`, and `paru` or `yay` | The updates block: `checkupdates`, which needs `fakeroot`, counts the waiting updates, `arch-audit` marks the security fixes, and paru or yay counts the AUR's and runs the upgrade. Elsewhere a command of your own takes their place. |
-| `kdeconnect-cli` (KDE Connect) | The phone block, which shows a paired phone and rings, pings, or sends it the clipboard. |
+| `kdeconnect-cli` (KDE Connect) | The phone block, which shows a paired phone, its notifications, and what it plays, and rings, pings, locks, or sends it the clipboard, or opens its files. |
 | `glab` | The pipelines block, which asks GitLab with it. |
 | A stock pinentry (`pinentry`, `pinentry-curses`, or another) | The [passphrase card](features.md#passphrase-card) hands a request to it when it cannot draw the card, as from a text console. |
 | `wpctl` | The audio block's click makes the next output the default. |

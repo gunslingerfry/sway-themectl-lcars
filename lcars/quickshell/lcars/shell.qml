@@ -340,6 +340,8 @@ ShellRoot {
     // qs ipc -c lcars call phone get: what the newest phone block holds, the JSON of bin/lcars-phone
     // with the phone it shows as `shown`, or null without one. phone ring|ping <name or id>: "" once
     // asked, else why not; an empty name means the phone the block shows. phone toggle: its card.
+    // phone lock|mount|play|previous|next <name or id>, and phone dismiss <name or id> <notification
+    // id>, alike; mount opens the phone's files once they are mounted.
     IpcHandler {
         target: "phone"
 
@@ -354,6 +356,30 @@ ShellRoot {
 
         function ping(who: string): string {
             return PopupState.blocks("phone")[0]?.actOn("ping", who) ?? "no phone block";
+        }
+
+        function lock(who: string): string {
+            return PopupState.blocks("phone")[0]?.actOn("lock", who) ?? "no phone block";
+        }
+
+        function mount(who: string): string {
+            return PopupState.blocks("phone")[0]?.actOn("mount", who) ?? "no phone block";
+        }
+
+        function play(who: string): string {
+            return PopupState.blocks("phone")[0]?.actOn("play", who) ?? "no phone block";
+        }
+
+        function previous(who: string): string {
+            return PopupState.blocks("phone")[0]?.actOn("previous", who) ?? "no phone block";
+        }
+
+        function next(who: string): string {
+            return PopupState.blocks("phone")[0]?.actOn("next", who) ?? "no phone block";
+        }
+
+        function dismiss(who: string, note: string): string {
+            return PopupState.blocks("phone")[0]?.actOn("dismiss", who, note) ?? "no phone block";
         }
 
         function toggle(): void {

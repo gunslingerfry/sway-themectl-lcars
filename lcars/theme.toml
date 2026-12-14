@@ -95,7 +95,7 @@ packages = { aur = "paru" }
 
 [[optional]]
 name = "kdeconnect-cli"
-note = "the phone block shows a phone paired through KDE Connect, and its card rings, pings, and sends it the clipboard, through bin/lcars-phone, which needs python3 and busctl; without it that block is hidden"
+note = "the phone block shows a phone paired through KDE Connect, its notifications, and what it plays, and its card rings, pings, locks, and sends it the clipboard, and opens its files, through bin/lcars-phone, which needs python3 and busctl; without it that block is hidden"
 hint = "install KDE Connect, and pair the phone with it; the block never starts kdeconnectd"
 packages = { arch = "kdeconnect", debian = "kdeconnect", ubuntu = "kdeconnect", fedora = "kde-connect" }
 
@@ -218,7 +218,7 @@ packages = { arch = "less", debian = "less", ubuntu = "less", fedora = "less" }
 
 [[optional]]
 name = "xdg-open"
-note = "a click on a pipelines block's notification opens the pipeline's page with it; without it that click does nothing"
+note = "a click on a pipelines block's notification opens the pipeline's page with it, and the phone card's FILES the phone's files; without it those clicks open nothing"
 hint = "install xdg-utils"
 packages = { arch = "xdg-utils", debian = "xdg-utils", ubuntu = "xdg-utils", fedora = "xdg-utils" }
 

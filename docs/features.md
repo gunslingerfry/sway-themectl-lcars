@@ -50,7 +50,7 @@ With `shift`, the sidebars' colour order walks down each sidebar: every `shift_p
   The record button and `$recorder` both take the token, so one line in your overlay's `tokens.json` covers them: `"recording": { "audio": "both" }`, then `sway-themectl apply` again. `LCARS_RECORD_AUDIO`, with the same four values, overrides the token for one run. A key that records differently puts it in its binding: `bindsym $mod+r exec env LCARS_RECORD_AUDIO=mic $recorder`.
 - **Timer.** A countdown in the sidebar, worked by clicks, the wheel, or `qs ipc -c lcars call timer`. See [The timer block](blocks.md#the-timer-block).
 - **Backlight.** A laptop screen's brightness in the sidebar, changed by the wheel or `qs ipc -c lcars call backlight`. See [The backlight block](blocks.md#the-backlight-block).
-- **Phone.** A phone paired through KDE Connect in the sidebar, with its battery, and a card that rings it, pings it, or sends it the clipboard; also `qs ipc -c lcars call phone`. See [The phone block](blocks.md#the-phone-block).
+- **Phone.** A phone paired through KDE Connect in the sidebar, with its battery and how many notifications wait, and a card that rings it, pings it, locks it, sends it the clipboard, opens its files, lists its notifications, and plays, pauses, or skips what it plays; also `qs ipc -c lcars call phone`. See [The phone block](blocks.md#the-phone-block).
 
 These can be driven from a shell as well:
 

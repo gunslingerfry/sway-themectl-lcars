@@ -20,7 +20,7 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `sway-themectl`, on the `PATH` that sway starts with | The themes page shows "SWAY-THEMECTL IS NOT INSTALLED", and without `python3` "PYTHON3 IS NOT INSTALLED". Without `notify-send`, a switch that fails says nothing. |
 | `slurp` or `wf-recorder` | The record button is left out. Without `wf-recorder`, the mark's config and `record-screend` are not installed either. Without `slurp`, the area and window screenshot buttons are left out too, and the screenshot menu's AREA and WINDOW items take no picture. |
 | `notify-send` | Recordings still work, with no message of where the file went, the timer block ends with no notice, the agents hook sends no notifications, the pipelines block tells of no pipeline's end, and the run page tells of no command's end. |
-| `xdg-open` | A click on a pipelines block's notification does nothing. |
+| `xdg-open` | A click on a pipelines block's notification does nothing, and the phone card's FILES mounts the phone's files without opening them. |
 | `less` | The terminal that a click on a run page notification opens closes at once. |
 | `cava` | The spectrum block is hidden. It also hides while cava cannot run, and comes back when cava plays again. |
 | `wpctl` | A click on the audio block does nothing. |

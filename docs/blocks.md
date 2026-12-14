@@ -29,7 +29,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `backlight` | The screen's brightness, in per cent, with a meter. The wheel changes it. Hidden without a backlight device, as on most desktops. In no layout by default. See [The backlight block](#the-backlight-block). |
 | `windows`, `windows:list` | The open windows, an icon each, and a click goes to one; or the active window, and a click opens a card that lists them all. Shown only while a window is open. In no layout by default. See [The windows block](#the-windows-block). |
 | `updates` | How many package updates wait. While some of them fix a security issue it turns the urgent colour and says how many. A click opens a card that lists them, looks again, and starts an upgrade in a terminal. Hidden without `checkupdates` or a command of your own. In no layout by default. See [The updates block](#the-updates-block). |
-| `phone` | A phone paired through KDE Connect: its name, its battery in per cent, with a meter, and a mark while it charges. A click opens a card that rings it, pings it, or sends it the clipboard. Hidden without `kdeconnect-cli`. In no layout by default. See [The phone block](#the-phone-block). |
+| `phone` | A phone paired through KDE Connect: its name, its battery in per cent, with a meter, a mark while it charges, and how many notifications wait on it. A click opens a card that rings it, pings it, locks it, sends it the clipboard, opens its files, shows its notifications, and plays, pauses, or skips what it plays. Hidden without `kdeconnect-cli`. In no layout by default. See [The phone block](#the-phone-block). |
 | `pipelines` | Your GitLab CI pipelines: how many run and how many failed, in the alert colour while one has failed. A click opens a card of them. Hidden without `glab`. In no layout by default. See [The pipelines block](#the-pipelines-block). |
 | `cascade:procs`, `cascade:counters` | A process list, or counters (load, uptime, and GPU rows when an `amdgpu` card is found). |
 | Any other name | A block of your own: see [A block of your own](#a-block-of-your-own). |
@@ -391,17 +391,23 @@ qs ipc -c lcars call updates toggle     # the card, open or shut; also open and 
 ```
 
 ```json
-{ "phone": { "device": "Phone", "interval": 30 } }
+{ "phone": { "device": "Phone", "interval": 30, "notifications": "list", "rows": 5 } }
 ```
 
-A click opens a card with every phone that is reachable: its battery, whether it charges, and, where the phone reports it, the kind and strength of its mobile network. Under each phone are its controls, as far as the phone offers them: RING makes it ring, to find it; PING shows a ping on it; CLIPBOARD sends it this machine's clipboard. Each acts only when you click it, and says under the phone whether it went.
+While notifications wait on the phone, a `•` and their count follow the per cent, as in `76% •3`.
 
-`lcars/bin/lcars-phone` asks `kdeconnect-cli` for the phones every `phone.interval` seconds (default 30), and reads each one's battery and network from KDE Connect's daemon, `kdeconnectd`, with `busctl`. It never starts the daemon: while `kdeconnectd` is not running, the block shows no phone and the card says so. In the `labels` token, `phone_charging` replaces the `+`, `phone` the name shown when there is none, and `phone_none`, `phone_no_daemon`, and `phone_mobile` the card's words for no phone, no daemon, and a network of unknown kind.
+A click opens a card with every phone that is reachable: its battery, whether it charges, and, where the phone reports it, the kind and strength of its mobile network. Under each phone are its controls, as far as the phone offers them: RING makes it ring, to find it; PING shows a ping on it; CLIPBOARD sends it this machine's clipboard; LOCK locks it; FILES mounts its storage and opens it in your file manager, as the frame opens a web address (with `xdg-open`). Each acts only when you click it, and says under the phone whether it went, or in a few words why not, as when the storage does not mount. A phone of the usual kind offers no LOCK.
+
+While the phone reports a player, the card shows the title and the artist, the player, and PREVIOUS, PLAY or PAUSE, and NEXT. While notifications wait, it shows how many, and under that the newest, as many as the `phone.rows` token says (default 5): each with its application, its title and text, and DISMISS where the phone lets it be dismissed, then how many more wait. The `phone.notifications` token sets how much of them comes onto the desktop: `"list"` (the default), `"count"` for only the number, so that no text of theirs is read, or `false` for nothing of them. A list taller than half the screen scrolls.
+
+`lcars/bin/lcars-phone` asks `kdeconnect-cli` for the phones every `phone.interval` seconds (default 30), and reads each one's battery and network from KDE Connect's daemon, `kdeconnectd`, with `busctl`. Each look asks the daemon once more for each phone for the count of its notifications, and once for its player; the texts are read only while the card is open, one more call for each one shown. It never starts the daemon: while `kdeconnectd` is not running, the block shows no phone and the card says so. In the `labels` token, `phone_charging` replaces the `+`, `phone_notifications` the `•`, `phone` the name shown when there is none, and `phone_none`, `phone_no_daemon`, and `phone_mobile` the card's words for no phone, no daemon, and a network of unknown kind.
 
 ```sh
 qs ipc -c lcars call phone get           # what the block last heard, as JSON, with the id of the phone it shows as "shown"
 qs ipc -c lcars call phone ring ""       # ring the phone the block shows; or name one: ring "Phone"
 qs ipc -c lcars call phone ping Phone    # "" once asked, else why not
+qs ipc -c lcars call phone lock Phone    # also mount (which opens the files), play (play or pause), previous, and next
+qs ipc -c lcars call phone dismiss Phone 7   # dismiss a notification, by the id that get shows
 qs ipc -c lcars call phone toggle        # the card, open or shut; open and close do one of the two
 ```
 

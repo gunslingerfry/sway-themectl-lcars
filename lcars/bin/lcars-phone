@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""List the phones paired through KDE Connect and reachable now, or ring, ping, or send one the
-clipboard, and print the answer as one JSON object.
+"""List the phones paired through KDE Connect and reachable now, or act on one, and print the answer
+as one JSON object.
 
-Usage: lcars-phone [get | ring ID | ping ID | clip ID]
+Usage: lcars-phone [get [--notifications none|count|N] | ring|ping|clip|lock|play|previous|next|mount ID | dismiss ID NOTE]
 
 For the phone block. get, the default, lists the devices `kdeconnect-cli -a --id-name-only` names,
-and reads each one's battery and mobile network from kdeconnectd over D-Bus with `busctl --user`.
-ring (find my phone), ping, and clip (send the clipboard) go through kdeconnect-cli, and only to a
-device that is reachable and has that plugin loaded. Nothing is asked of kdeconnectd while it is not
-running, and nothing here starts it. Every program gets 5 seconds.
+and reads each one's battery, mobile network, notifications, and player from kdeconnectd over
+D-Bus with `busctl --user`. --notifications says how much of the notifications to read: none, the
+count (the default, one call to the daemon), or the count and the texts of the newest N (a call
+more for each). ring (find my phone), ping, clip (send the clipboard), lock, and mount go through
+kdeconnect-cli; play (play or pause), previous, next, and dismiss through the bus; each only to a
+device that is reachable and has that plugin loaded. Nothing is asked of kdeconnectd while it is
+not running, and nothing here starts it. Every program gets 5 seconds, a mount 20.
 
 The object of get:
   kdeconnect  whether kdeconnect-cli was found on PATH
   running     whether kdeconnectd is running on the session bus, or null when the bus could not be asked
-  error       why the devices, or a device's battery, network, or actions, could not be read, or "";
+  error       why the devices, or a part of a device, could not be read, or "";
               set with running not false, it means this look failed, not that the answer is empty
   devices     in kdeconnect-cli's order, each:
     id        the device's id
@@ -22,8 +25,15 @@ The object of get:
     charging  whether it charges
     network   the mobile network's kind, such as "LTE", or ""
     strength  the network's strength from 0 to 4, or null
-    can       the actions it offers, of "ring", "ping", and "clip"
-The object of an action: {"action", "id", "done", "error"}.
+    can       the actions it offers, of "ring", "ping", "clip", "lock", "files" (mount), and
+              "media" (play, previous, and next)
+    notifications  null where none were asked for or it offers none, else
+              count  how many wait on the phone
+              list   null when only the count was asked for, else the newest first, each {"id",
+                     "app", "title", "text", "dismissable"}, as many as asked for
+    media     what it plays, {"player", "title", "artist", "playing"}, or null while it reports no player
+The object of an action: {"action", "id", "done", "error"}, with "note" for dismiss, and for mount
+"path", where the phone's storage is mounted, or "".
 Exits 0, 1 when an action failed, or 2 on a wrong argument.
 """
 
@@ -34,6 +44,7 @@ import subprocess
 import sys
 
 TIMEOUT = 5
+MOUNT_TIMEOUT = 20                         # kdeconnect-cli --mount waits for the mount
 SERVICE = "org.kde.kdeconnect"
 DEVICES = "/modules/kdeconnect/devices/"
 ID = re.compile(r"[A-Za-z0-9_]+")          # an element of a D-Bus object path
@@ -42,16 +53,24 @@ ACTIONS = {
     "ring": ("kdeconnect_findmyphone", "--ring"),
     "ping": ("kdeconnect_ping", "--ping"),
     "clip": ("kdeconnect_clipboard", "--send-clipboard"),
+    "lock": ("kdeconnect_lockdevice", "--lock"),
 }
+# What else a device offers: the plugin each needs.
+OFFERS = {"files": "kdeconnect_sftp", "media": "kdeconnect_mprisremote"}
+# The player's controls: the action KDE Connect's mprisremote plugin sends for each.
+MEDIA = {"play": "PlayPause", "previous": "Previous", "next": "Next"}
+NOTES = "org.kde.kdeconnect.device.notifications"
+PLAYER = "org.kde.kdeconnect.device.mprisremote"
+SFTP = "org.kde.kdeconnect.device.sftp"
 
 
-def run(argv: list[str]) -> tuple[str, str]:
+def run(argv: list[str], timeout: int = TIMEOUT) -> tuple[str, str]:
     """A program's output, and "" when it succeeded, else why not."""
     try:
         done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
-                              timeout=TIMEOUT, check=False)
+                              timeout=timeout, check=False)
     except subprocess.TimeoutExpired:
-        return "", "%s gave no answer within %d s" % (argv[0].rsplit("/", 1)[-1], TIMEOUT)
+        return "", "%s gave no answer within %d s" % (argv[0].rsplit("/", 1)[-1], timeout)
     except OSError as error:
         return "", error.strerror or str(error)
     if done.returncode == 0:
@@ -113,11 +132,58 @@ def number(value) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def describe_device(busctl: str, ident: str, name: str) -> tuple[dict, str]:
-    """The device as get prints it, and why a part of it could not be read, or ""."""
+def words(value, most: int) -> str:
+    """A string the phone reported, on one line and cut to `most` characters; "" for anything else."""
+    return " ".join(value.split())[:most] if isinstance(value, str) else ""
+
+
+def notifications(busctl: str, ident: str, texts: int) -> tuple[dict | None, str]:
+    """The device's notifications as get prints them, with the texts of the newest `texts` when it is
+    above 0, and why they, or some of them, could not be read, or ""."""
+    told, error = bus(busctl, "call", SERVICE, DEVICES + ident + "/notifications", NOTES, "activeNotifications")
+    if error:
+        return None, error
+    if not (told and isinstance(told[0], list) and told[0] and isinstance(told[0][0], list)):
+        return None, "busctl gave no list of notifications"
+    # KDE Connect numbers them as they come, so the highest number is the newest.
+    ids = sorted((str(n) for n in told[0][0] if ID.fullmatch(str(n))),
+                 key=lambda n: (0, -int(n), "") if n.isdigit() else (1, 0, n))
+    found = {"count": len(ids), "list": None}
+    if texts > 0:
+        found["list"] = []
+        for note in ids[:texts]:
+            told, failed = bus(busctl, "get-property", SERVICE, DEVICES + ident + "/notifications/" + note,
+                               NOTES + ".notification", "appName", "title", "text", "dismissable")
+            if failed or len(told) != 4:
+                error = error or failed or "busctl gave no notification"
+                continue
+            found["list"].append({"id": note, "app": words(told[0], 64), "title": words(told[1], 200),
+                                  "text": words(told[2], 400), "dismissable": told[3] is True})
+    return found, error
+
+
+def media(busctl: str, ident: str) -> tuple[dict | None, str]:
+    """What the device plays, or None while it reports no player, and why it could not be read."""
+    told, error = bus(busctl, "get-property", SERVICE, DEVICES + ident + "/mprisremote", PLAYER, "player",
+                      "isPlaying", "title", "artist")
+    if error:
+        return None, error
+    if len(told) != 4:
+        return None, "busctl gave no player"
+    if not words(told[0], 64):
+        return None, ""
+    return {"player": words(told[0], 64), "title": words(told[2], 200), "artist": words(told[3], 200),
+            "playing": told[1] is True}, ""
+
+
+def describe_device(busctl: str, ident: str, name: str, texts: int | None = 0) -> tuple[dict, str]:
+    """The device as get prints it, with its notifications as notifications() reads them, or none
+    with `texts` None, and why a part of it could not be read, or ""."""
     loaded, error = plugins(busctl, ident)
     device = {"id": ident, "name": name, "charge": None, "charging": False, "network": "", "strength": None,
-              "can": [action for action, (plugin, _) in ACTIONS.items() if plugin in loaded]}
+              "can": [action for action, (plugin, _) in ACTIONS.items() if plugin in loaded]
+              + [offer for offer, plugin in OFFERS.items() if plugin in loaded],
+              "notifications": None, "media": None}
     if "kdeconnect_battery" in loaded:
         told, error = bus(busctl, "get-property", SERVICE, DEVICES + ident + "/battery",
                           "org.kde.kdeconnect.device.battery", "charge", "isCharging")
@@ -134,10 +200,17 @@ def describe_device(busctl: str, ident: str, name: str) -> tuple[dict, str]:
         if strength is not None and 0 <= strength <= 4:
             device["network"] = str(told[0] or "")[:16]
             device["strength"] = strength
+    if "kdeconnect_notifications" in loaded and texts is not None:
+        device["notifications"], failed = notifications(busctl, ident, texts)
+        error = error or failed
+    if "media" in device["can"]:
+        device["media"], failed = media(busctl, ident)
+        error = error or failed
     return device, error
 
 
-def describe() -> dict:
+def describe(texts: int | None = 0) -> dict:
+    """What get prints, with each device's notifications as describe_device() reads them."""
     cli = shutil.which("kdeconnect-cli")
     busctl = shutil.which("busctl")
     told = {"kdeconnect": cli is not None, "running": False, "error": "", "devices": []}
@@ -154,25 +227,75 @@ def describe() -> dict:
         else:
             devices, told["error"] = listed(cli)
             for ident, name in devices:
-                device, error = describe_device(busctl, ident, name)
+                device, error = describe_device(busctl, ident, name, texts)
                 told["devices"].append(device)
                 told["error"] = told["error"] or error
     return told
 
 
-def act(action: str, ident: str) -> dict:
-    """Does `action` to the device `ident`, if it is reachable and offers it."""
+def act(action: str, ident: str, note: str = "") -> dict:
+    """Does `action` to the device `ident`, if it is reachable and offers it; for dismiss, to its
+    notification `note`."""
     answer = {"action": action, "id": ident, "done": False, "error": ""}
-    told = describe()
+    if action == "dismiss":
+        answer["note"] = note
+    if action == "mount":
+        answer["path"] = ""
+    needs = "media" if action in MEDIA else "files" if action == "mount" else action
+    told = describe(0 if action == "dismiss" else None)
     device = next((d for d in told["devices"] if d["id"] == ident), None)
     if device is None:      # a failed reading of something else does not stand in the way of a device that is there
         answer["error"] = told["error"] or "no reachable device has that id"
-    elif action not in device["can"]:
+    elif action == "dismiss":
+        answer["error"] = (dismiss(shutil.which("busctl") or "busctl", ident, note) if device["notifications"]
+                           else told["error"] or "that device does not offer its notifications")
+    elif needs not in device["can"]:
         answer["error"] = told["error"] or "that device does not offer " + action
+    elif action in MEDIA:
+        if device["media"] is None:
+            answer["error"] = told["error"] or "that device plays nothing"
+        else:
+            _, answer["error"] = bus(shutil.which("busctl") or "busctl", "call", SERVICE, DEVICES + ident + "/mprisremote",
+                                     PLAYER, "sendAction", "s", MEDIA[action])
+    elif action == "mount":
+        answer["path"], answer["error"] = mount(shutil.which("kdeconnect-cli") or "kdeconnect-cli",
+                                                shutil.which("busctl") or "busctl", ident)
     else:
         _, answer["error"] = run([shutil.which("kdeconnect-cli") or "kdeconnect-cli", ACTIONS[action][1], "-d", ident])
-        answer["done"] = answer["error"] == ""
+    answer["done"] = device is not None and answer["error"] == ""
     return answer
+
+
+def dismiss(busctl: str, ident: str, note: str) -> str:
+    """Dismisses the device's notification `note` where the phone allows it: "", else why not."""
+    path = DEVICES + ident + "/notifications/" + note
+    told, error = bus(busctl, "get-property", SERVICE, path, NOTES + ".notification", "dismissable")
+    if error:
+        return "no such notification"
+    if told != [True]:
+        return "that notification cannot be dismissed"
+    return bus(busctl, "call", SERVICE, path, NOTES + ".notification", "dismiss")[1]
+
+
+def mount(cli: str, busctl: str, ident: str) -> tuple[str, str]:
+    """Mounts the device's storage: where, and "", else "" and why not. kdeconnect-cli --mount says
+    nothing of a failure, so the daemon is asked whether it worked."""
+    _, error = run([cli, "--mount", "-d", ident], MOUNT_TIMEOUT)
+    if error:
+        return "", error
+    path = DEVICES + ident + "/sftp"
+    told, error = bus(busctl, "call", SERVICE, path, SFTP, "isMounted")
+    if error:
+        return "", error
+    if told != [[True]]:
+        said = bus(busctl, "call", SERVICE, path, SFTP, "getMountError")[0]
+        why = words(said[0][0], 80) if said and isinstance(said[0], list) and said[0] else ""
+        return "", "could not mount" + (": " + why if why else "")
+    out, error = run([cli, "--get-mount-point", "-d", ident])
+    where = out.strip().splitlines()[0].strip() if out.strip() else ""
+    if error or not where.startswith("/"):
+        return "", error or "no mount point"
+    return where, ""
 
 
 def main(argv: list[str]) -> int:
@@ -180,8 +303,14 @@ def main(argv: list[str]) -> int:
     if args in ([], ["get"]):
         print(json.dumps(describe()))
         return 0
-    if len(args) == 2 and args[0] in ACTIONS and ID.fullmatch(args[1]):
-        answer = act(args[0], args[1])
+    if len(args) == 3 and args[:2] == ["get", "--notifications"] and (args[2] in ("none", "count")
+                                                                     or re.fullmatch(r"[0-9]{1,2}", args[2])):
+        print(json.dumps(describe(None if args[2] == "none" else 0 if args[2] == "count" else int(args[2]))))
+        return 0
+    simple = list(ACTIONS) + list(MEDIA) + ["mount"]
+    if (len(args) == 2 and args[0] in simple and ID.fullmatch(args[1])) or (
+            len(args) == 3 and args[0] == "dismiss" and ID.fullmatch(args[1]) and ID.fullmatch(args[2])):
+        answer = act(*args)
         print(json.dumps(answer))
         return 0 if answer["done"] else 1
     print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
