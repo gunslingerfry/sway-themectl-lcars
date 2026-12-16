@@ -13,6 +13,7 @@ Block {
 
     readonly property var screen: QsWindow.window?.screen ?? null
     readonly property int count: TodoList.items.length
+    readonly property string line: Theme.relabel(label) + " " + count   // its one line on a strip
 
     label: "Tasks"
     quiet: count === 0

@@ -39,6 +39,9 @@ Chrome {
             Layout.fillHeight: true
         },
         Grout { visible: modeBlock.visible },
+        StripStack {
+            layout: "right-top"
+        },
         Title {
             screen: root.screen
             fill: Theme.blockColor(3)
@@ -68,6 +71,9 @@ Chrome {
             Layout.fillHeight: true
         },
         Grout {},
+        StripStack {
+            layout: "right-bottom"
+        },
         Registry {
             screen: root.screen
             fill: Theme.color("barley")

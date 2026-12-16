@@ -9,7 +9,9 @@ import "../Frame/Rows.js" as Rows
 // go into the card's content area (contentWidth wide, cardHeight - 4 grout tall). In a conduit theme
 // the card stands off its block by the length of the duct that joins the two; `hostItem` names that
 // block when the anchor is something inside it, as a tray icon is. A card at the side stands clear of
-// the whole sidebar row that holds the block (Frame/Rows.js span()).
+// the whole sidebar row that holds the block (Frame/Rows.js span()). A card of a block on a strip
+// opens below it on a top strip and above it on a bottom one, clear of its whole form, whatever
+// `placement` says (`placed`).
 // The whole file is the one copy of these mechanics but for Sidebar/MeterGraphPopup, which has its own. The overlay lets a click outside the
 // card, or Escape, close it; the `cutout` rect (this window's coordinates) stays clickable underneath.
 // Wayland has no click pass-through: the input region is the whole screen minus the cutout, so the
@@ -35,6 +37,7 @@ PanelWindow {
     property Item hostItem
     property real hostDepth: 0           // how far inside the block's edge its ductwork lies; the duct runs on that far
     property string placement: "beside"   // "beside"/"left": right/left of the anchor, level with its top; "below"/"above": under/over it, left edges aligned
+    readonly property string placed: Rows.stripPlacement(anchorItem, placement)   // where it goes from this anchor
     property rect cutout: Qt.rect(0, 0, 0, 0)
     property int cardWidth: 420
     property int cardHeight: 200
@@ -115,17 +118,17 @@ PanelWindow {
             return;                             // anchor has no geometry yet; keep the last good spot
         }
         const gap = card.piped ? reach + card.standoff : grout;
-        const upright = placement === "above" || placement === "below";
-        const x = upright ? at.x : placement === "left" ? from.x - gap - cardWidth : from.x + host.width + gap;
-        const y = placement === "above" ? at.y - gap - cardHeight : placement === "below" ? at.y + anchorItem.height + gap : at.y;
+        const upright = placed === "above" || placed === "below";
+        const x = upright ? at.x : placed === "left" ? from.x - gap - cardWidth : from.x + host.width + gap;
+        const y = placed === "above" ? from.y - gap - cardHeight : placed === "below" ? from.y + host.height + gap : at.y;
         // Kept on screen with everything it draws, its pipe and its pin's tab included.
         const all = card.bounds;
         card.x = Math.max(-all.x, Math.min(x, (screen?.width ?? width) - all.x - all.width));
         card.y = Math.max(-all.y, Math.min(y, (screen?.height ?? height) - all.y - all.height));
         // What is left between the block and the pipe once the card has been kept on screen.
-        const clear = placement === "above" ? at.y - (card.y + cardHeight + card.standoff)
-            : placement === "below" ? card.y - card.standoff - (at.y + anchorItem.height)
-            : placement === "left" ? from.x - (card.x + cardWidth + card.standoff)
+        const clear = placed === "above" ? from.y - (card.y + cardHeight + card.standoff)
+            : placed === "below" ? card.y - card.standoff - (from.y + host.height)
+            : placed === "left" ? from.x - (card.x + cardWidth + card.standoff)
             : card.x - card.standoff - (from.x + host.width);
         card.reach = Math.max(0, clear + hostDepth);
         card.joinAt = upright ? at.x + anchorItem.width / 2 - card.x : at.y + anchorItem.height / 2 - card.y;
@@ -209,7 +212,7 @@ PanelWindow {
             keepOpen();
         }
     }
-    onPlacementChanged: place()
+    onPlacedChanged: place()
     onSpotChanged: {
         card.moved = spot !== null;
         placing.restart();
@@ -293,7 +296,7 @@ PanelWindow {
             }
             onPinToggled: PopupState.togglePin(root.kind)
             onRoamed: (nx, ny) => root.moveCard(nx + (root.screen?.x ?? 0), ny + (root.screen?.y ?? 0))
-            pipeSide: root.placement === "left" ? "right" : root.placement === "above" ? "bottom" : root.placement === "below" ? "top" : "left"
+            pipeSide: root.placed === "left" ? "right" : root.placed === "above" ? "bottom" : root.placed === "below" ? "top" : "left"
 
             Item {
                 id: inner

@@ -7,11 +7,15 @@ import ".."
 
 // Mounted filesystems with usage meters, refreshed every 30 seconds. Height follows the row count.
 // A click swaps every row's readout between used percent and used / size; another swaps back.
+// On a strip it shows the fullest filesystem and its level.
 Block {
     id: root
 
     property var mounts: []
     property bool amounts: false
+    readonly property var fullest: mounts.reduce((most, mount) => most === null || mount.percent > most.percent ? mount : most, null)
+    readonly property string line: fullest ? fullest.target + " " + fullest.percent + "%" : Theme.relabel(label) + " --"
+    readonly property real level: fullest ? fullest.percent : NaN
 
     label: "Disks"
     hoverable: true

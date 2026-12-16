@@ -1,6 +1,6 @@
 # Blocks
 
-The sidebar and its blocks: cards and pinning, the todo and agents blocks, readouts of your own, and how to write a block.
+The sidebar and its blocks: cards and pinning, blocks on the top and bottom strips, the todo and agents blocks, readouts of your own, and how to write a block.
 
 ## The sidebar
 
@@ -90,6 +90,120 @@ The desktop's coordinates are those `swaymsg -t get_outputs` gives each screen. 
 The frame also has a clock card, a PWR block that opens the power menu, a workspace indicator, a now-playing block and a binding-mode block in the bar, and a memorial card, `qs ipc -c lcars call tribute open`.
 
 The IPC targets that show and hide something call that `open` and `close`, because `qs ipc` reads `show` as a command of its own.
+
+## Blocks on the strips
+
+The bar along the top of a screen and the one along the bottom can hold blocks too. A block on a strip is one line high and one sidebar wide: it shows its label and reading, or its icons. Rest the pointer on it and it opens to its sidebar form over the desktop, down from a top strip and up from a bottom one. A click opens its card, as in the sidebar.
+
+![The top strip of a screen in lcars with three blocks on it, and the CPU meter opened below the strip to its sidebar form](../pictures/strip-blocks.jpg)
+
+Every strip is empty until you put something on it. Name the blocks in `modules.json`, in the notation of [the sidebar layout](make-it-yours.md#the-sidebar-layout), or [pull them there](#pulling-a-block-between-the-sidebar-and-the-strips) with the pointer.
+
+```json
+{
+  "left-top": ["meters:cpu", "meters:mem"],
+  "left-bottom": ["updates~", "todo"],
+  "right-top": ["notify"]
+}
+```
+
+### What each list is for
+
+Each screen has a list for its top strip and one for its bottom strip, named for the screen and the edge:
+
+| List | The strip of |
+|---|---|
+| `left-top`, `left-bottom` | The leftmost screen. |
+| `right-top`, `right-bottom` | The rightmost screen. |
+| `middle-top`, `middle-bottom` | Every screen between those two, which share the lists. |
+| `away-top`, `away-bottom` | A lone screen. |
+
+The blocks stand at the end of the strip that is away from its title, or from the registry on the bottom, and the first in the list is the one nearest the strip's long middle bar. A row (`"a+b"` or `["a", "b"]`) is taken as its blocks one after the other. `-`, `?`, `~`, and `:name` mean what they do in the sidebar. A strip list that is not in the file is empty.
+
+A block is left out of a strip, and the log says so once (`qs log -c lcars`), in two cases:
+
+- The same screen's sidebar lists it too: it stays in the sidebar. A block counts as listed when the sidebar names it with the same argument, or when either of the two has none, so `meters` in the sidebar holds `meters:cpu` on the strip, while `readout:load` and `readout:temp` are two blocks.
+- It is not made for a strip. These are `spectrum` and `cascade`.
+
+### A full strip
+
+A strip holds what its room allows: the room the rest of the strip leaves, less 320 px that the title, or the registry, keeps, and less the marker's place. Each block takes a sidebar width and a little grout. When the list needs more, the blocks marked `?` go first, the last of them first, and then the last of the others. A block that does not fit is not shown, and `slots fit` says which, as it does for a sidebar:
+
+```sh
+qs ipc -c lcars call slots fit left-top
+```
+
+### The one line
+
+What a block shows on its piece of the strip:
+
+| Block | One line |
+|---|---|
+| `meters:cpu`, `meters:mem`, `meters:temp`, `battery`, `backlight`, `timer`, `phone`, `awake`, a readout shaped as a meter | Its name and reading, and a level bar. On `awake` the bar is the time left of its limit. |
+| `meters` with no argument | The readings of all its meters on one line, with no bar. |
+| `notify`, `todo`, `net`, `weather`, `updates`, `units`, `pipelines`, `bluetooth`, `privacy`, a readout of any other shape | Its label and value, such as `NOTIFY 3 DND` or `TASKS 2`. |
+| `audio` | Its label and value, and the volume as a bar, with none while it is muted. |
+| `agents` | `AGENTS 2, 1 WAITING`. |
+| `disks` | The fullest mount and its use, and a bar. |
+| `tray`, `actions`, `windows` | Their icons. |
+
+Text that does not fit is cut with an ellipsis. A piece takes its block's colour while the block has one of its own, so a block gone to the warning colour or the alert colour shows it on the strip.
+
+The pointer must rest on a piece for a moment before it opens, so that crossing a strip opens nothing, and the form closes a moment after the pointer leaves. It stays open while a card it opened is open and not pinned. One block is open at a time on a screen. It is drawn on the frame and covers the windows under it for as long as it is open. A click on a piece opens the form at once and goes on to the block, and the wheel goes on to the block without opening anything.
+
+### A block of your own on a strip
+
+A block of your own needs nothing to stand on a strip: one built on `ValueBlock` shows its label and its value, and one built on `Block` shows its name from the list. Three members make its piece say more. The strip reads each by name, so a block that lacks one only shows less:
+
+- **`line`**, a string. The text of the piece, in place of the label and value.
+- **`level`**, a number from 0 to 100, or `NaN` for no bar. A level bar beside the text.
+- **`lineItem`**, an item of the block. The piece shows the top of it, one bar high, instead of any text. `tray`, `actions`, and `windows` use it for their icons.
+
+```qml
+readonly property string line: label + " " + Math.floor(seconds / 3600) + " H"
+readonly property real level: Math.min(100, seconds / 864)   // a day is full
+```
+
+A block built on `MeterCell`, the sidebar's meter cell, has `line` and `level` already: its name and reading, and the `level` it is given. Give a block of your own a `level` of 0 to 100 and not 0 to 1. The strip draws the form that is open from the block as it is in the sidebar, so nothing else is needed for that.
+
+### Pulling a block between the sidebar and the strips
+
+Press a block in the sidebar, pull it to a strip, and let go: it stands there, one line high. Pull it back the same way. A block also moves along a strip, up and down a sidebar, and to the other screen's sidebar or strip. It works on a block in a sidebar, on a piece in a strip, and on the form that is open.
+
+- **A press that moves less than 8 px is a click.** It opens the card as always. Pulling a pinned card by its tab works as it did.
+- **While you pull,** a one-line piece of the block follows the pointer, on whichever screen it is, and the block's old place stays, dimmed. A pulled block shows as text, never as icons, even `tray`, `actions`, and `windows`.
+- **Where it may go** lights up: every sidebar, and every strip with room for one more block that the block is made for. Over one of them a gap opens where the block would stand: before the first block whose middle the pointer has passed.
+- **Letting go anywhere else,** or pressing the right button while you pull, puts it back and changes nothing.
+- **A full strip** does not light up and takes nothing. Nor does any strip take `spectrum` or `cascade`, or a block that its screen's sidebar would still list.
+- **A block stands once on a screen.** A block put on a strip leaves the strips of that screen wherever else they list it, and a block pulled out of a sidebar leaves the strips of that screen too, where the sidebar had kept it out.
+- **A row** that you pull a block out of keeps the others. A block is dropped between rows, never into one.
+- **The block keeps** its marks (`~`, `?`) and its argument.
+- **A pull closes** an open form and a card that is not pinned, since they would hang from a block that has left.
+
+The change is saved as you let go. It goes to your `modules.json`, the file that `slots toggle` and `slots order` write, so a reload keeps it: `~/.config/sway-themectl/lcars/modules.json`, or, under a theme that ships layouts of its own such as `hairline`, that theme's directory of the overlay. Every list the move changes is written together, other keys in the file are kept, and a strip list is saved only while it holds something, so a strip that the file does not list is empty. A block that goes to another list starts again there, as at a reload, and if it is a meters block whose card was pinned, the card opens again on it, on whichever screen it went to. A block moved within its list, and every other block, carries on as it was.
+
+From a shell:
+
+```sh
+qs ipc -c lcars call slots move todo left right-top ""    # to the end of right-top
+qs ipc -c lcars call slots move meters:mem left-top left 0 # before the first entry of left
+```
+
+The arguments are the block as `slots toggle` names it, the list it is in, the list it goes to, and the place there: the index of an entry, counted as the list stood before the move, or `""` for the end. The call needs all four. It prints nothing when it worked, and says why when it did not: a strip that is full, a block not made for a strip, a block that the sidebar of the strip's screen would still list, or a block that is not there. A move that changes nothing is not saved.
+
+### The marker
+
+Each strip has a small marker after its last block, at the end away from the title or registry, where a new block would go, so that an empty strip shows where blocks may go. It is drawn in the theme's own style and in the ink of its text: two brackets in `lcars` and the themes that follow it, corner ticks with a fine cross between them in `hairline`, and a closed duct mouth in `lcars-borg`. While you pull, it grows into an outline of the whole strip, and every sidebar is outlined too.
+
+### The tokens
+
+In your `tokens.json`, as in [Tokens](make-it-yours.md#tokens):
+
+| Token | What it does |
+|---|---|
+| `strip.open_after` | The seconds the pointer must rest on a piece before its form opens. The default is 0.15. |
+| `strip.close_after` | The seconds after the pointer has left before the form closes. The default is 0.3. |
+| `strip.marker` | `small` (the default), a marker that is always there; `pull`, an outline shown only while you pull; or `off`, no marker and no outline. Another value is taken as `small`. |
 
 ## The battery block
 
@@ -567,6 +681,7 @@ What a block can rely on:
 
 - **Its root.** Build on `ValueBlock`, as here, for a large value over one or two small lines, or on `Block` from `../Frame` for anything else. Either gives it the title, the colour, the ducts, and `clicked`, `rightClicked`, `middleClicked`, and `wheel` signals. Give it an `implicitHeight`, which is how the sidebar knows what it needs; `ValueBlock` works its own out.
 - **`arg`.** Whatever follows a colon in the list, as in `uptime:days`, reaches a property called `arg`, if the block has one. List a block twice with different arguments for two of it.
+- **`line`, `level`, and `lineItem`.** What the block's piece on a top or bottom strip says: see [A block of your own on a strip](#a-block-of-your-own-on-a-strip). Without them it shows its label and value.
 - **`available`.** Set it to false while the block has nothing to show, and the sidebar gives its place to the blocks after it.
 - **`visible`.** It is false while the block is hidden or dropped for want of room. Poll only while it is true, as the timer here does.
 - **`quiet`.** Set it to true while the block has nothing worth showing, and an entry marked `~` leaves it out (see [Blocks that go quiet](#blocks-that-go-quiet)); without the mark it changes nothing. While it is out, `visible` is false and `parent.hushed` is true: a block that learns of something new only by polling should then poll too, as in `running: root.visible || root.parent?.hushed === true`.

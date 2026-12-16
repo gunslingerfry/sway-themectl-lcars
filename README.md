@@ -30,8 +30,8 @@ sway-themectl uninstall                  # takes everything off again
 
 - [Install](docs/install.md): what the set needs, putting it in place, hooking it into sway, and the first apply.
 - [The themes](docs/themes.md): the eleven themes.
-- [Make it yours](docs/make-it-yours.md): your own tokens, sidebar layout, buttons, and tray rules, kept apart from the set.
-- [Blocks](docs/blocks.md): the sidebar's blocks, their cards, the todo and agents blocks, and readouts and blocks of your own.
+- [Make it yours](docs/make-it-yours.md): your own tokens, sidebar and strip layouts, buttons, and tray rules, kept apart from the set.
+- [Blocks](docs/blocks.md): the sidebar's blocks, their cards, blocks on the top and bottom strips, the todo and agents blocks, and readouts and blocks of your own.
 - [Features](docs/features.md): effects, the launcher, screenshots and recording, the lock and login screens, the [passphrase card](docs/features.md#passphrase-card) for gpg, which stays off until you turn it on, and colours for other programs.
 - [Troubleshooting](docs/troubleshooting.md): what a missing program costs, and where to look when something does not show.
 - [Development](docs/development.md): trying a change without touching your desktop, the tests, and what is not built yet.

@@ -15,7 +15,7 @@ import "AgentWindow.js" as AgentWindow
 // says COMPACTING. The line of a session that waits for you blinks. The count at the label's
 // other end is how many sessions there are. A click opens a card with more about each one
 // (Popups/AgentsPopup), where a click on a session whose window is known goes to that window
-// (goTo()).
+// (goTo()). On a strip it shows how many sessions there are, and how many wait for you.
 //
 // The list is Claude Code's own, from `claude agents --json` by way of bin/lcars-agents, asked
 // again every few seconds while the block shows. The `agents` token sets:
@@ -38,6 +38,7 @@ Block {
     readonly property var dirs: (Array.isArray(config.config_dirs) ? config.config_dirs : []).map(String).filter(dir => dir.trim() !== "")
     readonly property int maxRows: Math.max(2, Math.floor(Number(config.rows) || 6))
     readonly property int waiting: sessions.filter(s => s.state === "waiting").length
+    readonly property string line: Theme.relabel(label) + " " + sessions.length + (waiting > 0 ? ", " + waiting + " " + Theme.relabel("WAITING") : "")
     readonly property bool blinks: config.blink !== false
     property bool beat: true                 // false for the dim half of a waiting line's blink
     readonly property int rowHeight: 22

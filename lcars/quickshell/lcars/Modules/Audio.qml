@@ -12,6 +12,7 @@ ValueBlock {
     readonly property PwNode sink: Pipewire.defaultAudioSink
     readonly property var audio: sink ? sink.audio : null
     readonly property real step: 0.02
+    readonly property real level: audio && !audio.muted ? audio.volume * 100 : NaN   // on a strip, beside the label and value
 
     label: "AUDIO"
     tilt: Theme.conduit ? 0.8 : 0       // conduit themes: this screen has been knocked askew

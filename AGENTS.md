@@ -44,8 +44,8 @@ tools/stage try lcars --outputs 1 --size 1920x1080 --shot /tmp/lcars.png
 | To learn about | Read |
 |---|---|
 | Requirements, installing, hooking into sway, the first apply | `docs/install.md` |
-| Tokens, the sidebar layout, and the overlay | `docs/make-it-yours.md` |
-| The blocks, their cards, readouts, and writing a block | `docs/blocks.md` |
+| Tokens, the sidebar and strip layouts, and the overlay | `docs/make-it-yours.md` |
+| The blocks, their cards, blocks on the strips, readouts, and writing a block | `docs/blocks.md` |
 | Effects, the launcher, the lock and login screens | `docs/features.md` |
 | Logs, and what a missing program costs | `docs/troubleshooting.md` |
 | `tools/stage`, the tests, and what is not built | `docs/development.md` |

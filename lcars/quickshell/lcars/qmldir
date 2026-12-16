@@ -13,3 +13,4 @@ singleton BacklightState 1.0 BacklightState.qml
 singleton WindowList 1.0 WindowList.qml
 singleton PipelinesState 1.0 PipelinesState.qml
 ProgramCheck 1.0 ProgramCheck.qml
+singleton Pull 1.0 Frame/Pull.qml

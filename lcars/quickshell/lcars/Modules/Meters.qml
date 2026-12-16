@@ -17,6 +17,8 @@ import "../Frame/Rows.js" as Rows
 // with no cell to show, such as "temp" without the sensor. Meters blocks on one screen open one
 // card at a time between them. A moved card (PopupState.spot("meters")) is the card of the block it
 // was moved from, wherever it lies; the other blocks' cards stay hidden until it is unpinned.
+// On a strip it shows each metric's name and reading, and the level of a lone one. A click on the
+// block as a whole, as on a strip, opens or closes the card of its first metric.
 Item {
     id: root
 
@@ -64,6 +66,10 @@ Item {
         }
     ]
     readonly property var shownMetric: metrics.find(m => m.key === shownKey) ?? metrics[0]
+    readonly property string line: metrics.map(m => Theme.relabel(m.name) + " " + Math.round(SystemStats[m.key]) + m.unit).join("  ")
+    readonly property real level: metrics.length === 1 ? 100 * SystemStats[metrics[0].key] / metrics[0].max : NaN
+
+    signal clicked()
     readonly property var graphCard: popup      // its card, which another screen's copy of a moved card reads
 
     function show(key) {
@@ -103,10 +109,15 @@ Item {
     }
 
     implicitHeight: column.implicitHeight
+    onClicked: toggle(metrics[0]?.key ?? "")
 
     // A closed card is never pinned. The pin is one for every meters block, so it goes only
-    // when the last of their cards has closed.
+    // when the last of their cards has closed. The screen's open metric is noted for a block that
+    // takes this one's place.
     onShownKeyChanged: {
+        if (shownKey !== "" || !PopupState.blocks("meters").some(block => block !== root && block.screen === root.screen && block.shownKey !== "")) {
+            PopupState.remember("meters", root.screen?.name ?? "", shownKey);
+        }
         if (shownKey === "" && PopupState.spot("meters")?.block === root) {
             PopupState.drop("meters");
         }
@@ -206,21 +217,59 @@ Item {
 
     // Known to the shell's `meters` IPC target, which opens a card on the newest meters block. A
     // moved card whose block this one replaces, as when the sidebar is laid out again, opens here.
+    // So does a pinned card whose block has gone, as when that block is pulled to another list and
+    // made anew there: the card of its screen when this block is on that screen, or, when no card
+    // of the pin is left on any screen, the card of another.
     Component.onCompleted: {
         PopupState.register("meters", root);
-        if (PopupState.spot("meters") !== null) {
+        if (PopupState.spot("meters") !== null || PopupState.isPinned("meters")) {
             takeOver.start();
         }
     }
 
-    // Opens the moved card once the block this one replaces has gone and it has been handed here.
+    // A change of the lists may take away the block of a pinned card and leave this one to hold it.
+    readonly property var lists: Slots.lists()
+    onListsChanged: {
+        if (PopupState.isPinned("meters")) {
+            takeOver.restart();
+        }
+    }
+
+    // Opens the moved card once the block this one replaces has gone and it has been handed here;
+    // or a pinned card that no block shows any more, on the newest block that has its metric, on
+    // the card's screen or, when no card of the pin shows on any screen, on any.
     Timer {
         id: takeOver
 
         interval: 600
         onTriggered: {
-            if (PopupState.spot("meters")?.block === root && root.shownKey === "") {
-                root.show(PopupState.view("meters", "metric") ?? root.metrics[0]?.key ?? "");
+            if (root.shownKey !== "") {
+                return;
+            }
+            if (PopupState.spot("meters") !== null) {
+                if (PopupState.spot("meters").block === root) {
+                    root.show(PopupState.view("meters", "metric") ?? root.metrics[0]?.key ?? "");
+                }
+                return;
+            }
+            if (!PopupState.isPinned("meters")) {
+                return;
+            }
+            const all = PopupState.blocks("meters");
+            const noted = PopupState.remembered("meters");
+            const lost = Object.keys(noted).filter(name => noted[name] !== "" && !all.some(block => block.screen?.name === name && block.shownKey !== ""));
+            const here = root.screen?.name ?? "";
+            const from = lost.indexOf(here) >= 0 ? here : all.some(block => block.shownKey !== "") ? "" : lost[0] ?? "";
+            if (from === "") {
+                return;
+            }
+            const key = noted[from];
+            const heirs = from === here ? all.filter(block => block.screen === root.screen) : all;
+            if (heirs.find(block => block.metrics.some(m => m.key === key)) === root) {
+                if (from !== here) {
+                    PopupState.remember("meters", from, "");
+                }
+                root.show(key);
             }
         }
     }

@@ -45,6 +45,8 @@ Block {
     property bool failed: false
     property bool stale: false
     property bool refetch: false
+    // Its one line on a strip: the label, then the temperature and the condition, or the status.
+    readonly property string line: Theme.relabel(label) + " " + (data ? degrees(data.temp) + " " + data.condition : statusText())
 
     function refresh() {
         if (!configured || !finder.has("curl")) {

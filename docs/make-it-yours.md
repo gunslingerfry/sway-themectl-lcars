@@ -11,7 +11,7 @@ Do not edit the set. Put your changes in the overlay, `~/.config/sway-themectl/`
     tokens.json              merged over the tokens of every theme
     lcars/                   laid over the lcars theme, and so over all its variants
         tokens.json          tokens for lcars and its variants only
-        modules.json         the sidebar layout
+        modules.json         the sidebar and strip layouts
         actions.json         your buttons for the Actions block
         tray.json            your tray icon rules
         assets/tray/         your own tray badge SVGs
@@ -64,6 +64,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `updates` | For the updates block: `interval`, the minutes between looks (default 60, never under 15); `upgrade`, the command its card runs in a terminal; and `check`, a command of your own in place of the Arch programs. See [The updates block](blocks.md#the-updates-block). |
 | `phone` | For the phone block: `device`, the name or id of the phone to show when several are reachable (default the first); `interval`, the seconds between its looks (default 30); `notifications`, how much of the phone's notifications the frame shows: `"list"` (the default), `"count"`, or `false`; and `rows`, how many of them the card lists (default 5). See [The phone block](blocks.md#the-phone-block). |
 | `pipelines` | For the pipelines block: `projects`, `rows`, `scope`, `host`, `interval`, `program`, and `notify`. See [The pipelines block](blocks.md#the-pipelines-block). |
+| `strip.open_after`, `strip.close_after`, `strip.marker` | How long the pointer rests on a block on a top or bottom strip before it opens, how long after it leaves before it closes, and whether the strip shows its marker. See [Blocks on the strips](blocks.md#the-tokens). |
 | `quiet.after` | How many seconds a block in an entry marked `~` must have had nothing to show before it leaves the sidebar. The default is 5. See [Blocks that go quiet](blocks.md#blocks-that-go-quiet). |
 | `pinentry.fallback` | The stock pinentry that the [passphrase card](features.md#passphrase-card) hands a request to when it cannot draw the card: a program on your `PATH` or a full path. Empty, the default, takes the first one installed. |
 | `popups.pinned_layer` | Where a pinned card sits: `top` (the default), above ordinary windows and below fullscreen ones, or `overlay`, above those too. See [Pinning a card](blocks.md#pinning-a-card). |
@@ -77,7 +78,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 
 ### The sidebar layout
 
-`modules.json` chooses which blocks each sidebar shows, and in what order. It holds a list per layout: `left` and `right` are the sidebars of the leftmost and the rightmost screen, and `away` is the single sidebar of a lone screen. A layout you leave out keeps its default.
+`modules.json` chooses which blocks each sidebar shows, and in what order. It holds a list per layout: `left` and `right` are the sidebars of the leftmost and the rightmost screen, and `away` is the single sidebar of a lone screen. A layout you leave out keeps its default. The top and bottom strips of each screen have layouts too, which start empty: see [Blocks on the strips](blocks.md#blocks-on-the-strips).
 
 ```json
 { "right": ["notify", "tray", "actions", "readout:load", "disks", "audio", "spectrum?", "cascade:counters"] }
@@ -112,6 +113,8 @@ qs ipc -c lcars call slots toggle right readout:load   # a block with an argumen
 qs ipc -c lcars call slots toggle left meters:mem      # a block in a row, where the layout has that row
 qs ipc -c lcars call slots order right notify+audio,tray,actions,disks,cascade:counters
 qs ipc -c lcars call slots fit right     # which blocks fit, and what each needs
+qs ipc -c lcars call slots order left-top meters:cpu,meters:mem  # a strip is filled with order or move; toggle only hides or shows a block already on it
+qs ipc -c lcars call slots move todo left right-top ""     # from one layout to the end of another, or before an entry's index
 ```
 
 ### Your own Actions buttons

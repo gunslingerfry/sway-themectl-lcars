@@ -48,3 +48,7 @@ rsync -a --delete --exclude DEVELOPING.md quickshell/lcars-next/ quickshell/lcar
 ```
 
 3. Quickshell reloads on file changes. If the live frame does not update, run `bin/lcars-restart.sh`.
+
+## What hangs out of a strip
+
+In `hairline`, an item inside a strip's row gets no hover and no presses below the strip's height, for a reason not yet found. So whatever hangs out of a strip, such as the whole form of a strip block, is put on the frame's root item (`Frame/Chrome.qml`) and placed over the strip from there, as `Frame/StripStack.qml` does with it.

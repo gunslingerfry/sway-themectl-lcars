@@ -17,7 +17,8 @@ import "Windows.js" as Windows
 // `windows.scope` "screen" shows only the windows on this block's screen: on sway those of the
 // workspaces on it, elsewhere those showing on it. `windows.group` true gives the windows of one
 // application on one workspace one icon, with their count, and a click goes to each in turn. The
-// rules are Windows.js's. Shown only while there is a window to show.
+// rules are Windows.js's. Shown only while there is a window to show. On a strip, as "windows", its
+// first line of icons (`lineItem`).
 Block {
     id: root
 
@@ -37,6 +38,7 @@ Block {
     }
     readonly property var active: icons.reduce((found, icon) => found ?? icon.members.map(p => windows[p]).find(w => w?.focused) ?? null, null)
     property Item hovered: null          // the icon under the pointer
+    readonly property Item lineItem: listed ? null : flow
     readonly property string caption: Windows.caption(
         hovered ? { "title": hovered.target?.title ?? "", "name": WindowList.appName(hovered.entry?.appId ?? "") } : null,
         active ? WindowList.appName(active.appId) : "",

@@ -45,6 +45,10 @@ QtObject {
     }
     // Blocks that take over moved cards when the frame settles, by kind (register()).
     property var heirs: ({})
+    // What the open card of a kind shows on each screen, by kind and screen name, as its block says
+    // (remember()), kept for a block that takes the place of that one, as when the block is pulled
+    // to another list and is made anew there. Nothing binds to it.
+    property var shownOn: ({})
 
     function register(kind, item) {
         entries = entries.filter(e => e.item !== item && alive(e.item)).concat([{
@@ -120,6 +124,20 @@ QtObject {
         if (isPinned(kind) !== on) {
             pinned = on ? pinned.concat([kind]) : pinned.filter(k => k !== kind);
         }
+    }
+
+    // Notes that the card of `kind` on the screen named `screen` shows `value`, or that none is open
+    // there for "".
+    function remember(kind, screen, value) {
+        const all = Object.assign({}, shownOn);
+        all[kind] = Object.assign({}, shownOn[kind] ?? {});
+        all[kind][screen] = value;
+        shownOn = all;
+    }
+
+    // What remember() last noted for `kind`, by screen name.
+    function remembered(kind) {
+        return shownOn[kind] ?? {};
     }
 
     // The moved card of `kind`, or null.

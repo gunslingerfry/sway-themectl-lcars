@@ -13,6 +13,7 @@ Block {
     property int count: -1
     property bool dnd: false
     property real criticalSeen: -1   // -1 until the first read, which only sets the baseline
+    readonly property string line: Theme.relabel(label) + " " + (count < 0 ? "–" : count) + (dnd ? " DND" : "")   // its one line on a strip
 
     label: "Notify"
     hoverable: true

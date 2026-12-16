@@ -27,6 +27,7 @@ Block {
     onClicked: menuOpening(null)
 
     property var rules: []
+    readonly property Item lineItem: icons     // its first line of icons, on a strip
 
     FontMetrics {
         id: labelMetrics

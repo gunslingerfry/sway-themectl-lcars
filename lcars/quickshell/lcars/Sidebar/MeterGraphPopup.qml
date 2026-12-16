@@ -7,7 +7,8 @@ import ".."
 import "History.js" as History
 import "../Frame/Rows.js" as Rows
 
-// Detail card of one metric beside the sidebar: its history graph with summary readouts, then for a
+// Detail card of one metric beside the sidebar, or below a top strip's meters and above a bottom
+// strip's: its history graph with summary readouts, then for a
 // metric whose view is "cores" the per-thread load list fed by `cores` and `coreTotal`, and for one
 // whose view is "sensors" every hwmon reading in `temps`, the speed graph of `fan` from `fanHistory`,
 // and every fan in `fans` as a list.
@@ -36,6 +37,7 @@ PanelWindow {
     property var metric
     property Item anchorItem
     property bool mirrored: false       // the meter is on the right-hand sidebar; set by place()
+    property string edge: ""            // "top" or "bottom" for a meter on that strip; set by place()
     property rect cutout: Qt.rect(0, 0, 0, 0)
     property bool pinned: false
     property int sampleSeconds: 2
@@ -118,6 +120,8 @@ PanelWindow {
 
     // Puts the card beside anchorItem, level with its top, kept on screen: to the right of the
     // sidebar row that holds it, or to its left when the meter stands on the right-hand sidebar.
+    // A meter on a strip has its card below its whole form on a top strip and above it on a
+    // bottom one, left edges aligned (Frame/Rows.js stripPop()).
     // In a conduit theme it stands off by the length of the duct that joins it to the meter, and
     // is told where the meter is. A card that has been dragged is only kept on screen; one that
     // PopupState places lies at its spot.
@@ -143,9 +147,18 @@ PanelWindow {
         const side = span.mapToItem(null, 0, 0);
         const far = side.x + span.width;
         const gap = card.piped ? reach + card.standoff : grout;
+        const all = card.bounds;        // the card with its pin's tab
+        edge = Rows.stripPop(anchorItem)?.stripEdge ?? "";
+        if (edge !== "") {
+            const y = edge === "top" ? side.y + span.height + gap : side.y - gap - cardHeight;
+            card.x = Math.max(-all.x, Math.min(near.x, (screen?.width ?? width) - all.x - all.width));
+            card.y = Math.max(-all.y, Math.min(y, (screen?.height ?? height) - all.y - all.height));
+            card.reach = Math.max(0, edge === "top" ? card.y - card.standoff - (side.y + span.height) : side.y - (card.y + cardHeight + card.standoff));
+            card.joinAt = near.x + anchorItem.width / 2 - card.x;
+            return;
+        }
         mirrored = side.x + span.width / 2 > (screen?.width ?? width) / 2;
         card.x = mirrored ? side.x - gap - cardWidth : far + gap;
-        const all = card.bounds;        // the card with its pin's tab
         card.y = Math.max(-all.y, Math.min(near.y, (screen?.height ?? height) - all.y - all.height));
         card.reach = gap - card.standoff;
         card.joinAt = near.y + anchorItem.height / 2 - card.y;
@@ -313,7 +326,7 @@ PanelWindow {
 
             width: root.cardWidth
             height: root.cardHeight
-            pipeSide: root.mirrored ? "right" : "left"
+            pipeSide: root.edge === "top" ? "top" : root.edge === "bottom" ? "bottom" : root.mirrored ? "right" : "left"
             pinned: root.pinned
             roams: true
             onDraggingChanged: {

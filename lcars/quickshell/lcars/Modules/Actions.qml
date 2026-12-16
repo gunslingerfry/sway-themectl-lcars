@@ -55,6 +55,7 @@ Block {
     // The actions whose programs were all found.
     readonly property var shown: actions.filter(action => checker.has(action.needs))
     property Item hovered: null
+    readonly property Item lineItem: buttons   // its first line of buttons, on a strip
     readonly property int iconSize: 22
     readonly property int buttonWidth: iconSize + padding
 

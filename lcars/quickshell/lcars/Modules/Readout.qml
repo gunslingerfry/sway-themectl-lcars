@@ -17,7 +17,7 @@ import ".."
 //            the command's own numbers, the block takes the warning and the urgent colour;
 //            give `crit` below `warn` for a gauge where low is bad, such as a battery.
 // `rows` is at most 12. How the command is run, and what a click or the wheel does to it, is
-// CommandFeed's.
+// CommandFeed's. On a strip it shows its label and first line, and a meter its level.
 Item {
     id: root
 
@@ -38,6 +38,19 @@ Item {
         const found = /-?\d+(?:\.\d+)?/.exec(lines[0] ?? "");
         return found ? Number(found[0]) : NaN;
     }
+    // The first line, with the meter's `unit` after a bare number.
+    readonly property string first: {
+        const text = (lines[0] ?? "--").trim();
+        return shape === "meter" && config?.unit && /^-?\d+(\.\d+)?$/.test(text) ? text + config.unit : text;
+    }
+    readonly property string line: Theme.relabel(title) + " " + first
+    readonly property real level: shape === "meter" && isFinite(reading) ? toLevel(reading) : NaN
+
+    // A press on the block as a whole, as on a strip, goes to the command as one on its shape does.
+    signal clicked()
+    signal middleClicked()
+    signal rightClicked()
+    signal wheel(int delta)
 
     // `value` as a number, or `fallback` where it is not one.
     function number(value, fallback) {
@@ -51,6 +64,10 @@ Item {
 
     implicitHeight: body.item?.implicitHeight ?? 0
     visible: available
+    onClicked: feed.fire(1)
+    onMiddleClicked: feed.fire(2)
+    onRightClicked: feed.fire(3)
+    onWheel: delta => feed.turn(delta)
 
     CommandFeed {
         id: feed
@@ -64,7 +81,7 @@ Item {
         id: body
 
         anchors.fill: parent
-        sourceComponent: root.shape === "meter" ? meter : root.shape === "line" ? line : root.shape === "list" ? list : value
+        sourceComponent: root.shape === "meter" ? meter : root.shape === "line" ? lineShape : root.shape === "list" ? list : value
     }
 
     // Every shape is a Block, and a press on any of them goes to the command.
@@ -114,7 +131,7 @@ Item {
     }
 
     Component {
-        id: line
+        id: lineShape
 
         Block {
             id: bar
@@ -141,12 +158,10 @@ Item {
         id: meter
 
         MeterCell {
-            readonly property string first: (root.lines[0] ?? "--").trim()
-
             baseFill: root.fill
             hoverable: feed.runnable
             name: root.title
-            reading: root.config?.unit && /^-?\d+(\.\d+)?$/.test(first) ? first + root.config.unit : first
+            reading: root.first
             level: isFinite(root.reading) ? root.toLevel(root.reading) : NaN     // no reading: no bar, and no alarm
             warnAt: root.toLevel(root.warn)
             critAt: root.toLevel(root.crit)

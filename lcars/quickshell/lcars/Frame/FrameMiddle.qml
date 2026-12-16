@@ -38,6 +38,9 @@ Chrome {
             Layout.fillWidth: true
             Layout.fillHeight: true
         },
+        StripStack {
+            layout: "middle-top"
+        },
         Grout { visible: modeBlock.visible },
         Mode {
             id: modeBlock
@@ -68,6 +71,9 @@ Chrome {
             fill: Theme.color("barley")
             Layout.fillWidth: true
             Layout.fillHeight: true
+        },
+        StripStack {
+            layout: "middle-bottom"
         }
     ]
 }

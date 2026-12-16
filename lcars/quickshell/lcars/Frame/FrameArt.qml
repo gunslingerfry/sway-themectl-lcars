@@ -34,6 +34,7 @@ PanelWindow {
         Region { item: root.chrome ? root.chrome.headItem : null }
         Region { item: root.chrome ? root.chrome.footItem : null }
         Region { item: root.chrome ? root.chrome.sideItem : null }
+        Region { item: root.chrome?.popped ?? null }
     }
 
     Loader {

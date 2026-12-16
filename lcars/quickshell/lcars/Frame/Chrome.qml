@@ -10,6 +10,8 @@ import ".."
 // The five painted items are exposed so the window mask can be built from them.
 // sided false leaves out the sidebar and both elbows (their items are then null), and the bars
 // run from edge to edge.
+// While a block is pulled (Frame/Pull.qml) its one line follows the pointer over this screen, the
+// strip block popped here closes, and the right button pressed here ends the pull.
 Item {
     id: root
 
@@ -33,10 +35,42 @@ Item {
     readonly property Item headItem: headRow
     readonly property Item footItem: footRow
     readonly property Item sideItem: sideCol
+    // The whole form of the one strip block open on this screen, or null (Frame/StripStack.qml).
+    // The frame's input region takes it in.
+    property Item popped: null
+    // Whether the pointer is over this frame's input region, and where, in this item's coordinates.
+    readonly property bool pointerIn: pointerWatch.hovered
+    readonly property point pointerAt: pointerWatch.point.position
 
     readonly property int grout: Theme.geometry("g")
     readonly property int barH: Theme.geometry("h")
     readonly property int sideW: sided ? Theme.geometry("W") : 0
+
+    HoverHandler {
+        id: pointerWatch
+    }
+
+    // The right button pressed anywhere on this frame during a pull ends the pull with nothing
+    // changed. Off the frame, the grip that holds the pull learns of it itself (Frame/PullGrip.qml).
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        enabled: Pull.active
+        onPressedChanged: {
+            if (pressed) {
+                Pull.cancel();
+            }
+        }
+    }
+
+    Connections {
+        target: Pull
+
+        function onActiveChanged() {
+            if (Pull.active) {
+                root.popped = null;
+            }
+        }
+    }
 
     SystemClock {
         id: clock
@@ -111,5 +145,43 @@ Item {
         width: root.sideW
         height: bottomElbow.y - root.grout - y
         spacing: 0
+    }
+
+    // The block being pulled, one line high, centred on the pointer while it is on this screen, on
+    // a plate of the ground colour one grout larger all round and ringed in the block's colour, so
+    // that it stands clear of what lies under it even where a theme draws in lines only.
+    // Its own icons are drawn only in the window that holds it, so here it shows its text.
+    Item {
+        id: held
+
+        readonly property var screen: QsWindow.window?.screen ?? null
+        readonly property point at: Qt.point(Pull.point.x - (screen?.x ?? 0), Pull.point.y - (screen?.y ?? 0))
+        readonly property color ink: Pull.block?.fill ?? Pull.tint
+
+        visible: Pull.active && Pull.block !== null && at.x >= 0 && at.y >= 0 && at.x < root.width && at.y < root.height
+        x: Math.round(at.x - width / 2)
+        y: Math.round(at.y - height / 2)
+        z: 1
+        width: Theme.geometry("W") + 2 * root.grout
+        height: root.barH + 2 * root.grout
+
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.role("bg")
+            radius: Theme.geometry("radius")
+            border.width: Math.max(1, Theme.geometry("border"))
+            border.color: held.ink
+        }
+
+        OneLine {
+            x: root.grout
+            y: root.grout
+            width: Theme.geometry("W")
+            height: root.barH
+            lineBlock: held.visible ? Pull.block : null
+            lineName: Pull.member ? Pull.member.name + (Pull.member.arg ? ":" + Pull.member.arg : "") : ""
+            lineIcons: false
+            fill: held.ink
+        }
     }
 }

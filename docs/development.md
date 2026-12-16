@@ -63,7 +63,7 @@ python3 -I -m unittest discover -s tests
 `test_render_ship.py` runs the ship drawings.
 `test_make_emoji_list.py` checks the tool that makes the emoji list, and the list the set ships.
 `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them.
-`test_rows.py` runs the notation of `modules.json` and the arithmetic of rows (`Frame/Rows.js`) with `node`, and is skipped without it.
+`test_rows.py` runs the notation of `modules.json`, the arithmetic of rows, the key that keeps a row's blocks through a change of its list, the fit, room, level, and one line of a strip, the move of a block between layouts, and how the layouts are saved and printed (`Frame/Rows.js`), and the catalog of blocks (`Frame/Blocks.js`), with `node`, and is skipped without it. It also checks that the QML calls those rules.
 `test_awake.py`, `test_countdown.py`, and `test_privacy.py` run the rules of the awake, timer, and privacy blocks the same way.
 `test_windows.py` runs those of the windows block the same way, and `test_desktop.py` where a moved card may lie across several screens (`Popups/Desktop.js`).
 `test_agent_window.py` runs, the same way, which session the agents target's `focus` names and the command that goes to its window (`Modules/AgentWindow.js`).

@@ -39,6 +39,9 @@ Chrome {
             Layout.fillWidth: true
             Layout.fillHeight: true
         },
+        StripStack {
+            layout: "away-top"
+        },
         Grout { visible: modeBlock.visible },
         Mode {
             id: modeBlock
@@ -79,6 +82,9 @@ Chrome {
             fill: Theme.color("barley")
             Layout.fillWidth: true
             Layout.fillHeight: true
+        },
+        StripStack {
+            layout: "away-bottom"
         },
         Grout {
             visible: stardate.visible
