@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -I
 """Notes what each Claude Code session is doing, for the agents block's card.
 
 Usage, in a Claude Code settings.json, as a hook for each event named below:
@@ -90,6 +90,10 @@ the runtime directory they are gone when you log out. When a session starts or e
 session's file a minute old, any file not touched for two days, and anything a write that failed
 left behind are removed.
 """
+
+# It runs inside whatever project a session is in, so it takes the system's Python, never one the
+# project or pyenv puts first, and nothing from the project's own modules.
+from __future__ import annotations
 
 import fcntl
 import json

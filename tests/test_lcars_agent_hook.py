@@ -72,6 +72,20 @@ class AgentHook(unittest.TestCase):
         return subprocess.run([sys.executable, "-I", str(HOOK), *args], input=text, capture_output=True, text=True,
                               timeout=30, env=self.env)
 
+    def test_a_projects_own_python_and_modules_do_not_reach_it(self):
+        project = self.tmp / "project"
+        project.mkdir()
+        (project / "json.py").write_text("raise RuntimeError('the project has a json of its own')\n")
+        for name in ("python", "python3"):
+            (project / name).write_text("#!/bin/sh\necho 'the wrong Python' >&2\nexit 1\n")
+            (project / name).chmod(0o755)
+        env = dict(self.env, PATH=f"{project}:{self.env['PATH']}", PYTHONPATH=str(project), PYTHONHOME=str(project))
+        event = {"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": "Make it so", "cwd": str(project)}
+        run = subprocess.run([str(HOOK)], input=json.dumps(event), capture_output=True, text=True, timeout=30,
+                             env=env, cwd=project)
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (0, "", ""))
+        self.assertEqual(json.loads((self.notes / "s1.json").read_text())["asked"], "Make it so")
+
     def event(self, name, **fields):
         return self.send({"hook_event_name": name, **fields})
 
