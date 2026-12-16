@@ -67,4 +67,6 @@ Nothing at all after you log in, though `sway-themectl apply` from a terminal wo
 
 A password you copied that shows on the clipboard page means your sway file still has the clipboard offer's old line, `exec wl-paste --watch cliphist store`, which a switch keeps as you left it: run `sway-themectl setup --off clipboard --no-apply`, then `sway-themectl setup --on clipboard`, and log in again, since sway starts the watcher only when it starts.
 
+gpg that fails with "No pinentry" after you switched to a theme of another set: your `~/.gnupg/gpg-agent.conf` names the passphrase card through `~/.config/themes/active`, where it no longer is. Name the file in the set instead, `/home/you/.config/themes/lcars/lcars/bin/lcars-pinentry`, and run `gpg-connect-agent reloadagent /bye`.
+
 A pipelines block that says `SIGN IN` means glab is not signed in to that GitLab: run `glab auth login` once in a terminal, with `--hostname` and the host for a GitLab other than gitlab.com, since the block itself never asks.

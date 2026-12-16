@@ -106,12 +106,14 @@ If that fails, end the session: `swaymsg -s "$(ls /run/user/$(id -u)/sway-ipc.*.
 To use it, add this line to `~/.gnupg/gpg-agent.conf`, with your own home directory written out in full, and then tell the agent to read its configuration again:
 
 ```
-pinentry-program /home/you/.config/themes/active/bin/lcars-pinentry
+pinentry-program /home/you/.config/themes/lcars/lcars/bin/lcars-pinentry
 ```
 
 ```sh
 gpg-connect-agent reloadagent /bye
 ```
+
+Name the file in the set, as above, and not the one under `~/.config/themes/active`. It draws the card of whichever LCARS theme is active either way, but the path through `active` is gone as soon as you switch to a theme from another set, and gpg then has nothing to ask with.
 
 To go back, delete the line and run the same command. The set never edits gpg's files and never restarts the agent. Any other program that lets you name its pinentry can name this one the same way.
 
