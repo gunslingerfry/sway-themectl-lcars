@@ -37,11 +37,12 @@ main() {
         render_one "$svg"
         echo "rendered ${svg%.svg}.png"
     done
-    if ! command -v python3 >/dev/null; then
+    local python=/usr/bin/python3       # not one that a project or pyenv puts first
+    [[ -x $python ]] || python=$(command -v python3) || {
         echo "render-wallpaper: python3 not found; no ship was drawn"
         return 0
-    fi
-    python3 -I "$here/render-ship.py" "$dir"
+    }
+    "$python" -I "$here/render-ship.py" "$dir"
 }
 
 main "$@"

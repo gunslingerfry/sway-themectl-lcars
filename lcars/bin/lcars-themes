@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """List the themes sway-themectl knows, or switch to one, for the frame's themes page.
 
 Usage: lcars-themes list

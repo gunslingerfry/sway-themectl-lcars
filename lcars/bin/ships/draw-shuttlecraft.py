@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw a Starfleet Type 6 shuttlecraft (TNG era) as an LCARS cutaway schematic SVG on stdout.
 
 Port side elevation, bow to the left, on a transparent 2000x900 canvas with no text: a flat

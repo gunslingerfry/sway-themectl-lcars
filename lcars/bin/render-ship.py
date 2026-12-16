@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Render the ship a theme hangs in its wallpaper, as ship.png in its generated/ directory.
 
 Usage: render-ship.py GENERATED_DIR

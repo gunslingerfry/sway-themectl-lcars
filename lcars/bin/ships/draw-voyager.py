@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw USS Voyager (NCC-74656, Intrepid class) as an LCARS cutaway schematic SVG.
 
 Port side elevation, bow to the left, nacelles raised to their warp position, on a

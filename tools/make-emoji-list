@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Turn Unicode's emoji-test.txt into the list the emoji page reads.
 
 Usage: tools/make-emoji-list EMOJI_TEST_TXT > lcars/emoji/emoji.tsv

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Print the state of GitLab CI pipelines, as one JSON object.
 
 Usage: lcars-pipelines [--program PROGRAM] [--host HOST] [--project PATH]... [--rows N]

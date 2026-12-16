@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Count the package updates that wait, and which of them fix a security issue, as one JSON object.
 
 Usage: lcars-updates [--interval MINUTES] [--check COMMAND] [get | check | upgrade COMMAND]

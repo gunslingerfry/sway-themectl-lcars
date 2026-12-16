@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """A pinentry that asks on a card in the theme's look.
 
 Usage: lcars-pinentry [options]

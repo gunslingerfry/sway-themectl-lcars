@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw Zefram Cochrane's Phoenix as an LCARS cutaway schematic, SVG on stdout.
 
 Dorsal plan view, nose to the left, with both warp nacelles swung out on their

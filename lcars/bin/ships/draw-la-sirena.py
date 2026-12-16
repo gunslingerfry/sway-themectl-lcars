@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw La Sirena from Star Trek: Picard as an LCARS cutaway schematic.
 
 La Sirena is a Kaplan F17 speed freighter. The drawing is a side

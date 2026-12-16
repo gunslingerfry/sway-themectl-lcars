@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Shows one notification for a Claude Code session, and waits for a click on it.
 
 Usage: lcars-agent-notify SESSION SUMMARY BODY WINDOW PIDS

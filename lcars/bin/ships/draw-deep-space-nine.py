@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw Deep Space Nine (Terok Nor, a Cardassian Nor-class station) as an SVG on stdout.
 
 An LCARS master-systems-display cutaway in flat elevation, seen edge-on: the central core with

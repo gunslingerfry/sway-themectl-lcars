@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw the USS Enterprise NCC-1701-D as an LCARS cutaway schematic SVG.
 
 A Galaxy class starship in port side elevation, bow to the left, drawn as

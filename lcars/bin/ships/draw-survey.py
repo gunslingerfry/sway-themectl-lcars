@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw a terrain survey as an SVG on stdout: contour lines over a made-up landscape, a thin
 reticle ring over one hill, and a tick scale along the bottom.
 

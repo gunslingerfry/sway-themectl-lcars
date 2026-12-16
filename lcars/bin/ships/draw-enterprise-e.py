@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw the USS Enterprise NCC-1701-E as an LCARS cutaway schematic.
 
 The Sovereign-class starship in port side elevation, bow to the left,

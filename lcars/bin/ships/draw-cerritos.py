@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw USS Cerritos (California class) as an LCARS master-systems-display cutaway, SVG on stdout.
 
 Port side elevation, bow to the left: the saucer on top, the swept pylon with its open frame, the

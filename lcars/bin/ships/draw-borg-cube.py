@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw a Borg cube as an SVG on stdout: three faces of dark machinery with green light in the gaps.
 
 Usage: draw-borg-cube.py [--line COLOR] [--accent COLOR] [--pale COLOR] [--size PX]

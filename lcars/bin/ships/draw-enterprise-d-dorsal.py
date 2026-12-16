@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Draw USS Enterprise NCC-1701-D (Galaxy class) in dorsal plan view as an SVG on stdout.
 
 The bow points left. The style is an LCARS master systems display: a translucent hull with a
