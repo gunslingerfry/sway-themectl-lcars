@@ -13,7 +13,7 @@ import "../Frame/Rows.js" as Rows
 // whose view is "sensors" every hwmon reading in `temps`, the speed graph of `fan` from `fanHistory`,
 // and every fan in `fans` as a list.
 // A full-screen transparent overlay hosts the card so that a click outside, or Escape, can close it;
-// the `cutout` rect (the gauge column, in this window's coordinates) stays clickable underneath.
+// the `cutout` rect (the rows of meters, in this window's coordinates) stays clickable underneath.
 // Wayland has no click pass-through: the overlay's input region is the whole screen minus the cutout,
 // so the click that dismisses the card is consumed and never reaches the window below.
 // The overlay takes keyboard focus on demand only: Escape closes once the card has been clicked, and
@@ -27,6 +27,11 @@ import "../Frame/Rows.js" as Rows
 // screen it lies on, fed from that block.
 // The owner drives visible and reacts to dismissed(), and feeds the lists only while it is shown.
 // metrics entries: { key, name, unit, min, max, warn, crit, view, history }; NaN warn/crit draw no rules.
+// An entry may also hold `decimals`, the places its readings show (default 0); `plotMax`, the top of
+// its graph where that is not `max`; and `tabs`, a list of entries of the same form whose `key`s
+// name them: the card then shows a row of tabs and the graph and readings of the chosen one, which
+// PopupState keeps for the frame's run, and Left and Right choose the tab beside it while the card
+// has the keyboard. `facts`, [{ label, value }] from the owner, is listed under the graph.
 PanelWindow {
     id: root
 
@@ -48,6 +53,11 @@ PanelWindow {
     property var fan: null
     property var fans: []
     property var fanHistory
+    property var facts: []
+    readonly property var tabs: metric?.tabs ?? []
+    readonly property int tabIndex: Math.max(0, tabs.findIndex(t => t.key === PopupState.tab(kind, metric?.key ?? "")))
+    readonly property var series: tabs.length > 0 ? tabs[tabIndex] : metric     // what the graph and readings show
+    readonly property bool withFacts: facts.length > 0 && !withCores && !withSensors
     readonly property int displaySeconds: 30
     readonly property int grout: Theme.geometry("g")
     readonly property int cardWidth: 420
@@ -65,6 +75,7 @@ PanelWindow {
     readonly property int bodyHeight: withCores ? graphHeight + grout + coreList.implicitHeight
         : withFan ? fanListY + fanList.implicitHeight - bodyY
         : withSensors ? sensorsY + sensorList.implicitHeight - bodyY
+        : withFacts ? graphHeight + 2 * grout + factList.implicitHeight
         : graphHeight
     readonly property int cardHeight: 4 * grout + bodyY + bodyHeight
     readonly property int bracketWidth: card.bracketWidth
@@ -77,6 +88,15 @@ PanelWindow {
 
     signal dismissed()
     signal pinToggled()
+
+    // Chooses the tab `step` places from the chosen one, if there is one there.
+    function stepTab(step) {
+        const next = tabIndex + step;
+        if (next >= 0 && next < tabs.length) {
+            PopupState.chooseTab(kind, metric.key, tabs[next].key);
+            keepOpen();
+        }
+    }
 
     function keepOpen() {
         if (!pinned) {
@@ -111,7 +131,7 @@ PanelWindow {
         if (!visible) {
             return;
         }
-        summary = History.summarize(metric.history.values);
+        summary = History.summarize(series.history.values);
         graph.refresh();
         if (withFan) {
             fanGraph.refresh();
@@ -272,6 +292,7 @@ PanelWindow {
         keepOpen();
         refresh();
     }
+    onSeriesChanged: refresh()
 
     // Which metric a moved card shows, for a meters block that takes it over (Modules/Meters.qml).
     Shared {
@@ -283,7 +304,7 @@ PanelWindow {
     }
 
     Connections {
-        target: root.metric.history
+        target: root.series.history
         function onRevisionChanged() {
             root.refresh();
         }
@@ -311,6 +332,8 @@ PanelWindow {
                 root.dismissed();
             }
         }
+        Keys.onLeftPressed: root.stepTab(-1)
+        Keys.onRightPressed: root.stepTab(1)
 
         MouseArea {
             anchors.fill: parent
@@ -364,20 +387,39 @@ PanelWindow {
                     }
                 }
 
+                MetricTabs {
+                    visible: root.tabs.length > 0
+                    anchors.right: parent.right
+                    tabs: root.tabs
+                    current: root.tabIndex
+                    tabHeight: root.pillHeight
+                    textSize: root.textSize
+                    onChosen: index => root.stepTab(index - root.tabIndex)
+                }
+
                 MeterGraph {
                     id: graph
 
                     y: root.bodyY
                     width: parent.width - root.readoutWidth - root.grout
                     height: root.graphHeight
-                    values: root.metric.history.values
-                    capacity: root.metric.history.capacity
+                    values: root.series.history.values
+                    capacity: root.series.history.capacity
                     sampleSeconds: root.sampleSeconds
-                    lo: root.metric.min
-                    hi: root.metric.max
-                    warn: root.metric.warn
-                    crit: root.metric.crit
-                    unit: root.metric.unit
+                    lo: root.series.min
+                    hi: root.series.plotMax ?? root.series.max
+                    warn: root.series.warn
+                    crit: root.series.crit
+                    unit: root.series.unit
+                }
+
+                FactList {
+                    id: factList
+
+                    visible: root.withFacts
+                    y: root.bodyY + root.graphHeight + 2 * root.grout
+                    width: parent.width
+                    facts: root.facts
                 }
 
                 CoreList {
@@ -395,7 +437,8 @@ PanelWindow {
                     anchors.right: parent.right
                     width: root.readoutWidth
                     summary: root.summary
-                    unit: root.metric.unit
+                    unit: root.series.unit
+                    decimals: root.series.decimals ?? 0
                 }
 
                 SensorList {

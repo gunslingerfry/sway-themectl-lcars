@@ -334,6 +334,24 @@ function span(item) {
     return item;
 }
 
+// The stretch { y, height } of a column that `box` and the boxes of `others` ([{ y, height }])
+// standing together with it take up: each no more than `gap` from the stretch so far.
+function stretch(box, others, gap) {
+    let top = box.y;
+    let bottom = box.y + box.height;
+    let left = others.slice();
+    for (let grown = true; grown;) {
+        const near = left.filter(b => b.y <= bottom + gap && b.y + b.height >= top - gap);
+        left = left.filter(b => near.indexOf(b) < 0);
+        near.forEach(b => {
+            top = Math.min(top, b.y);
+            bottom = Math.max(bottom, b.y + b.height);
+        });
+        grown = near.length > 0;
+    }
+    return { "y": top, "height": bottom - top };
+}
+
 // The whole form of a strip block that holds `item`, or `item` itself if it is one: an item whose
 // `stripEdge` is "top" or "bottom", the strip it stands on (Frame/StripStack.qml). Null elsewhere.
 function stripPop(item) {
@@ -374,10 +392,19 @@ function screenStrips(layout) {
     return [screen + "-top", screen + "-bottom"];
 }
 
+// Arguments by block name that the block with no argument does not show: `meters` shows CPU,
+// MEM, and TEMP, and only `meters:gpu` and `meters:load` show those two.
+const namedOnly = { "meters": ["gpu", "load"] };
+
 // Whether the members `a` and `b` are the same block on one screen: the same name, and the same
-// argument or none on one of them, as `meters` holds `meters:cpu`.
+// argument or none on one of them, as `meters` holds `meters:cpu`, unless the argument names
+// what the block shows only when named (namedOnly).
 function same(a, b) {
-    return a.name === b.name && (a.arg === b.arg || a.arg === "" || b.arg === "");
+    if (a.name !== b.name) {
+        return false;
+    }
+    const apart = Object.prototype.hasOwnProperty.call(namedOnly, a.name) ? namedOnly[a.name] : [];
+    return a.arg === b.arg || (a.arg === "" && apart.indexOf(b.arg) < 0) || (b.arg === "" && apart.indexOf(a.arg) < 0);
 }
 
 // A strip's list as entries of one block each: a row is taken as its blocks one after the other.

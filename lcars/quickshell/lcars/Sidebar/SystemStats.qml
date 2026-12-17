@@ -6,12 +6,14 @@ import Quickshell.Io
 import ".."
 import "CoreUsage.js" as CoreUsage
 import "Sensors.js" as Sensors
+import "GpuLoad.js" as GpuLoad
 
 // Polled host readings, shared by every consumer. cpu, mem and disk are percentages; temp is degrees C;
 // cores is the busy percentage of each CPU thread, empty until the second sample; temps and fans are
 // every hwmon sensor as { label, value } (degrees C) and { label, value, max } (rpm), named by the
 // `sensors` token (see Sensors.js). load is the one-minute load average and threads the CPU thread
-// count, for anything that should follow effort without flicker.
+// count, for anything that should follow effort without flicker; load5 and load15 are the five and
+// fifteen minute averages. threads is 1 until the first sample, which sets threadsKnown.
 // temp comes from k10temp (AMD) or coretemp (Intel); tempMissing turns true when neither is there.
 // Everything is read on a 2 s tick except the disk, which changes slowly (30 s).
 Singleton {
@@ -19,7 +21,10 @@ Singleton {
 
     property real cpu: 0
     property real load: 0
+    property real load5: 0
+    property real load15: 0
     property int threads: 1
+    readonly property bool threadsKnown: (lastCpu?.length ?? 0) > 1
     property real mem: 0
     property real temp: 0
     property real disk: 0
@@ -37,8 +42,8 @@ Singleton {
             const busy = CoreUsage.busy(lastCpu, sample);
             cpu = busy[0];
             cores = busy.slice(1);
-            threads = Math.max(1, cores.length);
         }
+        threads = Math.max(1, sample.length - 1);
         lastCpu = sample;
     }
 
@@ -94,7 +99,12 @@ Singleton {
         id: loadavg
 
         path: "/proc/loadavg"
-        onLoaded: root.load = parseFloat(text()) || 0
+        onLoaded: {
+            const loads = GpuLoad.loads(text());
+            root.load = loads[0] || 0;
+            root.load5 = loads[1] || 0;
+            root.load15 = loads[2] || 0;
+        }
     }
 
     FileView {

@@ -55,6 +55,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `timer.minutes` | The length a click on the timer block starts, in minutes. The default is 25. See [The timer block](blocks.md#the-timer-block). |
 | `backlight` | For the backlight block: `step`, the per cent a notch of the wheel moves it (default 5), and `floor`, the per cent it never goes below (default 1). See [The backlight block](blocks.md#the-backlight-block). |
 | `sensors` | Names for the temperature and fan sensors on your machine. See [The sensor tables](#the-sensor-tables). |
+| `load` | For the load meter, `meters:load`, in multiples of the CPU threads: `warn`, where its warning colour starts (default 1), and `critical`, where its urgent colour starts and the top of its bar (default 2). See [The GPU and load meters](blocks.md#the-gpu-and-load-meters). |
 | `cursor` | `theme` and `size` of the mouse cursor. They reach your sway configuration as `$my_cursor` and `$my_cursor_size`, and the GTK settings files. The defaults are `default` and 24. |
 | `terminal.float` | The command that `$term-float` holds. The default is `foot`. |
 | `recording.audio` | The sound a screen recording takes: `none` (the default), `mic`, `playing`, or `both`. See [Sound in a recording](features.md#launcher-menus-screenshots-and-recording). |

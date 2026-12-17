@@ -195,6 +195,7 @@ Scope {
             fans: source?.fans ?? []
             fan: source?.fan ?? null
             fanHistory: source?.fanHistory
+            facts: source?.facts ?? []
             sampleSeconds: source?.sampleSeconds ?? 2
             visible: true
             pinned: PopupState.isPinned("meters")

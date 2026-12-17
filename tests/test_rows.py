@@ -156,6 +156,17 @@ class Rows(unittest.TestCase):
                          [{"list": [], "error": ""}, {"list": [], "error": ""}, {"list": [], "error": "empty list"},
                           {"list": [], "error": "empty list"}])
 
+    def test_a_stretch_takes_in_the_boxes_that_stand_together(self):
+        box = {"y": 100, "height": 50}
+        at = lambda y, height=50: {"y": y, "height": height}
+        self.assertEqual(self.calls(["stretch", box, [], 8],
+                                    ["stretch", box, [at(158)], 8],
+                                    ["stretch", box, [at(159)], 8],
+                                    ["stretch", box, [at(42), at(-16)], 8],
+                                    ["stretch", box, [at(274), at(158), at(216)], 8],
+                                    ["stretch", box, [at(300), at(100)], 8]),
+                         [box, at(100, 108), box, at(-16, 166), at(100, 224), box])
+
     def test_split_shares_whole_pixels_and_the_last_takes_the_rest(self):
         self.assertEqual(self.call("split", 192, 6, [True, True]), [{"x": 0, "width": 93}, {"x": 99, "width": 93}])
         self.assertEqual(self.call("split", 193, 6, [True, True]), [{"x": 0, "width": 93}, {"x": 99, "width": 94}])
@@ -243,6 +254,17 @@ class Rows(unittest.TestCase):
                                     ["same", block("todo", hidden=True), block("todo", optional=True)],
                                     ["same", block("net"), block("tray")]),
                          [True, False, True, False])
+
+    def test_a_bare_meters_block_does_not_hold_the_meters_shown_only_when_named(self):
+        result = self.call("strip", ["meters:gpu", "meters:load", "meters:mem"], ["meters"], [])
+        self.assertEqual(result["entries"], [{"members": [block("meters", arg="gpu")]},
+                                             {"members": [block("meters", arg="load")]}])
+        self.assertEqual([out["name"] for out in result["out"]], ["meters:mem"])
+        self.assertEqual(self.calls(["same", block("meters"), block("meters", arg="gpu")],
+                                    ["same", block("meters", arg="load"), block("meters")],
+                                    ["same", block("meters", arg="gpu"), block("meters", arg="gpu")],
+                                    ["same", block("readout"), block("readout", arg="gpu")]),
+                         [False, False, True, True])
 
     def test_a_block_not_made_for_a_strip_is_left_out(self):
         result = self.call("strip", ["spectrum?", "cascade:procs", "notify"], ["notify"], ["spectrum", "cascade"])

@@ -1,8 +1,11 @@
 import Quickshell
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Io
 import "../Sidebar"
 import "../Sidebar/Sensors.js" as Sensors
+import "../Sidebar/GpuLoad.js" as GpuLoad
+import "Format.js" as Format
 import "../Popups"
 import ".."
 import "../Frame/Rows.js" as Rows
@@ -10,6 +13,13 @@ import "../Frame/Rows.js" as Rows
 // CPU, MEM and TEMP gauges stacked as three cells; clicking one opens its card: the 10-minute history
 // graph, then for CPU the per-thread load list and for TEMP every sensor plus the fan speed graph.
 // TEMP is left out on a machine without a CPU temperature sensor that SystemStats knows.
+// Two more are shown only when named: GPU, the busy percentage of the card GpuStats reads, whose
+// card has a tab each for usage, temperature, and memory, and which is not `available` without
+// such a card; and LOAD, the one-minute load average with the uptime in short, on a scale up to the
+// `load.critical` token times the CPU threads, coloured by the five-minute average past `load.warn`
+// and `load.critical` times the threads, whose card lists the averages, the threads, and the uptime.
+// Every history of a block's metrics fills from its start, the GPU's while GpuStats is read, which
+// is while the GPU cell or its card shows.
 // The card can be pinned (PopupState kind "meters"): it then stays open, a click on another cell
 // switches its metric, and a click on the cell of the metric it shows closes and unpins it.
 // fill colours the first cell; the rest continue down the sidebar rotation.
@@ -23,13 +33,25 @@ Item {
     id: root
 
     property color fill
-    property string only    // "cpu", "mem", or "temp"; empty for all three
+    property string only    // "cpu", "mem", "temp", "gpu", or "load"; empty for the first three
     property string shownKey
     readonly property var screen: QsWindow.window?.screen ?? null
     readonly property real tempMax: 100     // top of the TEMP gauge and graph
+    readonly property real tempWarn: 85
+    readonly property real tempCrit: 95
     readonly property int sampleMs: 2000
-    readonly property var metrics: allMetrics.filter(m => (m.key !== "temp" || !SystemStats.tempMissing) && (only === "" || m.key === only))
+    readonly property var metrics: allMetrics.filter(m => (m.key !== "temp" || !SystemStats.tempMissing) && (m.key !== "gpu" || GpuStats.dir !== "")
+        && (only === "" || m.key === only))
     readonly property bool available: metrics.length > 0
+    readonly property bool withGpu: only === "gpu"
+    readonly property bool withLoad: only === "load"
+    // Whether the GPU is read for this block: while its cell or its card shows.
+    readonly property bool wantsGpu: withGpu && metrics.length > 0 && (visible || popup.isOpen)
+    // Whether the uptime is read for this block: while its cell or its card shows.
+    readonly property bool showsLoad: withLoad && (visible || popup.isOpen)
+    readonly property var gpuTemp: withGpu ? GpuLoad.tempRules(GpuStats.tempLimit, tempWarn, tempCrit, tempMax) : null
+    readonly property var loadScale: withLoad ? GpuLoad.loadScale(SystemStats.threadsKnown ? SystemStats.threads : 0, Theme.lookup("load", "warn", null), Theme.lookup("load", "critical", null)) : null
+    property real uptime: NaN
     readonly property var allMetrics: [
         {
             "key": "cpu",
@@ -59,27 +81,118 @@ Item {
             "unit": "°C",
             "min": 20,
             "max": root.tempMax,
-            "warn": 85,
-            "crit": 95,
+            "warn": root.tempWarn,
+            "crit": root.tempCrit,
             "view": "sensors",
             "history": tempHistory
         }
-    ]
-    readonly property var shownMetric: metrics.find(m => m.key === shownKey) ?? metrics[0]
-    readonly property string line: metrics.map(m => Theme.relabel(m.name) + " " + Math.round(SystemStats[m.key]) + m.unit).join("  ")
-    readonly property real level: metrics.length === 1 ? 100 * SystemStats[metrics[0].key] / metrics[0].max : NaN
+    ].concat(withGpu ? [gpuMetric] : [], withLoad ? [loadMetric] : [])
+    readonly property var gpuMetric: !withGpu ? null : {
+        "key": "gpu",
+        "name": "GPU",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "warn": NaN,                        // as for the CPU
+        "crit": NaN,
+        "view": "graph",
+        "history": gpuHistory,
+        "tabs": [
+            {
+                "key": "usage",
+                "name": "USAGE",
+                "unit": "%",
+                "min": 0,
+                "max": 100,
+                "warn": NaN,
+                "crit": NaN,
+                "history": gpuHistory
+            },
+            {
+                "key": "temp",
+                "name": "TEMP",
+                "unit": "°C",
+                "min": 20,
+                "max": root.gpuTemp.max,
+                "warn": root.gpuTemp.warn,
+                "crit": root.gpuTemp.crit,
+                "history": gpuTempHistory
+            },
+            {
+                "key": "memory",
+                "name": "MEMORY",
+                "unit": " GiB",
+                "decimals": 1,
+                "min": 0,
+                "max": isFinite(GpuStats.memTotal) ? GpuLoad.gib(GpuStats.memTotal) : 1,
+                "warn": NaN,
+                "crit": NaN,
+                "history": gpuMemHistory
+            }
+        ]
+    }
+    readonly property var loadMetric: !withLoad ? null : {
+        "key": "load",
+        "name": "LOAD",
+        "unit": "",
+        "decimals": 1,
+        "min": 0,
+        "max": root.loadScale.max,
+        "plotMax": 1.25 * root.loadScale.max,     // above the critical rule, so that it shows
+        "warn": root.loadScale.warn,
+        "crit": root.loadScale.crit,
+        "alarm": "load5",
+        "view": "graph",
+        "history": loadHistory
+    }
+    // A block with no metric to show, such as "gpu" before its card is found, still hands its card one,
+    // which it never opens.
+    readonly property var shownMetric: metrics.find(m => m.key === shownKey) ?? metrics[0] ?? allMetrics.find(m => m.key === only) ?? allMetrics[0]
+    readonly property string line: metrics.map(m => Theme.relabel(m.name) + " " + GpuLoad.reading(valueOf(m.key), m.decimals ?? 0, m.unit)).join("  ")
+    readonly property real level: metrics.length === 1 ? GpuLoad.level(valueOf(metrics[0].key), metrics[0].max) : NaN
+    // What the card lists under its graph, for the metric it shows.
+    readonly property var facts: {
+        if (shownKey === "load") {
+            return [
+                { "label": "1 MIN", "value": SystemStats.load.toFixed(2) },
+                { "label": "THREADS", "value": SystemStats.threadsKnown ? String(SystemStats.threads) : "--" },
+                { "label": "5 MIN", "value": SystemStats.load5.toFixed(2) },
+                { "label": "UP", "value": Format.formatUptime(uptime) },
+                { "label": "15 MIN", "value": SystemStats.load15.toFixed(2) },
+                { "label": "SINCE", "value": isFinite(uptime) ? Qt.formatDateTime(new Date(Date.now() - 1000 * uptime), "yyyy-MM-dd HH:mm") : "--" }
+            ];
+        }
+        if (shownKey === "gpu") {
+            return [
+                { "label": "MEMORY", "value": GpuLoad.reading(GpuLoad.gib(GpuStats.memUsed), 1, "") + " / " + GpuLoad.reading(GpuLoad.gib(GpuStats.memTotal), 1, " GiB") },
+                { "label": "TEMP RULES", "value": Math.round(gpuTemp.warn) + " / " + Math.round(gpuTemp.crit) + "°C" }
+            ];
+        }
+        return [];
+    }
 
     signal clicked()
+
+    // The reading of the metric or average named `key`.
+    function valueOf(key) {
+        return key === "gpu" ? GpuStats.busy : SystemStats[key];
+    }
     readonly property var graphCard: popup      // its card, which another screen's copy of a moved card reads
 
     function show(key) {
         const index = metrics.findIndex(m => m.key === key);
         if (index >= 0) {
-            // The cells beside this block in its row stay clickable too.
+            // The cells beside this block in its row stay clickable too, and in a sidebar the rows
+            // of meters that stand together with it.
             const origin = mapToItem(null, 0, 0);
             const span = Rows.span(root);
             const side = span.mapToItem(null, 0, 0);
-            popup.cutout = Qt.rect(side.x, origin.y, span.width, height);
+            const listed = block => block !== root && block.visible && block.screen === root.screen && Rows.stripPop(block) === null;
+            const near = Rows.stripPop(root) !== null ? [] : PopupState.blocks("meters").filter(listed)
+                .filter(block => Rows.span(block).mapToItem(null, 0, 0).x === side.x)
+                .map(block => ({ "y": block.mapToItem(null, 0, 0).y, "height": block.height }));
+            const open = Rows.stretch({ "y": origin.y, "height": height }, near, 2 * Theme.geometry("g"));
+            popup.cutout = Qt.rect(side.x, open.y, span.width, open.height);
             popup.anchorItem = cells.itemAt(index);
             shownKey = key;
             PopupState.blocks("meters").filter(block => block !== root && block.screen === root.screen).forEach(block => block.hide());
@@ -142,6 +255,30 @@ Item {
         id: fanHistory
     }
 
+    HistoryBuffer {
+        id: gpuHistory
+    }
+
+    HistoryBuffer {
+        id: gpuTempHistory
+    }
+
+    HistoryBuffer {
+        id: gpuMemHistory
+    }
+
+    HistoryBuffer {
+        id: loadHistory
+    }
+
+    onWantsGpuChanged: GpuStats.hold(root, wantsGpu)
+    onShowsLoadChanged: {
+        if (showsLoad) {
+            uptimeFile.reload();
+        }
+    }
+
+    // A reading not yet taken is not added, so a history holds numbers only.
     Timer {
         interval: root.sampleMs
         running: true
@@ -154,7 +291,31 @@ Item {
             if (graphed) {
                 fanHistory.push(graphed.value);
             }
+            if (root.wantsGpu) {
+                if (isFinite(GpuStats.busy)) {
+                    gpuHistory.push(GpuStats.busy);
+                }
+                if (isFinite(GpuStats.temp)) {
+                    gpuTempHistory.push(GpuStats.temp);
+                }
+                if (isFinite(GpuStats.memUsed)) {
+                    gpuMemHistory.push(GpuLoad.gib(GpuStats.memUsed));
+                }
+            }
+            if (root.withLoad) {
+                loadHistory.push(SystemStats.load);
+                if (root.showsLoad) {
+                    uptimeFile.reload();
+                }
+            }
         }
+    }
+
+    FileView {
+        id: uptimeFile
+
+        path: root.withLoad ? "/proc/uptime" : ""
+        onLoaded: root.uptime = GpuLoad.uptime(text())
     }
 
     ColumnLayout {
@@ -172,7 +333,7 @@ Item {
             MeterCell {
                 required property var modelData
                 required property int index
-                readonly property real value: SystemStats[modelData.key]
+                readonly property real value: root.valueOf(modelData.key)
 
                 function toLevel(reading) {
                     return 100 * reading / modelData.max;
@@ -180,10 +341,12 @@ Item {
 
                 name: modelData.name
                 baseFill: index === 0 ? root.fill : Surge.sideColor(index)
-                level: toLevel(value)
+                level: GpuLoad.level(value, modelData.max)
+                alarmLevel: modelData.alarm ? toLevel(root.valueOf(modelData.alarm)) : level
                 warnAt: toLevel(modelData.warn)
                 critAt: toLevel(modelData.crit)
-                reading: Math.round(value) + modelData.unit
+                reading: GpuLoad.reading(value, modelData.decimals ?? 0, modelData.unit)
+                note: modelData.key === "load" ? GpuLoad.upShort(root.uptime) : ""
                 hoverable: true
                 cracked: index === 0          // conduit themes: the first gauge's screen is always broken
                 Layout.fillWidth: true
@@ -208,6 +371,7 @@ Item {
         fans: isOpen ? SystemStats.fans : []
         fan: Sensors.graphed(SystemStats.fans)
         fanHistory: fanHistory
+        facts: isOpen ? root.facts : []
         sampleSeconds: root.sampleMs / 1000
         visible: isOpen && (PopupState.spot("meters") === null || PopupState.origin("meters") === root && PopupState.showsOn("meters", root.screen))
         pinned: PopupState.isPinned("meters")
@@ -222,6 +386,12 @@ Item {
     // of the pin is left on any screen, the card of another.
     Component.onCompleted: {
         PopupState.register("meters", root);
+        if (showsLoad) {
+            uptimeFile.reload();
+        }
+        if (wantsGpu) {
+            GpuStats.hold(root, true);
+        }
         if (PopupState.spot("meters") !== null || PopupState.isPinned("meters")) {
             takeOver.start();
         }
@@ -235,9 +405,11 @@ Item {
         }
     }
 
-    // Opens the moved card once the block this one replaces has gone and it has been handed here;
-    // or a pinned card that no block shows any more, on the newest block that has its metric, on
-    // the card's screen or, when no card of the pin shows on any screen, on any.
+    // Opens the moved card once the block this one replaces has gone and it has been handed here, or
+    // once its block has gone with none made to replace it and this is the newest block that has its
+    // metric (else the newest), which then takes it over; or a pinned card that no block shows any
+    // more, on the newest block that has its metric, on the card's screen or, when no card of the pin
+    // shows on any screen, on any.
     Timer {
         id: takeOver
 
@@ -246,9 +418,17 @@ Item {
             if (root.shownKey !== "") {
                 return;
             }
-            if (PopupState.spot("meters") !== null) {
-                if (PopupState.spot("meters").block === root) {
-                    root.show(PopupState.view("meters", "metric") ?? root.metrics[0]?.key ?? "");
+            const spot = PopupState.spot("meters");
+            if (spot !== null) {
+                const shared = PopupState.view("meters", "metric");
+                const all = PopupState.blocks("meters");
+                const orphan = !PopupState.alive(spot.block) && (all.find(block => block.metrics.some(m => m.key === shared)) ?? all[0]) === root;
+                if (spot.block === root || orphan) {
+                    if (orphan) {
+                        PopupState.register("meters", root);     // hands the card here
+                    }
+                    // The metric the card showed, or this block's first when it has not that one.
+                    root.show(root.metrics.some(m => m.key === shared) ? shared : root.metrics[0]?.key ?? "");
                 }
                 return;
             }

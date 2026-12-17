@@ -49,6 +49,9 @@ QtObject {
     // (remember()), kept for a block that takes the place of that one, as when the block is pulled
     // to another list and is made anew there. Nothing binds to it.
     property var shownOn: ({})
+    // The tab chosen on a card with tabs, by kind and the key of what the card shows, kept for as
+    // long as the frame runs, whichever screen or block shows the card (tab(), chooseTab()).
+    property var tabs: ({})
 
     function register(kind, item) {
         entries = entries.filter(e => e.item !== item && alive(e.item)).concat([{
@@ -138,6 +141,17 @@ QtObject {
     // What remember() last noted for `kind`, by screen name.
     function remembered(kind) {
         return shownOn[kind] ?? {};
+    }
+
+    // The key of the tab chosen on the card of `kind` that shows `key`, or "" for none chosen yet.
+    function tab(kind, key) {
+        return tabs[kind + ":" + key] ?? "";
+    }
+
+    function chooseTab(kind, key, value) {
+        const next = Object.assign({}, tabs);
+        next[kind + ":" + key] = value;
+        tabs = next;
     }
 
     // The moved card of `kind`, or null.

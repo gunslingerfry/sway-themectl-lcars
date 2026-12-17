@@ -1,12 +1,13 @@
 import QtQuick
 import ".."
 
-// Label and value rows for a series summary (current, min, max, avg).
+// Label and value rows for a series summary (current, min, max, avg), with `decimals` places.
 Column {
     id: root
 
     property var summary: ({})
     property string unit
+    property int decimals: 0
     readonly property var rows: [
         {
             "label": "now",
@@ -52,7 +53,7 @@ Column {
                 id: valueText
 
                 anchors.right: parent.right
-                text: Math.round(root.summary[parent.modelData.key] ?? 0) + root.unit
+                text: (root.decimals > 0 ? (root.summary[parent.modelData.key] ?? 0).toFixed(root.decimals) : Math.round(root.summary[parent.modelData.key] ?? 0)) + root.unit
                 color: Theme.color("almond")
                 font.family: Theme.displayFamily
                 font.hintingPreference: Font.PreferFullHinting

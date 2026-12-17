@@ -7,8 +7,10 @@ import ".."
 // centred on it. A cell too short for a ring shows a tick bar along
 // its top instead. level is 0..100, or NaN for no reading: an empty ring that raises no alarm.
 // The block turns warning past warnAt and urgent past critAt: above them while `rising`, below
-// them otherwise, for a gauge where low is bad. In a narrow cell, as in a sidebar row, the ring
-// shrinks to leave a reading of 100 its full size.
+// them otherwise, for a gauge where low is bad. alarmLevel is what they are measured against: the
+// level unless the owner gives another, and it is not held to 0..100. In a narrow cell, as in a
+// sidebar row, the ring shrinks to leave a reading of 100 its full size. `note` is a second,
+// smaller line under the reading, shown where the ring leaves it room.
 // Keeps the members of lcars/Sidebar/MeterCell.qml; its implicit height grows to `hairline.ring`.
 Block {
     id: root
@@ -17,6 +19,8 @@ Block {
     property string name
     property string reading
     property real level: 0
+    property real alarmLevel: level
+    property string note
     property real warnAt: 70
     property real critAt: 90
     property bool rising: true
@@ -34,8 +38,8 @@ Block {
 
     label: Theme.relabel(name)
     // A NaN threshold never trips, and a NaN level trips none.
-    fill: (rising ? level > critAt : level < critAt) ? Theme.role("urgent")
-        : (rising ? level > warnAt : level < warnAt) ? Theme.role("warning") : baseFill
+    fill: (rising ? alarmLevel > critAt : alarmLevel < critAt) ? Theme.role("urgent")
+        : (rising ? alarmLevel > warnAt : alarmLevel < warnAt) ? Theme.role("warning") : baseFill
     // At least the base's height, and tall enough for the theme's ring.
     implicitHeight: Math.max(2 * padding + meterHeight + labelMetrics.height, 2 * padding + Theme.lookup("hairline", "ring", 54))
 
@@ -56,6 +60,7 @@ Block {
         readonly property int ring: most > root.width - 3 * root.padding - root.labelItem.width
             ? Math.min(most, Math.floor(root.height - 2 * root.padding - root.labelHeight)) : most
         readonly property bool fits: ring >= 24
+        readonly property bool noted: fits && root.note !== "" && reading.height + noteText.implicitHeight <= ring
 
         anchors.fill: parent
 
@@ -73,10 +78,12 @@ Block {
         }
 
         Text {
+            id: reading
+
             visible: gauge.fits
             x: root.mirrored ? root.padding : gauge.ring + 2 * root.padding
             width: parent.width - gauge.ring - 3 * root.padding
-            y: root.padding + (gauge.ring - height) / 2
+            y: root.padding + (gauge.ring - height - (gauge.noted ? noteText.implicitHeight : 0)) / 2
             text: root.reading
             textFormat: Text.PlainText
             horizontalAlignment: root.mirrored ? Text.AlignRight : Text.AlignLeft
@@ -85,6 +92,23 @@ Block {
             font.pixelSize: Theme.lookup("hairline", "reading_size", 22)
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 12
+            elide: Text.ElideRight
+        }
+
+        Text {
+            id: noteText
+
+            visible: gauge.noted
+            x: reading.x
+            y: reading.y + reading.height
+            width: reading.width
+            text: root.note
+            textFormat: Text.PlainText
+            horizontalAlignment: reading.horizontalAlignment
+            color: Theme.role("text_dim")
+            font.family: Theme.lookup("hairline", "label_font", Theme.displayFamily)
+            font.pixelSize: Math.max(9, Math.round(Theme.lookup("hairline", "reading_size", 22) * 0.5))
+            font.capitalization: Font.AllUppercase
             elide: Text.ElideRight
         }
 
@@ -98,6 +122,7 @@ Block {
 
             sourceComponent: SegmentMeter {
                 fraction: root.fraction
+                alarm: root.alarmLevel / 100
                 warnAt: root.warnAt / 100
                 critAt: root.critAt / 100
                 rising: root.rising

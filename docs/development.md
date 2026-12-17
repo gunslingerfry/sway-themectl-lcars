@@ -65,6 +65,7 @@ python3 -I -m unittest discover -s tests
 `test_shared_copies.py` checks that the login screen's copies of the lock screen's files match them.
 `test_rows.py` runs the notation of `modules.json`, the arithmetic of rows, the key that keeps a row's blocks through a change of its list, the fit, room, level, and one line of a strip, the move of a block between layouts, and how the layouts are saved and printed (`Frame/Rows.js`), and the catalog of blocks (`Frame/Blocks.js`), with `node`, and is skipped without it. It also checks that the QML calls those rules.
 `test_awake.py`, `test_countdown.py`, and `test_privacy.py` run the rules of the awake, timer, and privacy blocks the same way.
+`test_gpu_load.py` runs the rules of the GPU and load meters the same way: which card is read, when it sleeps, the mean of its samples, the temperature rules, and the load's scale and uptime (`Sidebar/GpuLoad.js`).
 `test_windows.py` runs those of the windows block the same way, and `test_desktop.py` where a moved card may lie across several screens (`Popups/Desktop.js`).
 `test_agent_window.py` runs, the same way, which session the agents target's `focus` names and the command that goes to its window (`Modules/AgentWindow.js`).
 `test_agent_dirs.py` runs, the same way, what the agents block calls a configuration directory (`Modules/AgentDirs.js`).

@@ -8,7 +8,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 
 | Block | Shows |
 |---|---|
-| `meters` | CPU, memory, and temperature meters. A temperature that cannot be read is left out. Click one for its graph. `meters:cpu`, `meters:mem`, or `meters:temp` shows that one meter. |
+| `meters` | CPU, memory, and temperature meters. A temperature that cannot be read is left out. Click one for its graph. `meters:cpu`, `meters:mem`, or `meters:temp` shows that one meter. Two more are shown only when named: `meters:gpu`, the GPU's use, and `meters:load`, the load average and the uptime; see [The GPU and load meters](#the-gpu-and-load-meters). |
 | `net` | Network traffic. |
 | `weather` | The weather block. Click it for the next 24 hours. Hidden without `curl`. |
 | `disks` | Mounted filesystems and their use. Click to switch between percent and size. |
@@ -122,7 +122,7 @@ The blocks stand at the end of the strip that is away from its title, or from th
 
 A block is left out of a strip, and the log says so once (`qs log -c lcars`), in two cases:
 
-- The same screen's sidebar lists it too: it stays in the sidebar. A block counts as listed when the sidebar names it with the same argument, or when either of the two has none, so `meters` in the sidebar holds `meters:cpu` on the strip, while `readout:load` and `readout:temp` are two blocks.
+- The same screen's sidebar lists it too: it stays in the sidebar. A block counts as listed when the sidebar names it with the same argument, or when either of the two has none, so `meters` in the sidebar holds `meters:cpu` on the strip, while `readout:load` and `readout:temp` are two blocks. `meters` does not hold `meters:gpu` or `meters:load`, which it does not show.
 - It is not made for a strip. These are `spectrum` and `cascade`.
 
 ### A full strip
@@ -139,7 +139,7 @@ What a block shows on its piece of the strip:
 
 | Block | One line |
 |---|---|
-| `meters:cpu`, `meters:mem`, `meters:temp`, `battery`, `backlight`, `timer`, `phone`, `awake`, a readout shaped as a meter | Its name and reading, and a level bar. On `awake` the bar is the time left of its limit. |
+| `meters:cpu`, `meters:mem`, `meters:temp`, `meters:gpu`, `meters:load`, `battery`, `backlight`, `timer`, `phone`, `awake`, a readout shaped as a meter | Its name and reading, and a level bar. On `awake` the bar is the time left of its limit. |
 | `meters` with no argument | The readings of all its meters on one line, with no bar. |
 | `notify`, `todo`, `net`, `weather`, `updates`, `units`, `pipelines`, `bluetooth`, `privacy`, a readout of any other shape | Its label and value, such as `NOTIFY 3 DND` or `TASKS 2`. |
 | `audio` | Its label and value, and the volume as a bar, with none while it is muted. |
@@ -204,6 +204,38 @@ In your `tokens.json`, as in [Tokens](make-it-yours.md#tokens):
 | `strip.open_after` | The seconds the pointer must rest on a piece before its form opens. The default is 0.15. |
 | `strip.close_after` | The seconds after the pointer has left before the form closes. The default is 0.3. |
 | `strip.marker` | `small` (the default), a marker that is always there; `pull`, an outline shown only while you pull; or `off`, no marker and no outline. Another value is taken as `small`. |
+
+## The GPU and load meters
+
+Two meters of the `meters` block are shown only when you name them, so that a plain `meters` stays CPU, MEM, and TEMP:
+
+```json
+{ "left": [["meters:cpu", "meters:mem"], ["meters:gpu", "meters:load"], "meters:temp", "net", "weather", "todo", "cascade:procs"] }
+```
+
+![The GPU and load meters side by side in lcars, and the GPU's card open on its TEMP tab](../pictures/gpu-load.jpg)
+
+**`meters:gpu`** shows how busy the GPU is, in per cent. The card reports only a moment at a time, so the frame asks it five times a second and shows the mean of the last two seconds. It reads only while the meter or its card is shown, and never wakes a card that its driver has put to sleep: a sleeping card counts as idle. Only the `amdgpu` driver is read; with several such cards it reads the one with the most memory of its own. Without one, as with an NVIDIA or Intel GPU, the meter is not shown; a [readout](#your-own-readout-block) can show such a GPU instead.
+
+Its card has three tabs, USAGE, TEMP, and MEMORY, each with its graph of the last ten minutes, and its reading now, lowest, highest, and on average:
+
+- **USAGE** in per cent.
+- **TEMP**, the card's edge temperature, in degrees. The critical rule is the card's own limit, where the driver gives one, and the warning rule 10 degrees below it; without a limit they are those of the CPU's temperature, 85 and 95.
+- **MEMORY**, its own memory in use, in GiB, up to all of it.
+
+Under the graph, every tab lists the memory in use of the total and the two temperature rules. All three graphs fill from the moment the meter shows, so a tab you open later has its past. The tab you choose stays for as long as the frame runs, on every screen and when the card is pinned or moved. Click a tab, or, once you have clicked the card so that it has the keyboard, press Left and Right.
+
+**`meters:load`** shows the one-minute load average, as in `LOAD 2.4`, and, where the cell has room, the uptime in short under it or beside it: `UP 6 D`, `UP 5 H`, or `UP 12 MIN`. Its bar runs from 0 to twice the number of CPU threads; past that it stays full and the number keeps counting. Its colour follows the five-minute average, so that a short burst does not change it: the warning colour from as many as there are threads, the urgent colour from twice that. On Linux the load also counts tasks that wait for a disk or a mount, so a stalled network share can raise it while the CPU is idle. Its card has the graph with both rules, and under it the 1, 5, and 15 minute averages, the number of threads, the uptime, and the time the machine started.
+
+Two tokens move its colours, in multiples of the CPU threads, in your `tokens.json` as in [Tokens](make-it-yours.md#tokens):
+
+```json
+{ "load": { "warn": 1.5, "critical": 3 } }
+```
+
+`load.warn` (default 1) is where the warning colour starts, and `load.critical` (default 2) both where the urgent colour starts and the top of the bar.
+
+From a shell, `qs ipc -c lcars call meters open gpu` opens the GPU's card, and `open load` the load's, as `open cpu`, `mem`, and `temp` open theirs.
 
 ## The battery block
 
@@ -686,6 +718,6 @@ What a block can rely on:
 - **`visible`.** It is false while the block is hidden or dropped for want of room. Poll only while it is true, as the timer here does.
 - **`quiet`.** Set it to true while the block has nothing worth showing, and an entry marked `~` leaves it out (see [Blocks that go quiet](#blocks-that-go-quiet)); without the mark it changes nothing. While it is out, `visible` is false and `parent.hushed` is true: a block that learns of something new only by polling should then poll too, as in `running: root.visible || root.parent?.hushed === true`.
 - **Its width.** In a row it gets half the sidebar or less. Lay it out from its `width` and elide long text, so that it still reads there.
-- **Data.** `Process` runs a command, and `FileView` reads a file, both from `Quickshell.Io`. `SystemStats` has the processor, memory, temperature, fan, and load readings the frame already takes. `Theme.tokens` holds your tokens, for settings of the block's own. Quickshell's services cover sound, the battery, and what is playing.
+- **Data.** `Process` runs a command, and `FileView` reads a file, both from `Quickshell.Io`. `SystemStats` has the processor, memory, temperature, fan, and load readings the frame already takes. `GpuStats` has the GPU's, while something holds it with `GpuStats.hold(item, true)`. `Theme.tokens` holds your tokens, for settings of the block's own. Quickshell's services cover sound, the battery, and what is playing.
 
 A block whose file is missing, or does not load, is left out, and the frame's log says so: `qs log -c lcars`. The set's own blocks, in `lcars/quickshell/lcars/Modules/`, are the fuller examples. A file of the same name as one of them replaces it.

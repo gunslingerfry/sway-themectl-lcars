@@ -41,7 +41,8 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `gsettings` | The GTK theme, the icon theme, the font, the dark preference, and the two event-sound switches are not set. |
 | The Antonio font | The frame uses Fira Sans Condensed. |
 | The JetBrains Mono font | The numbers of the disk, readout, sensor, core, and meter rows fall back to another face, and may not line up. |
-| The `amdgpu` driver, or a CPU temperature | The GPU rows and the temperature meter are left out. |
+| The `amdgpu` driver | The GPU rows of `cascade:counters` and the GPU meter, `meters:gpu`, are left out. |
+| A CPU temperature | The temperature meter is left out. |
 | An Actions button whose `needs` program is missing | The button is left out. With no button left, the block is hidden. |
 
 ## When something does not show

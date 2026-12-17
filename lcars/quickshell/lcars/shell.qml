@@ -395,7 +395,7 @@ ShellRoot {
         }
     }
 
-    // qs ipc -c lcars call meters open cpu|mem|temp, and close. The target lives here, not in the
+    // qs ipc -c lcars call meters open cpu|mem|temp|gpu|load, and close. The target lives here, not in the
     // meters block: a layout may show that block on more than one sidebar, and a target can have
     // only one handler.
     IpcHandler {

@@ -3,14 +3,16 @@ import ".."
 
 // Hairline theme: a tick bar. A hairline baseline with 2 px ticks every `pitch` px, the ticks up
 // to `fraction` (0..1) lit, the rest faint. Every lit tick has one colour: `lit`, or the warning or
-// urgent colour once `fraction` has passed warnAt or critAt (also 0..1 along the bar) while
-// `rising`, or fallen below them otherwise. Where each zone begins stands one taller tick in its
+// urgent colour once `alarm` has passed warnAt or critAt (also 0..1 along the bar) while
+// `rising`, or fallen below them otherwise. `alarm` is `fraction` unless the owner gives another,
+// such as a slower average, on the same scale. Where each zone begins stands one taller tick in its
 // colour.
 // Keeps the members of lcars/Sidebar/SegmentMeter.qml, `spacing` (the gap between ticks) included.
 Item {
     id: root
 
     property real fraction: 0
+    property real alarm: fraction
     property real warnAt: NaN        // no warning zone unless set
     property real critAt: NaN
     property bool rising: true
@@ -19,8 +21,8 @@ Item {
     readonly property int pitch: 5
     readonly property int count: Math.max(1, Math.floor((width + spacing) / pitch))
     readonly property real track: Theme.lookup("hairline", "track", 0.24)
-    readonly property color state: (rising ? fraction >= critAt : fraction < critAt) ? Theme.role("urgent")
-        : (rising ? fraction >= warnAt : fraction < warnAt) ? Theme.role("warning") : lit
+    readonly property color state: (rising ? alarm >= critAt : alarm < critAt) ? Theme.role("urgent")
+        : (rising ? alarm >= warnAt : alarm < warnAt) ? Theme.role("warning") : lit
     readonly property int warnTick: mark(warnAt)
     readonly property int critTick: mark(critAt)
 
