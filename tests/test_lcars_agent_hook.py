@@ -317,6 +317,26 @@ class AgentHook(unittest.TestCase):
                                 "failed": 1, "state": "done",
                                 "last": "Found it.\nx = 1\nIt is in the hook." + "!" * 181 + "…"})
 
+    def test_a_report_handed_back_is_a_subagents_last_word_and_no_tool_call(self):
+        self.event("UserPromptSubmit", prompt="go")
+        handed = {"tool_name": "SubagentHandback", "tool_input": {"message": "Two callers.\n\nBoth are fine."}}
+        for agent in ("a1", "a2", "a3"):
+            self.event("SubagentStart", agent_id=agent, agent_type="Explore")
+        for agent in ("a1", "a2"):
+            self.event("PreToolUse", agent_id=agent, **READ_HOSTS)
+            self.event("PreToolUse", agent_id=agent, **handed)
+            self.event("PostToolUse", agent_id=agent, **handed)
+        self.assertEqual((self.note()["tools"], self.note()["subs"]["a1"]["tools"], self.note()["subs"]["a1"]["doing"]), (2, 1, ""))
+        self.event("SubagentStop", agent_id="a1", agent_type="Explore", last_assistant_message="Handed back.")
+        self.event("PreToolUse", agent_id="a3", tool_name="SubagentHandback", tool_input="odd")
+        self.event("SubagentStop", agent_id="a3", agent_type="Explore", last_assistant_message="Nothing.")
+        self.event("Stop", background_tasks=[])
+        self.assertEqual([(item["id"], item["last"], item["tools"]) for item in self.note()["finished"]],
+                         [("a1", "Two callers.\nBoth are fine.", 1), ("a3", "Nothing.", 0), ("a2", "Two callers.\nBoth are fine.", 1)])
+        self.event("SubagentStart", agent_id="a1", agent_type="Explore")     # sent back to work: its next word is a new one
+        self.event("SubagentStop", agent_id="a1", agent_type="Explore", last_assistant_message="Still two.")
+        self.assertEqual(self.note()["finished"][-1]["last"], "Still two.")
+
     def test_only_the_newest_twenty_finished_are_kept(self):
         for n in range(23):
             self.event("SubagentStart", agent_id=f"a{n}", agent_type="Explore")

@@ -39,7 +39,8 @@ session, <dir>/<session id>.json, that bin/lcars-agents reads:
     finished the newest 20 subagents that have stopped, oldest first, each with its id, kind,
              label, phase, model, began, tools, and failed as above, and:
                took     how long it ran, in milliseconds
-               last     the end of its last message, made as the session's last is
+               last     the end of the report it handed back, else of its last message, made as
+                        the session's last is
                state    "done" when it said it stopped, "ended" when a Stop showed it could no
                         longer be running though it never said so (interrupted, or killed)
     tasks    how many background tasks it had running when its last turn ended
@@ -60,7 +61,8 @@ By event:
                          focused in sway as you sent it, unless the nearest of the hook's own
                          forebears that owns a window does not own that one (the prompt came
                          from elsewhere). Without sway, or on any error, window stays as it was
-    PreToolUse           counts the call. From the session itself, not a subagent: sets doing,
+    PreToolUse           counts the call, but for the one by which a subagent hands back its
+                         report, which is kept. From the session itself, not a subagent: sets doing,
                          sets asks when the call is a question or a plan for you and clears it
                          when it is anything else, and ends a compaction. From a subagent: sets
                          its doing, and counts the call as its own too
@@ -143,6 +145,7 @@ TAIL = 5                    # lines kept of a turn's last message
 STALE = 2 * 24 * 3600       # seconds after which an untouched file is dropped
 ENDED = 60                  # seconds an ended session's file is kept, to turn late events away
 ASKING = ("AskUserQuestion", "ExitPlanMode")       # the tools that put something to you
+HANDBACK = "SubagentHandback"                       # the call by which a subagent hands in its report
 REPORT = "<task-notification"                      # how a background task's report to its session begins
 SWAY_TIMEOUT = 2                                    # seconds for one `swaymsg -t get_tree`
 FINISHED_AFTER = 5                                  # agents.finished_after's default, in minutes
@@ -343,6 +346,11 @@ def running(subs: dict) -> dict:
             for name, entry in subs.items() if isinstance(name, str)}
 
 
+def report(entry: dict) -> str:
+    """What a running subagent has handed back, or ""."""
+    return entry["report"] if isinstance(entry.get("report"), str) else ""
+
+
 def finish(entry: dict, name: str, state: str, took: int, last: str) -> dict:
     """A running subagent's entry as finished keeps it."""
     kept = {key: entry.get(key) for key in ("kind", "label", "phase", "model") if isinstance(entry.get(key), str)}
@@ -522,6 +530,10 @@ def note_event(event: dict, directory: Path, path: Path, window: dict | None = N
                 note["finished"] = []
         if window:
             note["window"] = window
+    elif kind == "PreToolUse" and event.get("tool_name") == HANDBACK and inner:
+        if inner in subs:                       # its last word, not work of its own
+            given = event.get("tool_input")
+            subs[inner].update(doing="", report=tail(given.get("message") if isinstance(given, dict) else ""))
     elif kind == "PreToolUse":
         note["tools"] = count(note, "tools") + 1
         if not inner:
@@ -570,7 +582,7 @@ def note_event(event: dict, directory: Path, path: Path, window: dict | None = N
                 sub.update(meta(event, inner))
             began = count(sub, "began")
             note["finished"] = (finished + [finish(sub, inner, "done", now - began if began else 0,
-                                                   tail(event.get("last_assistant_message")))])[-FINISHED:]
+                                                   report(sub) or tail(event.get("last_assistant_message")))])[-FINISHED:]
     elif kind == "PostModelSwitch":
         if line(event.get("to_model")):
             note["model"] = line(event["to_model"])
@@ -585,7 +597,7 @@ def note_event(event: dict, directory: Path, path: Path, window: dict | None = N
         if isinstance(event.get("background_tasks"), list) and not set(kinds) & {"subagent", "workflow"} and subs:
             # None can still be running: those left were interrupted or killed, and never said so.
             ended = [finish(sub, name, "ended", (count(sub, "seen") or now) - count(sub, "began") if count(sub, "began") else 0,
-                            "") for name, sub in sorted(subs.items(), key=lambda item: count(item[1], "began"))]
+                            report(sub)) for name, sub in sorted(subs.items(), key=lambda item: count(item[1], "began"))]
             note["finished"] = (finished + ended)[-FINISHED:]
             subs = {}
         began = count(note, "began")
