@@ -44,9 +44,26 @@ Each item of the list:
             background tasks running when the last turn ended; and 1 when a background task's
             report began the turn
   agents, agent_types, task_types
-            its running subagents: how many, and their kinds as "Explore ×2, reviewer"; and
+            its running subagents, not the quiet ones: how many, and their kinds as
+            "Explore ×2, reviewer"; and
             the kinds of those background tasks, written the same way
-            All of these but branch are there only if that hook is set up in Claude Code's
+  subagents its subagents, the running ones first, then those that have finished, each group
+            oldest first, each as:
+              id        Claude Code's id for it
+              state     "running"; "quiet" when no event of it has come for 30 minutes, which
+                        is not counted as running; "done" when it stopped; "ended" when it was
+                        found to have ended without saying so
+              kind, label, phase, model
+                        its agent type ("subagent" when none was told), the words it was
+                        started with, its workflow's phase, and its model, each "" when unknown
+              doing     the tool it is running, "" when none or when it has finished
+              wants     the tool call it waits for your permission for, else ""
+              last      the end of its last message, once it is done, one line to a line, else ""
+              began, seen, took, tools, failed
+                        when it began and when its last event came (milliseconds since the
+                        epoch, 0 when unknown); how long it ran, once it has finished or gone
+                        quiet (milliseconds); its tool calls and how many failed
+            Everything from asked to here is there only if that hook is set up in Claude Code's
             settings; see its own header.
   window    the sway container id of the session's window, or 0 when none is known
   via       how that window was found, "" when it was not:
@@ -74,6 +91,7 @@ from pathlib import Path
 TIMEOUT = 10        # seconds for one `claude agents`
 SWAY_TIMEOUT = 2    # seconds for one `swaymsg -t get_tree`
 COMPACTION = 600    # seconds after which a compaction with no end noted is taken to be over
+QUIET = 1800        # seconds after which a subagent with no event is not taken to be running
 NOTED = ("asked", "doing", "wants", "asks", "last", "title", "mode", "model")    # text from the hook's notes
 COUNTED = ("began", "waited", "rested", "compacting", "took", "tools", "failed", "tasks", "woken")  # and numbers
 ORDER = {"waiting": 0, "working": 1}
@@ -114,11 +132,51 @@ def noted(session_id) -> dict:
     # One line each, but for `last`, which is the last few lines of a message.
     fields = {key: note[key][:1200 if key == "last" else 240] if isinstance(note.get(key), str) else "" for key in NOTED}
     fields.update({key: int(note[key]) if isinstance(note.get(key), bool) else number(note.get(key)) for key in COUNTED})
-    subs = note["subs"] if isinstance(note.get("subs"), dict) else {}
+    listed = subagents(note, time.time() * 1000)
     kinds = note["kinds"] if isinstance(note.get("kinds"), list) else []
-    fields.update(agents=len(subs), agent_types=tally(subs.values()), task_types=tally(kinds))
+    busy = [sub["kind"] for sub in listed if sub["state"] == "running"]
+    fields.update(agents=len(busy), agent_types=tally(busy), task_types=tally(kinds), subagents=listed)
     fields["window"] = note["window"] if isinstance(note.get("window"), dict) else {}   # resolve() replaces it
     return fields
+
+
+def subagents(note: dict, now: float) -> list:
+    """The session's subagents from the hook's notes, as the header says: running, then finished."""
+    def text(given, key, most=240):
+        return given[key][:most] if isinstance(given.get(key), str) else ""
+
+    def one(name, given, state):
+        return {"id": name[:128], "state": state, "kind": text(given, "kind", 120) or "subagent",
+                "label": text(given, "label"), "phase": text(given, "phase", 120), "model": text(given, "model", 120),
+                "doing": text(given, "doing") if state == "running" else "", "wants": "",
+                "last": text(given, "last", 1200) if state == "done" else "",
+                **{key: number(given.get(key)) for key in ("began", "seen", "took", "tools", "failed")}}
+
+    subs = note["subs"] if isinstance(note.get("subs"), dict) else {}
+    # The hook before this one kept only each kind; its file's time is then the latest any of them was heard of.
+    heard = number(note.get("at"))
+    busy, quiet = [], []
+    for name, given in subs.items():
+        given = given if isinstance(given, dict) else {"kind": given}
+        last = number(given.get("seen")) or number(given.get("began")) or heard
+        if last and now - last > QUIET * 1000:
+            sub = one(name, given, "quiet")
+            sub["took"] = max(0, sub["seen"] - sub["began"]) if sub["seen"] and sub["began"] else 0
+            quiet.append(sub)
+        else:
+            sub = one(name, given, "running")
+            if note.get("wants_by") == name and isinstance(note.get("wants"), str):
+                sub["wants"] = note["wants"][:240]
+            busy.append(sub)
+    done = note["finished"] if isinstance(note.get("finished"), list) else []
+    done = [one(given["id"], given, "ended" if given.get("state") == "ended" else "done")
+            for given in done if isinstance(given, dict) and isinstance(given.get("id"), str)]
+    out, seen = [], set()
+    for sub in sorted(busy, key=lambda sub: sub["began"]) + sorted(quiet + done, key=lambda sub: sub["began"]):
+        if sub["id"] not in seen:
+            seen.add(sub["id"])
+            out.append(sub)
+    return out
 
 
 def windows(node: dict) -> list:

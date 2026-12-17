@@ -66,11 +66,11 @@ class AgentHook(unittest.TestCase):
                     "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"}
         theme(self.tmp, notify=False)       # these tests run the real PATH: nothing may be sent
 
-    def send(self, event=None, raw=None, session="s1", args=()):
+    def send(self, event=None, raw=None, session="s1", args=(), cwd=None):
         """Pipe one event to the script. Returns the finished process."""
         text = raw if raw is not None else json.dumps({"session_id": session, **event})
         return subprocess.run([sys.executable, "-I", str(HOOK), *args], input=text, capture_output=True, text=True,
-                              timeout=30, env=self.env)
+                              timeout=30, env=self.env, cwd=cwd)
 
     def test_a_projects_own_python_and_modules_do_not_reach_it(self):
         project = self.tmp / "project"
@@ -256,13 +256,140 @@ class AgentHook(unittest.TestCase):
 
     # --- subagents and compaction
 
+    def sub(self, agent, session="s1"):
+        """The running subagent's entry, less the times, which are checked on their own."""
+        entry = dict(self.note(session)["subs"][agent])
+        for key in ("began", "seen"):
+            self.assertAlmostEqual(entry.pop(key), time.time() * 1000, delta=20000)
+        return entry
+
     def test_a_subagent_is_listed_while_it_runs(self):
         self.event("SubagentStart", agent_id="a1", agent_type="Explore")
         self.event("SubagentStart", agent_id="a2", agent_type="reviewer")
         self.event("SubagentStart", agent_id="a1", agent_type="Explore")       # resumed: still one
-        self.assertEqual(self.note()["subs"], {"a1": "Explore", "a2": "reviewer"})
+        self.assertEqual(sorted(self.note()["subs"]), ["a1", "a2"])
+        self.assertEqual(self.sub("a1"), {"kind": "Explore", "doing": "", "tools": 0, "failed": 0, "label": "",
+                                          "phase": "", "model": "", "looked": 2})
         self.event("SubagentStop", agent_id="a1", agent_type="Explore")
-        self.assertEqual(self.note()["subs"], {"a2": "reviewer"})
+        self.assertEqual(sorted(self.note()["subs"]), ["a2"])
+
+    def test_a_subagents_own_calls_are_noted_in_its_entry(self):
+        self.event("SubagentStart", agent_id="a1", agent_type="Explore")
+        self.event("PreToolUse", agent_id="a1", agent_type="Explore", **READ_HOSTS)
+        self.assertEqual((self.sub("a1")["doing"], self.sub("a1")["tools"]), ("Read: /etc/hosts", 1))
+        self.event("PostToolUse", agent_id="a1", **BASH_RM)                     # another call's end
+        self.assertEqual(self.sub("a1")["doing"], "Read: /etc/hosts")
+        self.event("PostToolUseFailure", agent_id="a1", **READ_HOSTS)
+        self.assertEqual((self.sub("a1")["doing"], self.sub("a1")["failed"]), ("", 1))
+        self.event("PreToolUse", agent_id="a1", tool_name="Bash", tool_input={"command": "make", "description": "Build it"})
+        self.event("PreToolUse", agent_id="a2", **BASH_RM)                      # one that was never started
+        self.assertEqual((self.sub("a1")["doing"], self.sub("a1")["tools"]), ("Bash: Build it", 2))
+        self.assertEqual(sorted(self.note()["subs"]), ["a1"])
+        self.event("PostToolBatch", agent_id="a1", tool_calls=[])
+        self.assertEqual(self.sub("a1")["doing"], "")
+        self.assertEqual((self.note()["tools"], self.note()["failed"], self.note().get("doing", "")), (3, 1, ""))
+
+    def test_an_event_of_a_subagent_notes_when_it_came(self):
+        self.event("SubagentStart", agent_id="a1", agent_type="Explore")
+        note = self.note()
+        note["subs"]["a1"].update(began=1000, seen=2000)
+        (self.notes / "s1.json").write_text(json.dumps(note))
+        self.event("PostToolBatch", agent_id="a1", tool_calls=[])
+        entry = self.note()["subs"]["a1"]
+        self.assertEqual(entry["began"], 1000)
+        self.assertAlmostEqual(entry["seen"], time.time() * 1000, delta=20000)
+
+    def test_a_subagent_that_stops_moves_to_the_finished_with_its_time_and_its_last_lines(self):
+        self.event("SubagentStart", agent_id="a1", agent_type="Explore")
+        self.event("PreToolUse", agent_id="a1", **READ_HOSTS)
+        self.event("PostToolUseFailure", agent_id="a1", **READ_HOSTS)
+        note = self.note()
+        note["subs"]["a1"]["began"] -= 90000
+        (self.notes / "s1.json").write_text(json.dumps(note))
+        self.event("SubagentStop", agent_id="a1", agent_type="Explore", agent_transcript_path="/nowhere/agent-a1.jsonl",
+                   last_assistant_message="Found it.\n\n```\nx = 1\n```\nIt is in   the hook." + "!" * 300)
+        note = self.note()
+        self.assertEqual(note["subs"], {})
+        [done] = note["finished"]
+        self.assertAlmostEqual(done.pop("took"), 90000, delta=20000)
+        self.assertGreater(done.pop("began"), 0)
+        self.assertEqual(done, {"id": "a1", "kind": "Explore", "label": "", "phase": "", "model": "", "tools": 1,
+                                "failed": 1, "state": "done",
+                                "last": "Found it.\nx = 1\nIt is in the hook." + "!" * 181 + "…"})
+
+    def test_only_the_newest_twenty_finished_are_kept(self):
+        for n in range(23):
+            self.event("SubagentStart", agent_id=f"a{n}", agent_type="Explore")
+            self.event("SubagentStop", agent_id=f"a{n}", agent_type="Explore", last_assistant_message=f"done {n}")
+        self.assertEqual([item["id"] for item in self.note()["finished"]], [f"a{n}" for n in range(3, 23)])
+
+    def test_a_finished_subagent_that_begins_again_runs_once_more(self):
+        self.event("SubagentStart", agent_id="a1", agent_type="Explore")
+        self.event("SubagentStop", agent_id="a1", agent_type="Explore", last_assistant_message="Half done.")
+        self.event("SubagentStart", agent_id="a1", agent_type="Explore")
+        self.assertEqual((sorted(self.note()["subs"]), self.note()["finished"]), (["a1"], []))
+
+    def test_a_subagent_that_begins_again_keeps_what_it_had(self):
+        made = self.meta("a1", {"description": "Find the callers", "workflowPhase": "Survey", "model": "haiku"})
+        self.start("a1")
+        self.event("PreToolUse", agent_id="a1", **BASH_RM)
+        self.event("PostToolUseFailure", agent_id="a1", **BASH_RM)
+        self.event("PreToolUse", agent_id="a1", **READ_HOSTS)
+        note = self.note()
+        note["subs"]["a1"]["began"] = 1000
+        (self.notes / "s1.json").write_text(json.dumps(note))
+        self.event("SubagentStart", agent_id="a1")                                 # its kind not told again
+        entry = self.note()["subs"]["a1"]
+        self.assertEqual({key: entry[key] for key in ("kind", "began", "tools", "failed", "doing")},
+                         {"kind": "Explore", "began": 1000, "tools": 2, "failed": 1, "doing": "Read: /etc/hosts"})
+        self.event("SubagentStop", agent_id="a1")
+        made.unlink()                                                              # its words come from finished now
+        self.start("a1")
+        self.assertEqual((self.told("a1"), self.note()["finished"]), (("Find the callers", "Survey", "haiku"), []))
+
+    def test_a_finished_entry_keeps_only_words_and_never_a_negative_time(self):
+        self.notes.mkdir()
+        (self.notes / "s1.json").write_text(json.dumps({
+            "subs": {"a1": {"kind": "Explore", "label": 5, "phase": ["x"], "model": None,
+                            "began": int(time.time() * 1000) + 3_600_000}},
+            "finished": ["odd", {"id": "f0", "kind": "Plan", "began": 1, "took": 5, "state": "done"}, None]}))
+        self.event("SubagentStop", agent_id="a1", last_assistant_message="ok")
+        finished = self.note()["finished"]
+        self.assertEqual([item["id"] for item in finished], ["f0", "a1"])
+        self.assertEqual((finished[1]["took"], finished[1]["kind"]), (0, "Explore"))
+        self.assertEqual([key for key in ("label", "phase", "model") if key in finished[1]], [])
+
+    def test_an_id_over_128_characters_is_left_out(self):
+        self.meta("a" * 128, {"description": "Long id"})
+        self.meta("b" * 129, {"description": "Too long"})
+        self.start("a" * 128)
+        self.start("b" * 129)
+        self.assertEqual(list(self.note()["subs"]), ["a" * 128])
+        self.assertEqual(self.told("a" * 128)[0], "Long id")
+
+    def test_a_stop_of_an_agent_that_never_started_adds_nothing(self):
+        self.event("UserPromptSubmit", prompt="go")
+        before = self.note()
+        for kind in ("", "general-purpose"):            # Claude Code's own helpers
+            self.event("SubagentStop", agent_id="internal", agent_type=kind, last_assistant_message="summary")
+        self.assertEqual(self.note(), before)
+
+    def test_the_finished_go_at_your_next_prompt_or_a_new_session_and_stay_at_a_tasks_report(self):
+        def finish_one():
+            self.event("SubagentStart", agent_id="a1", agent_type="Explore")
+            self.event("SubagentStop", agent_id="a1", agent_type="Explore")
+        finish_one()
+        self.event("UserPromptSubmit", prompt="<task-notification>\n<task-id>t1</task-id>\n</task-notification>")
+        self.event("SessionStart", source="compact")
+        self.assertEqual(len(self.note()["finished"]), 1)
+        self.event("UserPromptSubmit", prompt="next")
+        self.assertEqual(self.note()["finished"], [])
+        for source in ("resume", "startup", "clear"):
+            with self.subTest(source=source):
+                finish_one()
+                self.event("SessionStart", source=source)
+                self.assertEqual(self.note().get("finished", []), [])
+                self.assertEqual(self.note().get("subs", {}), {})
 
     def test_a_subagents_tool_call_is_counted_but_is_not_what_the_session_is_doing(self):
         self.event("PreToolUse", tool_name="Agent", tool_input={"description": "Review the hook"}, permission_mode="auto")
@@ -280,12 +407,225 @@ class AgentHook(unittest.TestCase):
         self.event("PostToolBatch", agent_id="a1", tool_calls=[])
         self.assertEqual(self.note()["wants"], "")
 
-    def test_the_end_of_a_turn_drops_subagents_unless_one_runs_in_the_background(self):
+    def test_the_end_of_a_turn_ends_subagents_unless_one_may_run_in_the_background(self):
         self.event("SubagentStart", agent_id="a1", agent_type="Explore")
+        self.event("SubagentStart", agent_id="a2", agent_type="workflow-subagent")
         self.event("Stop", background_tasks=[{"id": "t", "type": "subagent"}, {"id": "u", "type": "shell"}])
-        self.assertEqual((self.note()["subs"], self.note()["kinds"]), ({"a1": "Explore"}, ["subagent", "shell"]))
-        self.event("Stop", background_tasks=[{"id": "u", "type": "shell"}])
-        self.assertEqual(self.note()["subs"], {})
+        self.assertEqual((sorted(self.note()["subs"]), self.note()["kinds"]), (["a1", "a2"], ["subagent", "shell"]))
+        self.event("Stop", background_tasks=[{"id": "w", "type": "workflow"}])
+        self.assertEqual(sorted(self.note()["subs"]), ["a1", "a2"])
+        self.event("Stop", background_tasks=[{"id": f"s{n}", "type": "shell"} for n in range(50)] + [{"id": "t", "type": "subagent"}])
+        self.assertEqual((sorted(self.note()["subs"]), len(self.note()["kinds"])), (["a1", "a2"], 50))
+        self.event("Stop", last_assistant_message="No list of tasks given.")
+        self.assertEqual(sorted(self.note()["subs"]), ["a1", "a2"])
+        self.event("Stop", background_tasks=[{"id": "u", "type": "shell"}, {"id": "m", "type": "teammate"}])
+        note = self.note()
+        self.assertEqual(note["subs"], {})
+        self.assertEqual([(item["id"], item["kind"], item["state"], item["last"]) for item in note["finished"]],
+                         [("a1", "Explore", "ended", ""), ("a2", "workflow-subagent", "ended", "")])
+        self.event("Stop", background_tasks=[])
+        self.assertEqual(len(self.note()["finished"]), 2)
+
+    def test_at_most_the_newest_twenty_ended_ones_are_kept_oldest_first_timed_to_their_last_event(self):
+        self.notes.mkdir()
+        subs = {f"a{n}": {"kind": "Explore", "began": 1000 * n + 1000, "seen": 1000 * n + 1500} for n in reversed(range(25))}
+        (self.notes / "s1.json").write_text(json.dumps({"subs": subs}))
+        self.event("Stop", background_tasks=[])
+        finished = self.note()["finished"]
+        self.assertEqual([item["id"] for item in finished], [f"a{n}" for n in range(5, 25)])
+        self.assertEqual({(item["state"], item["took"]) for item in finished}, {("ended", 500)})
+
+    def test_an_old_note_that_kept_only_kinds_still_reads(self):
+        self.notes.mkdir()
+        (self.notes / "s1.json").write_text(json.dumps({"asked": "go", "subs": {"a1": "Explore", "a2": "reviewer"}}))
+        self.event("PreToolUse", agent_id="a1", **READ_HOSTS)
+        entry = self.note()["subs"]["a1"]
+        self.assertEqual((entry["kind"], entry["doing"], entry["tools"]), ("Explore", "Read: /etc/hosts", 1))
+        self.event("SubagentStop", agent_id="a2", agent_type="reviewer", last_assistant_message="ok")
+        note = self.note()
+        self.assertEqual((sorted(note["subs"]), note["finished"][0]["kind"], note["finished"][0]["took"]),
+                         (["a1"], "reviewer", 0))
+        (self.notes / "s1.json").write_text(json.dumps({"subs": {"a1": "Explore", "a2": 7}}))
+        self.event("Stop", background_tasks=[])
+        self.assertEqual([(item["id"], item["kind"]) for item in self.note()["finished"]],
+                         [("a1", "Explore"), ("a2", "subagent")])
+
+    def test_at_most_two_hundred_subagents_are_kept_running(self):
+        self.notes.mkdir()
+        (self.notes / "s1.json").write_text(json.dumps({"subs": {f"a{n}": "Explore" for n in range(200)}}))
+        self.event("SubagentStart", agent_id="extra", agent_type="Explore")
+        self.event("SubagentStart", agent_id="a5", agent_type="reviewer")     # one already there begins again
+        subs = self.note()["subs"]
+        self.assertEqual((len(subs), "extra" in subs, subs["a5"]["kind"]), (200, False, "reviewer"))
+
+    # --- the meta file beside a subagent's transcript
+
+    def transcript(self, session="s1"):
+        return self.tmp / "projects" / f"{session}.jsonl"
+
+    def meta(self, agent, given, workflow=None, session="s1"):
+        """Writes agent's meta file where Claude Code keeps it; returns its path."""
+        folder = self.tmp / "projects" / session / "subagents"
+        folder = folder / "workflows" / workflow if workflow else folder
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"agent-{agent}.meta.json"
+        path.write_text(given if isinstance(given, str) else json.dumps(given))
+        return path
+
+    def start(self, agent, kind="Explore", **more):
+        return self.event("SubagentStart", agent_id=agent, agent_type=kind, transcript_path=str(self.transcript()), **more)
+
+    def told(self, agent):
+        entry = self.note()["subs"][agent]
+        return entry["label"], entry["phase"], entry["model"]
+
+    def test_the_meta_file_gives_a_subagents_label_phase_and_model_in_either_place(self):
+        self.meta("a1", {"agentType": "Explore", "description": "Find the callers", "model": "haiku"})
+        self.meta("a2", {"agentType": "workflow-subagent", "description": "review:behaviour\nand more",
+                         "workflowPhase": "Review", "model": "sonnet"}, workflow="wf-7")
+        self.start("a1")
+        self.start("a2", "workflow-subagent")
+        self.assertEqual(self.told("a1"), ("Find the callers", "", "haiku"))
+        self.assertEqual(self.told("a2"), ("review:behaviour", "Review", "sonnet"))
+        self.event("SubagentStop", agent_id="a2", transcript_path=str(self.transcript()))
+        done = self.note()["finished"][0]
+        self.assertEqual((done["label"], done["phase"], done["model"]), ("review:behaviour", "Review", "sonnet"))
+
+    def test_at_its_stop_the_meta_file_is_looked_for_beside_its_transcript(self):
+        self.start("a1")
+        beside = self.tmp / "elsewhere" / "agent-a1.jsonl"
+        beside.parent.mkdir()
+        (beside.parent / "agent-a1.meta.json").write_text(json.dumps({"description": "Late words"}))
+        self.event("SubagentStop", agent_id="a1", agent_transcript_path=str(beside))
+        self.assertEqual(self.note()["finished"][0]["label"], "Late words")
+
+    def test_the_meta_file_is_looked_for_while_the_label_is_missing_three_times_at_most(self):
+        self.start("a1")
+        self.assertEqual((self.told("a1"), self.note()["subs"]["a1"]["looked"]), (("", "", ""), 1))
+        self.meta("a1", {"description": "Written after it started"})
+        self.event("PreToolUse", agent_id="a1", transcript_path=str(self.transcript()), **READ_HOSTS)
+        self.assertEqual((self.told("a1")[0], self.note()["subs"]["a1"]["looked"]), ("Written after it started", 2))
+        self.meta("a1", {"description": "Changed later"})
+        self.event("PostToolUse", agent_id="a1", transcript_path=str(self.transcript()), **READ_HOSTS)
+        self.assertEqual(self.told("a1")[0], "Written after it started")          # found once: not read again
+        self.start("a2")
+        for _ in range(2):
+            self.event("PreToolUse", agent_id="a2", transcript_path=str(self.transcript()), **READ_HOSTS)
+        self.meta("a2", {"description": "Too late"})
+        self.event("PreToolUse", agent_id="a2", transcript_path=str(self.transcript()), **READ_HOSTS)
+        self.assertEqual((self.told("a2")[0], self.note()["subs"]["a2"]["looked"]), ("", 3))
+        self.event("SubagentStop", agent_id="a2", transcript_path=str(self.transcript()))
+        self.assertEqual(self.note()["finished"][0]["label"], "")                 # its stop does not look a fourth time
+
+    def test_a_bad_meta_file_or_id_gives_nothing_and_never_holds_the_hook_up(self):
+        real = self.meta("good", {"description": "Fine words", "model": "haiku"})
+        cases = {
+            "missing": None,
+            "notjson": "{not json",
+            "alist": json.dumps(["description", "x"]),
+            "oddfields": json.dumps({"description": 5, "workflowPhase": ["x"], "model": None}),
+            "huge": json.dumps({"description": "x", "pad": "y" * 20000}),
+            "binary": b"\xff\xfe\x00",
+            "link": "link",
+            "fifo": "fifo",
+            "folder": "folder",
+            "deep": "[" * 8000 + "]" * 8000,
+        }
+        for agent, given in cases.items():
+            with self.subTest(agent):
+                path = self.tmp / "projects" / "s1" / "subagents" / f"agent-{agent}.meta.json"
+                if given == "link":
+                    path.symlink_to(real)
+                elif given == "fifo":
+                    os.mkfifo(path)
+                elif given == "folder":
+                    path.mkdir()
+                elif isinstance(given, bytes):
+                    path.write_bytes(given)
+                elif given is not None:
+                    path.write_text(given)
+                began = time.monotonic()
+                run = self.start(agent)
+                self.assertLess(time.monotonic() - began, 10)
+                self.assertEqual((run.returncode, run.stdout, run.stderr), (0, "", ""))
+                self.assertEqual(self.told(agent), ("", "", ""))
+        for agent in ("../good", "go od", "a/b"):
+            with self.subTest(agent=agent):
+                self.meta("good", {"description": "Fine words"})
+                run = self.event("SubagentStart", agent_id=agent, agent_type="Explore",
+                                 transcript_path=str(self.transcript()).replace("s1.jsonl", "s1/subagents/x.jsonl"))
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                self.assertEqual(self.told(agent), ("", "", ""))
+        for path in ("relative/s1.jsonl", str(self.tmp / "s1.txt"), "/nul\u0000/s1.jsonl", 7):
+            with self.subTest(transcript=path):
+                run = self.event("SubagentStart", agent_id="good", agent_type="Explore", transcript_path=path)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.start("good")
+        self.assertEqual(self.told("good"), ("", "", ""))           # three looks spent on bad paths above
+
+    def test_a_meta_file_is_never_read_through_a_bad_path_or_id_though_one_is_there(self):
+        """Each case has a meta file where a looser rule would find it."""
+        fits = json.dumps({"description": "Just fits", "pad": ""})
+        self.meta("fits", fits.replace('"pad": ""', '"pad": "' + "y" * (16384 - len(fits)) + '"'))
+        self.meta("over", fits.replace('"pad": ""', '"pad": "' + "y" * (16385 - len(fits)) + '"'))
+        for agent in ("fits", "over", "rel", "ext", "x.y", "brel", "bname", "first"):
+            self.meta(agent, {"description": "Read"}) if agent not in ("fits", "over") else None
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        for agent, words in (("brel", "Read"), ("bname", "Read"), ("first", "Beside")):
+            (elsewhere / f"agent-{agent}.meta.json").write_text(json.dumps({"description": words}))
+        self.start("fits")
+        self.start("over")
+        self.start("x.y")
+        self.send({"hook_event_name": "SubagentStart", "agent_id": "rel", "agent_type": "Explore",
+                   "transcript_path": "projects/s1.jsonl"}, cwd=self.tmp)
+        self.event("SubagentStart", agent_id="ext", agent_type="Explore", transcript_path=str(self.tmp / "projects" / "s1.jsonx"))
+        self.event("SubagentStart", agent_id="nul", agent_type="Explore", transcript_path="/nul\u0000/s1.jsonl",
+                   agent_transcript_path="/nul\u0000/agent-nul.jsonl")
+        self.assertEqual({agent: self.told(agent)[0] for agent in ("fits", "over", "x.y", "rel", "ext", "nul")},
+                         {"fits": "Just fits", "over": "", "x.y": "", "rel": "", "ext": "", "nul": ""})
+        for agent in ("brel", "bname", "first"):
+            self.event("SubagentStart", agent_id=agent, agent_type="Explore")
+        self.send({"hook_event_name": "SubagentStop", "agent_id": "brel", "agent_transcript_path": "elsewhere/agent-brel.jsonl"},
+                  cwd=self.tmp)
+        self.event("SubagentStop", agent_id="bname", agent_transcript_path=str(elsewhere / "other.jsonl"))
+        self.event("SubagentStop", agent_id="first", agent_transcript_path=str(elsewhere / "agent-first.jsonl"),
+                   transcript_path=str(self.transcript()))
+        self.assertEqual([(item["id"], item["label"]) for item in self.note()["finished"]],
+                         [("brel", ""), ("bname", ""), ("first", "Beside")])
+
+    def test_the_newest_workflow_folders_are_looked_in_and_a_link_among_them_is_not(self):
+        workflows = self.tmp / "projects" / "s1" / "subagents" / "workflows"
+        self.meta("w1", {"description": "In the newest"}, workflow="wf-new")   # made first, so last in some listings
+        for n in range(200):
+            (workflows / f"wf-{n:03d}").mkdir()
+        then = time.time() - 3600
+        for folder in workflows.iterdir():
+            if folder.name != "wf-new":
+                os.utime(folder, (then, then))
+        self.meta("w3", {"description": "In the oldest"}, workflow="wf-000")
+        os.utime(workflows / "wf-000", (then - 60, then - 60))
+        self.start("w1", "workflow-subagent")
+        self.start("w3", "workflow-subagent")
+        self.assertEqual((self.told("w1")[0], self.told("w3")[0]), ("In the newest", ""))   # past the newest 64
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "agent-w2.meta.json").write_text(json.dumps({"description": "Through a link"}))
+        (workflows / "wf-link").symlink_to(elsewhere)
+        self.start("w2", "workflow-subagent")
+        self.assertEqual(self.told("w2")[0], "")
+
+    def test_two_hooks_at_once_count_a_subagents_calls_whole(self):
+        import concurrent.futures
+        self.meta("a1", {"description": "Busy one"})
+        self.start("a1")
+        events = [{"hook_event_name": "PreToolUse", "agent_id": "a1", "transcript_path": str(self.transcript()), **READ_HOSTS},
+                  {"hook_event_name": "PostToolUseFailure", "agent_id": "a1", **BASH_RM}] * 6
+        with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+            list(pool.map(self.send, events))
+        entry = self.note()["subs"]["a1"]
+        self.assertEqual((entry["tools"], entry["failed"], entry["label"]), (6, 6, "Busy one"))
+        self.assertEqual(sorted(path.name for path in self.notes.iterdir()), ["s1.json"])
 
     def test_a_switch_of_model_is_noted(self):
         self.event("SessionStart", source="startup", model="claude-x-1")
@@ -333,6 +673,7 @@ class AgentHook(unittest.TestCase):
         self.event("SessionStart", source="resume")
         note = self.note()
         self.assertEqual((note["asked"], note["doing"], note["wants"], note["tools"]), ("old prompt", "", "", 0))
+        self.assertEqual((note["subs"], note["finished"]), ({}, []))
 
     def test_a_compaction_changes_nothing_of_the_turn(self):
         self.event("UserPromptSubmit", prompt="long job")

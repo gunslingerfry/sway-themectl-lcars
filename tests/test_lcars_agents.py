@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
@@ -111,7 +112,7 @@ class LcarsAgents(unittest.TestCase):
                                      "pid": 12, "asked": "", "doing": "", "wants": "", "asks": "", "last": "",
                                      "title": "", "mode": "", "model": "", "began": 0, "waited": 0, "rested": 0,
                                      "compacting": 0, "took": 0, "tools": 0, "failed": 0, "tasks": 0, "woken": 0,
-                                     "agents": 0, "agent_types": "", "task_types": "", "window": 0, "via": "",
+                                     "agents": 0, "agent_types": "", "task_types": "", "subagents": [], "window": 0, "via": "",
                                      "dirs_asked": ["~/.claude"]})
 
     def test_what_the_hook_noted_of_a_session_is_added_to_it(self):
@@ -119,7 +120,7 @@ class LcarsAgents(unittest.TestCase):
         notes.mkdir()
         (notes / "b.json").write_text(json.dumps({
             "asked": "fix the build" + "!" * 400, "last": "one\ntwo\n" + "z" * 2000,
-            "doing": "Bash: make", "wants": 7, "at": 1, "began": 9, "tools": 3, "tasks": "odd",
+            "doing": "Bash: make", "wants": 7, "at": int(time.time() * 1000), "began": 9, "tools": 3, "tasks": "odd",
             "mode": "plan", "extra": "x", "woken": True, "subs": {"a1": "Explore", "a2": "reviewer", "a3": "Explore", "a4": 5},
             "kinds": ["shell", "workflow", "shell", None]}))
         (notes / "a.json").write_text("not json")
@@ -131,7 +132,7 @@ class LcarsAgents(unittest.TestCase):
         self.assertEqual((bravo["last"][:8], len(bravo["last"])), ("one\ntwo\n", 1200))     # several lines, so longer
         self.assertEqual((bravo["began"], bravo["tools"], bravo["tasks"], bravo["rested"], bravo["woken"]), (9, 3, 0, 0, 1))
         self.assertEqual((bravo["agents"], bravo["agent_types"], bravo["task_types"]),
-                         (4, "Explore ×2, reviewer", "shell ×2, workflow"))
+                         (4, "Explore ×2, reviewer, subagent", "shell ×2, workflow"))    # an odd kind is a plain subagent
         self.assertNotIn("extra", bravo)
         self.assertNotIn("at", bravo)
         alpha = next(item for item in listed if item["name"] == "alpha-1")
@@ -139,8 +140,89 @@ class LcarsAgents(unittest.TestCase):
         charlie = next(item for item in listed if item["name"] == "charlie job")
         self.assertEqual((charlie["asked"], charlie["began"]), ("", 0))     # an ended session's file says nothing
 
+    def test_each_session_lists_its_subagents_running_first_then_finished_each_oldest_first(self):
+        now = int(time.time() * 1000)
+        notes = self.tmp / "notes"
+        notes.mkdir()
+        (notes / "b.json").write_text(json.dumps({
+            "at": now, "wants": "Bash: rm -rf build", "wants_by": "r2",
+            "subs": {
+                "r2": {"kind": "Explore", "began": now - 5000, "seen": now - 1000, "doing": "Bash: make", "tools": 3,
+                       "failed": 1, "label": "Find the callers", "phase": "", "model": "haiku", "looked": 1},
+                "r1": {"kind": "workflow-subagent", "began": now - 9000, "seen": now - 2000, "doing": "",
+                       "label": "review:tests" + "x" * 400, "phase": "Review", "model": "sonnet", "extra": [1]},
+                "q1": {"kind": "Explore", "began": now - 3_000_000, "seen": now - 2_000_000, "doing": "Read: a"}},
+            "finished": [
+                {"id": "f2", "kind": "Explore", "began": now - 4000, "took": 3000, "last": "one\ntwo", "state": "done",
+                 "tools": 2, "failed": 0, "label": "", "phase": "", "model": ""},
+                {"id": "f1", "kind": None, "began": now - 8000, "took": 1000, "last": "", "state": "ended"},
+                {"id": "r1", "kind": "Explore", "state": "done"},                           # running again: listed once
+                "odd", {"kind": "no id"}]}))
+        _, listed, _, _ = self.run_script(LCARS_AGENTS_DIR=str(notes))
+        bravo = next(item for item in listed if item["name"] == "bravo-1")
+        subs = bravo["subagents"]
+        self.assertEqual([(sub["id"], sub["state"]) for sub in subs],
+                         [("r1", "running"), ("r2", "running"), ("q1", "quiet"), ("f1", "ended"), ("f2", "done")])
+        self.assertEqual((bravo["agents"], bravo["agent_types"]), (2, "Explore, workflow-subagent"))
+        self.assertEqual(subs[1], {"id": "r2", "state": "running", "kind": "Explore", "label": "Find the callers",
+                                   "phase": "", "model": "haiku", "doing": "Bash: make", "wants": "Bash: rm -rf build",
+                                   "last": "", "began": now - 5000, "seen": now - 1000, "took": 0, "tools": 3, "failed": 1})
+        self.assertEqual((len(subs[0]["label"]), subs[0]["wants"], subs[0]["phase"]), (240, "", "Review"))
+        self.assertEqual((subs[2]["doing"], subs[2]["took"]), ("", 1_000_000))
+        self.assertEqual((subs[3]["kind"], subs[3]["took"], subs[4]["last"]), ("subagent", 1000, "one\ntwo"))
+        for sub in subs:
+            self.assertTrue(all(isinstance(value, (str, int)) and not isinstance(value, bool) for value in sub.values()), sub)
+
+    def test_odd_or_overlong_notes_of_subagents_give_plain_fields_cut_to_size(self):
+        now = int(time.time() * 1000)
+        notes = self.tmp / "notes"
+        notes.mkdir()
+        (notes / "a.json").write_text(json.dumps({"at": now, "asked": "still read", "subs": [1]}))
+        (notes / "b.json").write_text(json.dumps({
+            "at": now, "wants": "w" * 400, "wants_by": "r1",
+            "subs": {"r1": {"kind": "k" * 300, "label": "l" * 300, "phase": "p" * 300, "model": "m" * 300,
+                            "doing": "d" * 300, "last": "not yet", "began": "5", "seen": None, "tools": "3", "failed": [1]}},
+            "finished": [{"id": "f" * 300, "state": "done", "last": "z" * 2000, "began": now, "took": "x"}]}))
+        (notes / "c.json").write_text(json.dumps({"at": now, "subs": {"c1": {"kind": "Plan", "began": now}}, "finished": 5}))
+        _, listed, _, _ = self.run_script(LCARS_AGENTS_DIR=str(notes))
+        told = {item["name"]: item for item in listed}
+        self.assertEqual((told["alpha-1"]["asked"], told["alpha-1"]["subagents"], told["alpha-1"]["agents"]), ("still read", [], 0))
+        self.assertEqual([sub["id"] for sub in told["charlie job"]["subagents"]], ["c1"])
+        running, done = told["bravo-1"]["subagents"]
+        self.assertEqual({key: len(running[key]) for key in ("kind", "label", "phase", "model", "doing", "wants", "last")},
+                         {"kind": 120, "label": 240, "phase": 120, "model": 120, "doing": 240, "wants": 240, "last": 0})
+        self.assertEqual([running[key] for key in ("began", "seen", "took", "tools", "failed")], [0, 0, 0, 0, 0])
+        self.assertEqual((len(done["id"]), len(done["last"]), done["took"]), (128, 1200, 0))
+
+    def test_an_old_hooks_subagents_still_read_and_go_quiet_with_its_file(self):
+        now = int(time.time() * 1000)
+        notes = self.tmp / "notes"
+        notes.mkdir()
+        (notes / "a.json").write_text(json.dumps({"at": now - 60_000, "subs": {"x1": "Explore", "x2": 5}}))
+        (notes / "b.json").write_text(json.dumps({"at": now - 3_600_000, "subs": {"y1": "reviewer"}}))
+        (notes / "c.json").write_text(json.dumps({"subs": {"z1": "Plan"}}))
+        _, listed, _, _ = self.run_script(LCARS_AGENTS_DIR=str(notes))
+        told = {item["name"]: ([(sub["id"], sub["kind"], sub["state"]) for sub in item["subagents"]], item["agents"])
+                for item in listed}
+        self.assertEqual(told, {"alpha-1": ([("x1", "Explore", "running"), ("x2", "subagent", "running")], 2),
+                                "bravo-1": ([("y1", "reviewer", "quiet")], 0),
+                                "charlie job": ([("z1", "Plan", "running")], 1)})
+
+    def test_a_subagent_with_no_event_for_half_an_hour_is_not_counted_as_running(self):
+        now = int(time.time() * 1000)
+        notes = self.tmp / "notes"
+        notes.mkdir()
+        (notes / "b.json").write_text(json.dumps({"at": now, "subs": {
+            "a": {"kind": "Explore", "began": now - 3_600_000, "seen": now - 29 * 60_000},
+            "b": {"kind": "Explore", "began": now - 3_600_000, "seen": now - 31 * 60_000},
+            "c": {"kind": "Plan", "began": now - 31 * 60_000}}}))
+        _, listed, _, _ = self.run_script(LCARS_AGENTS_DIR=str(notes))
+        bravo = next(item for item in listed if item["name"] == "bravo-1")
+        self.assertEqual([(sub["id"], sub["state"]) for sub in bravo["subagents"]],
+                         [("a", "running"), ("b", "quiet"), ("c", "quiet")])
+        self.assertEqual((bravo["agents"], bravo["agent_types"]), (1, "Explore"))
+
     def test_a_compaction_is_believed_for_a_while_and_never_of_a_session_that_waits(self):
-        import time
         now = int(time.time() * 1000)
         notes = self.tmp / "notes"
         notes.mkdir()

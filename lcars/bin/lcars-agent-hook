@@ -24,7 +24,24 @@ session, <dir>/<session id>.json, that bin/lcars-agents reads:
     woken    true when a background task reporting back began the turn, not a prompt of yours
     tools    how many tool calls the turn has made, its subagents' included
     failed   how many of them failed
-    subs     the subagents it has running: their ids, each with its kind
+    subs     the subagents it has running, by id, at most 200, each with:
+               kind     its agent type ("Explore", "workflow-subagent", ...)
+               began    when it began, in milliseconds since the epoch
+               seen     when its last event came, the same way
+               doing    the tool it is running, the same line as the session's doing
+               tools    how many tool calls it has made
+               failed   how many of them failed
+               label, phase, model
+                        from its meta file (below): the words it was started with, its
+                        workflow's phase, and its model; each "" while unknown
+               looked   how many times that file has been looked for
+             (the hook before this one kept only the kind, as a string: such an entry still reads)
+    finished the newest 20 subagents that have stopped, oldest first, each with its id, kind,
+             label, phase, model, began, tools, and failed as above, and:
+               took     how long it ran, in milliseconds
+               last     the end of its last message, made as the session's last is
+               state    "done" when it said it stopped, "ended" when a Stop showed it could no
+                        longer be running though it never said so (interrupted, or killed)
     tasks    how many background tasks it had running when its last turn ended
     kinds    what kind each of those was ("shell", "subagent", "workflow", ...)
     window   the sway window you were in when you last sent it a prompt: {"con": its container id,
@@ -34,30 +51,39 @@ session, <dir>/<session id>.json, that bin/lcars-agents reads:
     at       when the file was last written, in milliseconds since the epoch
 By event:
     SessionStart         sets title and model. A new or cleared session forgets everything else;
-                         a resumed one forgets what it was in the middle of, and its window; one
-                         that follows a compaction only ends the compaction
+                         a resumed one forgets what it was in the middle of, its subagents, and
+                         its window; one that follows a compaction only ends the compaction
     UserPromptSubmit     begins a turn: sets title, asked, began, and woken, and clears what the
                          turn before left. A background task's report is not taken for a prompt
-                         of yours: asked stays. A prompt of yours also sets window: the window
+                         of yours: asked and finished stay. A prompt of yours also clears
+                         finished, and sets window: the window
                          focused in sway as you sent it, unless the nearest of the hook's own
                          forebears that owns a window does not own that one (the prompt came
                          from elsewhere). Without sway, or on any error, window stays as it was
     PreToolUse           counts the call. From the session itself, not a subagent: sets doing,
                          sets asks when the call is a question or a plan for you and clears it
-                         when it is anything else, and ends a compaction
-    PermissionRequest    sets wants
+                         when it is anything else, and ends a compaction. From a subagent: sets
+                         its doing, and counts the call as its own too
+    PermissionRequest    sets wants, and wants_by: the subagent that asks, "" for the session
     PostToolUse, PostToolUseFailure, PermissionDenied
-                         clear doing, wants, and asks where they are this call's own; a failure
-                         is counted
+                         clear doing, wants, and asks where they are this call's own, and the
+                         subagent's doing; a failure is counted, and the subagent's too
     PostToolBatch        every call the session, or a subagent, made together is answered, a
-                         refused one too: clears that one's wants, and the session's doing and asks
-    SubagentStart, SubagentStop
-                         add a subagent to subs, and take it out
+                         refused one too: clears that one's wants, and the doing of the session
+                         or the subagent, and the session's asks
+    SubagentStart        adds a subagent to subs, or one already there begins again; one in
+                         finished is taken out of it. An id over 128 characters is left out
+    SubagentStop         moves a subagent from subs to finished. One that was never in subs, such
+                         as Claude Code's own helpers, is left out
     PreCompact, PostCompact
                          set compacting, and clear it
     PostModelSwitch      sets model
     Stop, StopFailure    end a turn: set last, rested, took, tasks, and kinds, and clear doing,
-                         wants, asks, and compacting
+                         wants, asks, and compacting. When background_tasks is given and holds
+                         neither a subagent nor a workflow, none of subs can still be running:
+                         they move to finished as ended
+Any event of a subagent in subs sets its seen. While its label is unknown, at most three of its
+events (SubagentStart, the ones after it, and SubagentStop) look for its meta file.
     SessionEnd           empties the file and marks it ended, so that an event which arrives
                          late cannot bring the session's words back
 Every one of them but SessionEnd also sets mode, unless it comes from a subagent. Any other event
@@ -78,8 +104,14 @@ which are sent: true (both), false (none), "waiting", or "finished". Both tokens
 
 It only observes: it prints nothing, and it exits 0 whatever happens, so it can never hold up or
 change a session. It reads nothing but the event it is handed, and at a prompt of yours sway's
-tree (`swaymsg -t get_tree`, only with SWAYSOCK set) and its own forebears in /proc; and, to
-notify, the theme's tokens and the command line of the helper it would end.
+tree (`swaymsg -t get_tree`, only with SWAYSOCK set) and its own forebears in /proc; to notify,
+the theme's tokens and the command line of the helper it would end; and of Claude Code's own
+files only one, which Claude Code does not document: the small agent-<agent id>.meta.json it keeps
+beside a subagent's transcript, as {"agentType", "description", "workflowPhase", "model"}. It is
+looked for beside the event's agent_transcript_path, else in <transcript_path less .jsonl>/subagents/
+and in the newest 64 folders of that directory's workflows/. An id that is not letters, digits, -
+and _, a link, anything but a plain file, one over 16 KiB, or one that is not such JSON gives
+nothing.
 
 Claude Code may run several of these at once and in any order, so each takes a lock on <dir> for
 its read and write, and what is noted can lag a moment behind the session.
@@ -98,11 +130,13 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
+from stat import S_ISREG
 
 LIMIT = 200                 # characters kept of any one line
 TAIL = 5                    # lines kept of a turn's last message
@@ -113,6 +147,13 @@ REPORT = "<task-notification"                      # how a background task's rep
 SWAY_TIMEOUT = 2                                    # seconds for one `swaymsg -t get_tree`
 FINISHED_AFTER = 5                                  # agents.finished_after's default, in minutes
 HELPER = "lcars-agent-notify"                       # the helper that shows a notification, beside this script
+RUNNING = 200                                       # subagents kept in subs
+FINISHED = 20                                       # subagents kept in finished
+LOOKS = 3                                           # events of a subagent that may look for its meta file
+META_MAX = 16384                                    # bytes of a meta file read at most
+ID_MAX = 128                                        # characters of a subagent's id, at most
+AGENT_ID = re.compile(rf"[A-Za-z0-9_-]{{1,{ID_MAX}}}")  # an agent id that may name a file
+WORKFLOWS = 64                                      # workflow folders looked in for a meta file, the newest
 
 
 def home_dir() -> Path:
@@ -237,6 +278,76 @@ def question(event: dict) -> str:
 
 def count(note: dict, key: str) -> int:
     return note[key] if isinstance(note.get(key), int) and not isinstance(note.get(key), bool) else 0
+
+
+def meta_file(path) -> dict | None:
+    """A subagent's meta file read as JSON: None when nothing is at path, {} when what is there will not do."""
+    try:
+        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):               # a link, one that may not be read, or a path with a NUL in it
+        return {}
+    try:
+        if not S_ISREG(os.fstat(handle).st_mode):
+            return {}
+        data = os.read(handle, META_MAX + 1)
+    except OSError:
+        return {}
+    finally:
+        os.close(handle)
+    try:
+        found = json.loads(data) if len(data) <= META_MAX else {}
+    except (ValueError, RecursionError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def workflow_meta_file(subagents: str, name: str) -> dict | None:
+    """meta_file() of the file name in the newest WORKFLOWS folders of subagents/workflows/, the first found."""
+    try:
+        with os.scandir(os.path.join(subagents, "workflows")) as listed:
+            runs = [(run.stat(follow_symlinks=False).st_mtime, run.path) for run in listed
+                    if run.is_dir(follow_symlinks=False)]
+    except (OSError, ValueError):
+        return None
+    for _, run in sorted(runs, reverse=True)[:WORKFLOWS]:
+        found = meta_file(os.path.join(run, name))
+        if found is not None:
+            return found
+    return None
+
+
+def meta(event: dict, inner: str) -> dict:
+    """{"label", "phase", "model"} of the subagent inner from its meta file, each "" when unknown."""
+    found = None
+    if AGENT_ID.fullmatch(inner):
+        name = f"agent-{inner}.meta.json"
+        beside = event.get("agent_transcript_path")
+        if isinstance(beside, str) and os.path.isabs(beside) and os.path.basename(beside) == f"agent-{inner}.jsonl":
+            found = meta_file(os.path.join(os.path.dirname(beside), name))
+        session = event.get("transcript_path")
+        if found is None and isinstance(session, str) and os.path.isabs(session) and session.endswith(".jsonl"):
+            subagents = os.path.join(session[:-len(".jsonl")], "subagents")
+            found = meta_file(os.path.join(subagents, name))
+            if found is None:
+                found = workflow_meta_file(subagents, name)
+    found = found or {}
+    return {"label": line(found.get("description")), "phase": line(found.get("workflowPhase")),
+            "model": line(found.get("model"))}
+
+
+def running(subs: dict) -> dict:
+    """subs with every entry as a dict: the hook before this one kept only a subagent's kind, as a string."""
+    return {name: dict(entry) if isinstance(entry, dict) else {"kind": line(entry) or "subagent"}
+            for name, entry in subs.items() if isinstance(name, str)}
+
+
+def finish(entry: dict, name: str, state: str, took: int, last: str) -> dict:
+    """A running subagent's entry as finished keeps it."""
+    kept = {key: entry.get(key) for key in ("kind", "label", "phase", "model") if isinstance(entry.get(key), str)}
+    kept.update({key: count(entry, key) for key in ("began", "tools", "failed")})
+    return dict(kept, id=name, took=max(0, took), last=last, state=state)
 
 
 def windows(node: dict) -> list:
@@ -381,7 +492,8 @@ def note_event(event: dict, directory: Path, path: Path, window: dict | None = N
     now = int(time.time() * 1000)
     inner = event.get("agent_id") if isinstance(event.get("agent_id"), str) else ""   # the subagent it is from
     asking = not inner and event.get("tool_name") in ASKING
-    subs = note["subs"] if isinstance(note.get("subs"), dict) else {}
+    subs = running(note["subs"]) if isinstance(note.get("subs"), dict) else {}
+    finished = [item for item in note["finished"] if isinstance(item, dict)] if isinstance(note.get("finished"), list) else []
     if kind == "SessionEnd":
         if not path.exists():
             return
@@ -391,7 +503,7 @@ def note_event(event: dict, directory: Path, path: Path, window: dict | None = N
         source = event.get("source")
         if source == "resume":
             note.update(doing="", wants="", asks="", waited=0, tools=0, failed=0, tasks=0, kinds=[], began=0,
-                        compacting=0, subs={})
+                        compacting=0, subs={}, finished=[])
             note.pop("window", None)            # it may go on in another terminal
         elif source == "compact":               # a compaction comes in the middle of a session
             note["compacting"] = 0
@@ -406,12 +518,16 @@ def note_event(event: dict, directory: Path, path: Path, window: dict | None = N
                     compacting=0, woken=woken)
         if not woken:
             note["asked"] = line(event.get("prompt"))
+            if finished:
+                note["finished"] = []
         if window:
             note["window"] = window
     elif kind == "PreToolUse":
         note["tools"] = count(note, "tools") + 1
         if not inner:
             note["doing"] = tool(event)
+        elif inner in subs:
+            subs[inner].update(doing=tool(event), tools=count(subs[inner], "tools") + 1)
         if asking:
             note.update(asks=question(event), waited=now)
         elif not inner:
@@ -421,6 +537,10 @@ def note_event(event: dict, directory: Path, path: Path, window: dict | None = N
     elif kind in ("PostToolUse", "PostToolUseFailure", "PermissionDenied"):
         if not inner and note.get("doing") == tool(event):
             note["doing"] = ""
+        if inner in subs and subs[inner].get("doing") == tool(event):
+            subs[inner]["doing"] = ""
+        if inner in subs and kind == "PostToolUseFailure":
+            subs[inner]["failed"] = count(subs[inner], "failed") + 1
         if note.get("wants") == tool(event, exact=True):
             note["wants"] = ""
         if asking:
@@ -432,11 +552,25 @@ def note_event(event: dict, directory: Path, path: Path, window: dict | None = N
             note["wants"] = ""
         if not inner:
             note.update(doing="", asks="")
+        elif inner in subs:
+            subs[inner]["doing"] = ""
     elif kind == "SubagentStart":
-        if inner and len(subs) < 200:
-            note["subs"] = dict(subs, **{inner: line(event.get("agent_type")) or "subagent"})
+        if inner and len(inner) <= ID_MAX and (inner in subs or len(subs) < RUNNING):
+            again = next((item for item in finished if item.get("id") == inner), {})
+            if again:
+                note["finished"] = [item for item in finished if item.get("id") != inner]
+            sub = subs.get(inner) or {key: again[key] for key in ("label", "phase", "model") if isinstance(again.get(key), str)}
+            subs[inner] = dict(sub, kind=line(event.get("agent_type")) or sub.get("kind") or "subagent",
+                               began=count(sub, "began") or now, doing=sub.get("doing", ""),
+                               tools=count(sub, "tools"), failed=count(sub, "failed"))
     elif kind == "SubagentStop":
-        note["subs"] = {name: sort for name, sort in subs.items() if name != inner}
+        if inner in subs:
+            sub = subs.pop(inner)
+            if not sub.get("label") and count(sub, "looked") < LOOKS:
+                sub.update(meta(event, inner))
+            began = count(sub, "began")
+            note["finished"] = (finished + [finish(sub, inner, "done", now - began if began else 0,
+                                                   tail(event.get("last_assistant_message")))])[-FINISHED:]
     elif kind == "PostModelSwitch":
         if line(event.get("to_model")):
             note["model"] = line(event["to_model"])
@@ -445,17 +579,29 @@ def note_event(event: dict, directory: Path, path: Path, window: dict | None = N
     elif kind == "PostCompact":
         note["compacting"] = 0
     elif kind in ("Stop", "StopFailure"):
-        running = event.get("background_tasks")
-        running = [item for item in running if isinstance(item, dict)] if isinstance(running, list) else []
-        kinds = [line(item.get("type")) or "task" for item in running][:50]
-        if not set(kinds) & {"subagent", "workflow", "teammate"}:
-            note["subs"] = {}                   # none can still be running
+        left = event.get("background_tasks")
+        left = [item for item in left if isinstance(item, dict)] if isinstance(left, list) else []
+        kinds = [line(item.get("type")) or "task" for item in left]
+        if isinstance(event.get("background_tasks"), list) and not set(kinds) & {"subagent", "workflow"} and subs:
+            # None can still be running: those left were interrupted or killed, and never said so.
+            ended = [finish(sub, name, "ended", (count(sub, "seen") or now) - count(sub, "began") if count(sub, "began") else 0,
+                            "") for name, sub in sorted(subs.items(), key=lambda item: count(item[1], "began"))]
+            note["finished"] = (finished + ended)[-FINISHED:]
+            subs = {}
         began = count(note, "began")
-        note.update(doing="", wants="", asks="", compacting=0, tasks=len(running), kinds=kinds, rested=now,
+        note.update(doing="", wants="", asks="", compacting=0, tasks=len(left), kinds=kinds[:50], rested=now,
                     took=now - began if began else 0,
                     last=tail(event.get("last_assistant_message")) or line(event.get("error")))
     else:
         return
+    if inner in subs:                           # an event of a running subagent
+        sub = subs[inner]
+        sub["seen"] = now
+        if not sub.get("label") and count(sub, "looked") < LOOKS:
+            sub.update(meta(event, inner), looked=count(sub, "looked") + 1)
+    if kind not in ("SessionEnd", "SessionStart") and (inner in subs or kind in ("SubagentStop", "Stop", "StopFailure")) \
+            and (subs or "subs" in note):
+        note["subs"] = subs
     if not note.get("wants") and not note.get("asks") and kind != "SessionEnd":
         note["waited"] = 0
     if kind in ("SessionStart", "UserPromptSubmit") and line(event.get("session_title")):
