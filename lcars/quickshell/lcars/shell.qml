@@ -207,7 +207,7 @@ ShellRoot {
     }
 
     // qs ipc -c lcars call popups debug: which card is open and every registered anchor block.
-    // pin <kind> opens a card and pins it, unpin <kind> frees it, pinned lists the pinned kinds as JSON.
+    // pin <kind> opens a card and pins it, unpin <kind> closes a pinned one, pinned lists the pinned kinds as JSON.
     // move <kind> <x> <y> and where <kind>: see below. Kinds: clock, weather, todo, agents, windows, meters.
     IpcHandler {
         target: "popups"
@@ -227,8 +227,8 @@ ShellRoot {
         }
 
         function unpin(kind: string): void {
-            if (kind === "meters") {
-                PopupState.setPinned(kind, false);
+            if (kind === "meters" && PopupState.isPinned(kind)) {
+                PopupState.blocks(kind).forEach(block => block.hide());
             } else {
                 PopupState.unpin(kind);
             }

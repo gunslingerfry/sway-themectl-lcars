@@ -346,11 +346,10 @@ QtObject {
         return true;
     }
 
-    // Unpins the card; it stays open as an ordinary card, in place of the one shown.
+    // Unpins a pinned card, which closes it, as a click on its block does.
     function unpin(kind) {
         if (isPinned(kind)) {
-            setPinned(kind, false);
-            shown = kind;
+            hide(kind);
         }
     }
 

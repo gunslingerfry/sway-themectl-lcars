@@ -21,7 +21,8 @@ import "../Frame/Rows.js" as Rows
 // Every history of a block's metrics fills from its start, the GPU's while GpuStats is read, which
 // is while the GPU cell or its card shows.
 // The card can be pinned (PopupState kind "meters"): it then stays open, a click on another cell
-// switches its metric, and a click on the cell of the metric it shows closes and unpins it.
+// switches its metric, and a click on the cell of the metric it shows, or on its pin, closes and
+// unpins it.
 // fill colours the first cell; the rest continue down the sidebar rotation.
 // `only` ("meters:cpu" in modules.json) shows that one metric's cell. A block is not `available`
 // with no cell to show, such as "temp" without the sensor. Meters blocks on one screen open one
@@ -376,7 +377,13 @@ Item {
         visible: isOpen && (PopupState.spot("meters") === null || PopupState.origin("meters") === root && PopupState.showsOn("meters", root.screen))
         pinned: PopupState.isPinned("meters")
         onDismissed: root.hide()
-        onPinToggled: PopupState.setPinned("meters", !pinned)
+        onPinToggled: {
+            if (pinned) {
+                root.hide();
+            } else {
+                PopupState.setPinned("meters", true);
+            }
+        }
     }
 
     // Known to the shell's `meters` IPC target, which opens a card on the newest meters block. A

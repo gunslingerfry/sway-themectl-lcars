@@ -199,7 +199,7 @@ Scope {
             sampleSeconds: source?.sampleSeconds ?? 2
             visible: true
             pinned: PopupState.isPinned("meters")
-            onPinToggled: PopupState.setPinned("meters", false)
+            onPinToggled: movedMeters.from?.hide()
         }
     }
 }

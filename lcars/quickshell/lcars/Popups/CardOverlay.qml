@@ -28,7 +28,7 @@ import "../Frame/Rows.js" as Rows
 // leaves it where it was put. Dragged, it is one card on the desktop and may cross onto another
 // screen: PopupState keeps its place (`spot`), and the overlay of its kind on each screen it lies
 // on draws it there; a card shown on a screen other than its block's takes that block as anchorItem
-// (PopupState.cardAnchor()). Unpinning puts it back beside its block.
+// (PopupState.cardAnchor()). Unpinning closes it, and it opens beside its block again.
 PanelWindow {
     id: root
 

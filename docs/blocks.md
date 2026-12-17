@@ -69,8 +69,8 @@ While they are out, `net`, `weather`, `agents`, and `phone` go on asking, to lea
 
 A block's card, such as the calendar, the weather, the todo list, the agents, or a meter's graph, closes at a click elsewhere or after a while. To keep one, click the pin on the small tab that stands on the card's top edge, or drag the card away by that tab:
 
-- A pinned card stays until you unpin it or click its block. It no longer closes by itself, and a click elsewhere goes to whatever is under it.
-- Drag it by its bracket or pipe to anywhere on the desktop, across to another screen too, where it shows the same. Over the seam between two screens, each draws its part. Unpinning puts it back beside its block.
+- A pinned card stays until you click its pin again or its block; either closes it at once. It no longer closes by itself, and a click elsewhere goes to whatever is under it.
+- Drag it by its bracket or pipe to anywhere on the desktop, across to another screen too, where it shows the same. Over the seam between two screens, each draws its part. The next time it opens, it stands beside its block again.
 - Several can be pinned at once, and a pinned card stays when you open another.
 - It sits above ordinary windows and below fullscreen ones. `"popups": { "pinned_layer": "overlay" }` in your `tokens.json` keeps it above fullscreen windows too.
 - Pins and positions last until the frame restarts.
