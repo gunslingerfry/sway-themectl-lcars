@@ -8,7 +8,10 @@ import "../Modules/Pipelines.js" as PipelinesLib
 // status's colour (Pipelines.js tone()), the last part of its project's path, its merge request's
 // title or else its ref, its status, and how long it has run or took. A click on a line opens the
 // pipeline's page, a web address only, and shuts the card unless it is pinned. ASK asks GitLab
-// again now. Signed out, or with no answer, a line under the title says so; with no answer it also
+// again now, and its glyph turns until the answer is in, in whole turns and one at least. The
+// card asks as it opens and while the pointer is over it, as its block does
+// (PipelinesState.look()). Signed out, or with no answer, a line under the title says so; with no
+// answer it also
 // says since when the lines are, and under it is the first line of what the program said, as
 // written, for a report. A list taller than half the screen scrolls.
 CardOverlay {
@@ -31,6 +34,10 @@ CardOverlay {
     readonly property string error: phase === "no_answer" ? String(told?.error ?? "") : ""
     property real now: Date.now() / 1000      // seconds since the epoch, for the lines under way
     readonly property int lineHeight: 28
+    // ASK's glyph turns while GitLab is asked. It stops only as a turn ends, so a quick answer still
+    // shows one whole turn and a slow one does not cut a turn short.
+    property bool turning: false
+    property bool pointerOver: false     // the pointer is on the card; a card that hides is told of no leaving
     readonly property int listY: pillHeight + grout + (note !== "" ? lineHeight : 0) + (error !== "" ? lineHeight : 0)
     readonly property int maxListHeight: Math.round((anchorItem?.screen?.height ?? screen?.height ?? 1080) / 2)     // its block's screen, wherever a moved card lies
     readonly property int listHeight: Math.min(column.implicitHeight, maxListHeight)
@@ -48,7 +55,47 @@ CardOverlay {
                 list.contentY = 0;
             }
             now = Date.now() / 1000;
+            PipelinesState.look();
+        } else {
+            pointerOver = false;
         }
+    }
+    Component.onCompleted: turning = PipelinesState.busy
+
+    Connections {
+        target: PipelinesState
+
+        function onBusyChanged() {
+            if (PipelinesState.busy) {
+                root.turning = true;
+            }
+        }
+    }
+
+    // One tick for each turn of the glyph (Frame/Pill.qml turns it in 900 ms).
+    Timer {
+        interval: 900
+        running: root.turning
+        repeat: true
+        onTriggered: {
+            if (!PipelinesState.busy) {
+                root.turning = false;
+            }
+        }
+    }
+
+    // The pointer over the card asks as over the block: once the last ask is `pipelines.hover`
+    // seconds old, and so again for as long as it stays.
+    HoverHandler {
+        onHoveredChanged: root.pointerOver = hovered
+    }
+
+    Timer {
+        interval: 1000
+        running: root.visible && root.pointerOver && PipelinesState.hoverSeconds > 0
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: PipelinesState.look()
     }
 
     Shared {
@@ -75,6 +122,9 @@ CardOverlay {
     Pill {
         anchors.right: parent.right
         text: Theme.relabel("ASK")
+        detail: "\uf021"        // Nerd Font: two arrows in a ring
+        button: true
+        busy: root.turning
         fill: Theme.color("lilac")
         onClicked: {
             PipelinesState.ask(false);

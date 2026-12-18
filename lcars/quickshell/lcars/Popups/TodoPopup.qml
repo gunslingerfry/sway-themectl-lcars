@@ -112,6 +112,7 @@ CardOverlay {
         anchors.right: parent.right
         visible: TodoList.removed.length > 0
         text: "UNDO"
+        button: true
         fill: Theme.color("lilac")
         onClicked: {
             TodoList.undo();

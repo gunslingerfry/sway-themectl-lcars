@@ -94,6 +94,7 @@ CardOverlay {
         Pill {
             visible: !root.onCurrentMonth
             text: "TODAY"
+            button: true
             fill: Theme.color("lilac")
             onClicked: {
                 root.showToday();
@@ -103,12 +104,14 @@ CardOverlay {
 
         Pill {
             text: "<"
+            button: true
             fill: Theme.color("violet")
             onClicked: root.shift(-1)
         }
 
         Pill {
             text: ">"
+            button: true
             fill: Theme.color("violet")
             onClicked: root.shift(1)
         }

@@ -185,6 +185,19 @@ function interval(token, running) {
     return running > 0 ? 60 : 300;
 }
 
+// How old, in seconds, the last ask must be before the pointer brings on another, from the `hover`
+// token: 15 without it, at least 5 and at most a day, and 0, which is never, for `false`, 0, or less.
+function hover(token) {
+    if (token === false) {
+        return 0;
+    }
+    const n = typeof token === "number" || typeof token === "string" && token.trim() !== "" ? Number(token) : NaN;
+    if (!isFinite(n)) {
+        return 15;
+    }
+    return n <= 0 ? 0 : Math.min(86400, Math.max(5, Math.floor(n)));
+}
+
 // The helper's arguments for the `pipelines` token, `config`.
 function args(config) {
     const c = config !== null && typeof config === "object" ? config : {};

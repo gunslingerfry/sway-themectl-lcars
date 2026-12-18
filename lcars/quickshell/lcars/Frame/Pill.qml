@@ -4,6 +4,8 @@ import QtQuick.Shapes
 import ".."
 
 // Small indicator pill. Precedence: urgent, active, empty, plain.
+// One that is a `button` shows that it answers a click: lit a little under the pointer, and more while
+// held down. While `busy` its glyph turns, for what the click asked for and has not come yet.
 // In a conduit theme it is a small bare screen instead: square, dark, outlined and lettered in
 // its state's colour, the active one lit brighter.
 Rectangle {
@@ -17,6 +19,8 @@ Rectangle {
     property bool empty: false
     property bool cracked: false         // conduit themes: the left end of the screen is broken and dark
     property real fault: 0               // conduit themes: 0..1, where below 0.3 the picture stutters now and then
+    property bool button: false          // it answers a click, and shows it under the pointer
+    property bool busy: false            // its glyph turns
     readonly property int padding: Theme.geometry("h") / 2
 
     signal clicked()
@@ -73,6 +77,15 @@ Rectangle {
         NumberAnimation { to: 1; duration: 110 }
     }
 
+    // A button's answer to the pointer, under its lettering.
+    Rectangle {
+        anchors.fill: parent
+        visible: root.button
+        radius: root.radius
+        color: Theme.role("text_body")
+        opacity: mouse.pressed ? 0.42 : mouse.containsMouse ? 0.2 : 0
+    }
+
     Row {
         id: content
 
@@ -90,6 +103,8 @@ Rectangle {
         }
 
         Text {
+            id: glyph
+
             anchors.verticalCenter: parent.verticalCenter
             visible: root.detail.length > 0
             text: root.detail
@@ -97,6 +112,19 @@ Rectangle {
             font.family: Theme.font("mono_nerd")
             font.hintingPreference: Font.PreferFullHinting
             font.pixelSize: root.height - 2
+
+            RotationAnimation on rotation {
+                running: root.busy && glyph.visible
+                from: 0
+                to: 360
+                duration: 900
+                loops: Animation.Infinite
+                onRunningChanged: {
+                    if (!running) {
+                        glyph.rotation = 0;
+                    }
+                }
+            }
         }
     }
 
@@ -111,7 +139,10 @@ Rectangle {
     }
 
     MouseArea {
+        id: mouse
+
         anchors.fill: parent
+        hoverEnabled: root.button
         onClicked: root.clicked()
     }
 }

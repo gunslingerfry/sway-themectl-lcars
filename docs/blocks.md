@@ -583,7 +583,7 @@ qs ipc -c lcars call phone toggle        # the card, open or shut; open and clos
 { "left": ["meters", "net", "pipelines~", "weather", "todo", "cascade:procs"] }
 ```
 
-A click opens a card with a line for each pipeline: a mark in its state's colour, the project, the merge request's title or else the branch, GitLab's word for its state, and how long it has run or took. A click on a line opens the pipeline's page in your browser and shuts the card, unless it is pinned. `ASK` asks GitLab again at once.
+A click opens a card with a line for each pipeline: a mark in its state's colour, the project, the merge request's title or else the branch, GitLab's word for its state, and how long it has run or took. A click on a line opens the pipeline's page in your browser and shuts the card, unless it is pinned. `ASK` asks GitLab again at once, and its arrows turn until the answer is in. The pointer does the same without a click: over the block or over its card it asks again, unless GitLab was asked within the last 15 seconds, and it goes on asking at that pace for as long as it stays. So the card is fresh by the time a click has opened it.
 
 The block asks through `glab`, GitLab's own command-line client, with glab's sign-in: it reads no token, and none of glab's files. Without the `pipelines` token it shows the pipeline of each open merge request you wrote. The token adds projects and sets the rest:
 
@@ -595,6 +595,7 @@ The block asks through `glab`, GitLab's own command-line client, with glab's sig
 - `scope`: `mine` (the default) for the pipelines you started in those projects, or `all` for anyone's.
 - `host`: a GitLab other than gitlab.com, which glab is signed in to.
 - `interval`: the seconds between its looks, at least 30. Without it, the block asks every minute while a pipeline is under way and every five minutes otherwise. It goes on asking while it is out for being quiet.
+- `hover`: how many seconds old the last ask must be before the pointer brings on another, 15 by default and at least 5; `0` or `false` leaves the pointer out of it.
 - `program`: the client to run, `glab` by default.
 - `notify`: `false` sends no notifications.
 

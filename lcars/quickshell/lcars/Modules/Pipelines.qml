@@ -14,6 +14,9 @@ import "Pipelines.js" as PipelinesLib
 // hidden without the program of the `pipelines.program` token (default glab).
 // It asks every `pipelines.interval` seconds, by default 60 while anything runs and 300 otherwise,
 // also while out for being quiet, and a sixth as often while the sidebar leaves it out for room.
+// The pointer over it asks as soon as the last ask is `pipelines.hover` seconds old (default 15),
+// and so again and again for as long as it stays, so that the card a click opens is fresh. An ask
+// of any kind sets the regular pace back to its start.
 // It registers with PopupState as "pipelines" for the card and the IPC target.
 ValueBlock {
     id: root
@@ -44,6 +47,28 @@ ValueBlock {
     }
 
     Timer {
+        interval: 1000
+        running: root.containsMouse && PipelinesState.hoverSeconds > 0
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: PipelinesState.look()
+    }
+
+    // An ask the pointer or ASK brought on counts for the regular pace too: the next regular ask
+    // comes a whole interval after it, and is not dropped for coming a little early.
+    Connections {
+        target: PipelinesState
+
+        function onAskedAtChanged() {
+            if (pace.running) {
+                pace.restart();
+            }
+        }
+    }
+
+    Timer {
+        id: pace
+
         interval: 1000 * PipelinesState.seconds * (root.visible || root.parent?.hushed === true ? 1 : 6)
         running: root.available
         repeat: true

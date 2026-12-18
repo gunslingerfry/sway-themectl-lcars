@@ -434,6 +434,11 @@ class PipelineRules(unittest.TestCase):
         self.assertEqual(self.calls(["interval", None, 0], ["interval", None, 2], ["interval", 10, 0], ["interval", 90, 3],
                                     ["interval", "junk", 1]), [300, 60, 30, 90, 60])
 
+    def test_the_pause_between_asks_that_the_pointer_brings(self):
+        self.assertEqual(self.calls(*(["hover", token] for token in (None, 15, 40.9, 1, 5, 0, -3, "20", " ", "junk", True, [], {},
+                                                                      False, "1e999", 86400, 86401, 1e12, "-5", 0.5))),
+                         [15, 15, 40, 5, 5, 0, 0, 20, 15, 15, 15, 15, 15, 0, 15, 86400, 86400, 86400, 0, 5])
+
     def test_the_helpers_arguments_from_the_token(self):
         self.assertEqual(self.calls(["args", None], ["args", {"program": "~/bin/glab", "host": "gitlab.example",
                                                               "projects": ["acme/panel", " ", "acme/tools"], "rows": 50,
@@ -476,6 +481,61 @@ class PipelineRules(unittest.TestCase):
                 self.assertEqual((tmp / "opened").exists(), opened)
                 if opened:
                     self.assertEqual((tmp / "opened").read_text(), "https://gitlab.example/acme/panel/-/pipelines/1\n")
+
+
+
+class TheFrameAsksForThePointer(unittest.TestCase):
+    """That the parts are joined; what only a running frame shows is tried in a hidden session."""
+
+    FRAME = ("lcars", "quickshell", "lcars")
+
+    @staticmethod
+    def source(*parts):
+        return ROOT.joinpath(*parts).read_text(encoding="utf-8")
+
+    def test_the_state_takes_the_pause_from_the_rule(self):
+        state = self.source(*self.FRAME, "PipelinesState.qml")
+        self.assertIn("PipelinesLib.hover(config.hover)", state)
+        self.assertIn("if (hoverSeconds > 0 && Date.now() - askedAt >= 1000 * hoverSeconds) {", state)
+
+    def test_the_block_and_the_card_look_each_second_while_the_pointer_stays(self):
+        for parts, over in ((("Modules", "Pipelines.qml"), "root.containsMouse"), (("Popups", "PipelinesPopup.qml"), "root.pointerOver")):
+            source = self.source(*self.FRAME, *parts)
+            self.assertRegex(source, r"interval: 1000\n\s+running: [^\n]*%s && PipelinesState\.hoverSeconds > 0\n\s+repeat: true\n"
+                                     r"\s+triggeredOnStart: true\n\s+onTriggered: PipelinesState\.look\(\)" % over.replace(".", "\\."))
+
+    def test_a_card_that_hides_forgets_the_pointer_and_one_that_opens_looks(self):
+        popup = self.source(*self.FRAME, "Popups", "PipelinesPopup.qml")
+        self.assertRegex(popup, r"PipelinesState\.look\(\);\n\s+\} else \{\n\s+pointerOver = false;")
+        self.assertIn("running: root.visible && root.pointerOver", popup)
+
+    def test_an_ask_of_any_kind_starts_the_regular_pace_anew(self):
+        block = self.source(*self.FRAME, "Modules", "Pipelines.qml")
+        self.assertRegex(block, r"function onAskedAtChanged\(\) \{\n\s+if \(pace\.running\) \{\n\s+pace\.restart\(\);")
+
+    def test_the_token_has_its_default_and_the_docs_name_it(self):
+        self.assertEqual(json.loads(self.source("lcars", "tokens.json"))["pipelines"]["hover"], 15)
+        for doc in ("blocks.md", "make-it-yours.md"):
+            self.assertIn("`hover`", self.source("docs", doc))
+
+    def test_every_variants_pill_can_be_a_button_and_turn_its_glyph(self):
+        pills = sorted(ROOT.glob("*/quickshell/lcars/Frame/Pill.qml"))
+        self.assertGreaterEqual(len(pills), 2)
+        for pill in pills:
+            source = pill.read_text(encoding="utf-8")
+            for member in ("property bool button: false", "property bool busy: false", "hoverEnabled: root.button",
+                           "running: root.busy && glyph.visible", "duration: 900"):
+                self.assertIn(member, source, str(pill))
+
+    def test_ask_is_a_button_whose_glyph_turns_in_whole_turns(self):
+        popup = self.source(*self.FRAME, "Popups", "PipelinesPopup.qml")
+        self.assertRegex(popup, r'text: Theme\.relabel\("ASK"\)\n\s+detail: "\\uf021"[^\n]*\n\s+button: true\n\s+busy: root\.turning\n')
+        self.assertRegex(popup, r"interval: 900\n\s+running: root\.turning\n\s+repeat: true\n")
+        self.assertIn("Component.onCompleted: turning = PipelinesState.busy", popup)
+
+    def test_the_other_cards_buttons_show_that_they_are_buttons(self):
+        for card, count in (("CalendarPopup.qml", 3), ("TodoPopup.qml", 1)):
+            self.assertEqual(self.source(*self.FRAME, "Popups", card).count("            button: true\n".replace("            ", "")), count, card)
 
 
 if __name__ == "__main__":
