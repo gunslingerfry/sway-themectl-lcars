@@ -225,7 +225,12 @@ ShellRoot {
         // "" when pinned, else why not.
         function pin(kind: string): string {
             if (kind === "meters") {
-                // The first meters block of the layout that has something to show; the newest is listed first.
+                // A meter's card that is open is the one to pin. With none open, the first meters block
+                // of the layout that has something to show opens its own; the newest is listed first.
+                if (PopupState.blocks("meters").some(b => b.shownKey !== "")) {
+                    PopupState.setPinned("meters", true);
+                    return "";
+                }
                 const block = PopupState.blocks("meters").slice().reverse().find(b => b.metrics.length > 0);
                 if (!block) {
                     return "no meters block";

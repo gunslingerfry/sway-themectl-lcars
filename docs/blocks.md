@@ -79,6 +79,7 @@ From a shell or a key binding:
 
 ```sh
 qs ipc -c lcars call popups pin agents      # clock, weather, todo, agents, windows, or meters
+qs ipc -c lcars call popups pin meters      # the meter's card that is open, or with none open, the first meter's
 qs ipc -c lcars call popups unpin agents
 qs ipc -c lcars call popups pinned          # the pinned cards, as a JSON list
 qs ipc -c lcars call popups move agents 2400 200    # a pinned card's top left, in the desktop's coordinates
