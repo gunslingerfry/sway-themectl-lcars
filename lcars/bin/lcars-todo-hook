@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
-"""Puts the questions an agent asks through agent-todo on the todo block's list, and takes them off.
+"""Puts what waits for you in agent-todo on the todo block's list, and takes it off: the
+questions an agent asks, and the reports you are to judge.
 
 Usage, in agent-todo's config (<profile>/agent-todo/config):
     hook = ~/.config/themes/lcars/lcars/bin/lcars-todo-hook
@@ -14,6 +15,11 @@ only steers a terminal or the direction of text. For one that stops waiting ("ev
 you answered it, or its item was dropped or done) it checks that item off by its words
 (`todo remove`), as a click on it would, so UNDO brings it back. An item of the same beginning,
 with or without the profile's name, is never added twice.
+
+A report that begins to wait for your verdict ("event": "review") is an item in the same way,
+with the title of its agent-todo item for words:
+    REVIEW #12: Paint the bar
+and it is checked off when you accept, reject, or drop it ("event": "reviewed").
 
 It only tells: it prints nothing and exits 0 whatever happens, also without `qs` or while the frame
 does not run or does not answer, and then it neither adds nor checks off. It cannot hold agent-todo
@@ -56,25 +62,48 @@ def frame(*call) -> str | None:
     return told.stdout if told.returncode == 0 else None
 
 
+# For each event: the word its item begins with, the shape of its label, and whether it adds the item.
+KINDS = {
+    "ask": ("ANSWER", r"#[0-9]{1,9} Q[0-9]{1,4}", True),
+    "settled": ("ANSWER", r"#[0-9]{1,9} Q[0-9]{1,4}", False),
+    "review": ("REVIEW", r"#[0-9]{1,9}", True),
+    "reviewed": ("REVIEW", r"#[0-9]{1,9}", False),
+}
+
+
+def kind(event: dict):
+    """The KINDS entry for an event, or None for one this program does not know."""
+    name = event.get("event")
+    return KINDS.get(name) if isinstance(name, str) else None
+
+
 def headings(event: dict) -> list[str]:
-    """How the item for an event's question may begin: "ANSWER #12 Q1", and with the profile's name
-    in it; the first is the one a new item gets. [] when the event names no question."""
-    label, profile = event.get("label"), event.get("profile")
-    if not isinstance(label, str) or not re.fullmatch(r"#[0-9]{1,9} Q[0-9]{1,4}", label):
+    """How the item for an event may begin: "ANSWER #12 Q1" or "REVIEW #12", and with the profile's
+    name in it; the first is the one a new item gets. [] when the event names nothing of its kind."""
+    known, label, profile = kind(event), event.get("label"), event.get("profile")
+    if known is None or not isinstance(label, str) or not re.fullmatch(known[1], label):
         return []
     many = isinstance(event.get("profiles"), int) and event["profiles"] > 1
     named = isinstance(profile, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", profile)
-    forms = ["ANSWER " + label] + (["ANSWER {} {}".format(profile, label)] if named else [])
+    forms = ["{} {}".format(known[0], label)] + (["{} {} {}".format(known[0], profile, label)] if named else [])
     return forms[::-1] if many and named else forms
 
 
-def words(event: dict) -> str:
-    """The question in one line: its first line that asks something, else its first, cut to WORDS."""
-    text = event.get("text")
+def tidy(text) -> list[str]:
+    """The lines of `text` that say anything, each on one line and less what steers a terminal."""
     text = "".join(c if unicodedata.category(c) not in UNSEEN or c in "\n\t" else " " for c in text) if isinstance(text, str) else ""
-    lines = [" ".join(line.split()) for line in text.splitlines()]
-    lines = [BULLET.sub("", line, count=1) for line in lines if line]
-    line = next((line for line in lines if "?" in line), lines[0] if lines else "")
+    return [line for line in (" ".join(line.split()) for line in text.splitlines()) if line]
+
+
+def words(event: dict) -> str:
+    """What the item says, in one line cut to WORDS: of a report the title of its agent-todo item
+    as it stands; of a question its first line that asks something, else its first, less a
+    bullet or number before it."""
+    if event.get("event") == "review":
+        line = (tidy(event.get("title")) or [""])[0]
+    else:
+        lines = [BULLET.sub("", line, count=1) for line in tidy(event.get("text"))]
+        line = next((line for line in lines if "?" in line), lines[0] if lines else "")
     return line if len(line) <= WORDS else line[:WORDS - 1] + "\u2026"
 
 
@@ -96,10 +125,11 @@ def handle(event) -> None:
     if items is None:
         return                      # no question, or a frame that does not answer: nothing is guessed
     mine = [text for text in items if any(has(text, head) for head in heads)]
-    if event.get("event") == "ask" and not mine:
-        said = words(event)
-        frame("add", heads[0] + (": " + said if said else ""))
-    elif event.get("event") == "settled":
+    if kind(event)[2]:
+        if not mine:
+            said = words(event)
+            frame("add", heads[0] + (": " + said if said else ""))
+    else:
         for text in mine:
             frame("remove", text)
 

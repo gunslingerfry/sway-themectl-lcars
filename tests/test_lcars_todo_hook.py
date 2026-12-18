@@ -64,6 +64,12 @@ def event(kind="ask", item=12, question=1, text="Which colour?", **more):
                  "text": text}, **more)
 
 
+def report(kind="review", item=12, **more):
+    """An event about a report that waits for a verdict, as agent-todo sends it."""
+    return dict({"v": 1, "event": kind, "profile": "claude", "profiles": 1, "item": item, "title": "Paint the bar",
+                 "label": "#%d" % item, "by": "agent", "text": "built: - A blue bar.\nverified: - By eye."}, **more)
+
+
 class TodoHook(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lcars-todo-hook-"))
@@ -247,6 +253,57 @@ class TodoHook(unittest.TestCase):
         closed = subprocess.run([str(SCRIPT)], capture_output=True, timeout=30, env=self.env(), close_fds=True,
                                 preexec_fn=lambda: os.close(0))
         self.assertEqual((closed.returncode, closed.stdout, closed.stderr), (0, b"", b""))
+
+    def test_a_report_to_judge_becomes_an_item_with_its_title(self):
+        self.keep("Buy milk")
+        self.tell(report())
+        self.assertEqual(self.items(), ["Buy milk", "REVIEW #12: Paint the bar"])
+        self.assertEqual(self.calls()[-1], ["ipc", "-c", "lcars", "call", "todo", "add", "REVIEW #12: Paint the bar"])
+        self.tell(report(), report(text="built: other words"))
+        self.assertEqual(len(self.items()), 2)                       # never twice
+        self.tell(report(item=13, title="  A title‮ with \x1b[2J odd   marks  "), report(item=14, title="Why " + "so " * 80 + "long"),
+                  report(item=15, title=""), report(item=16, title=None), report(item=17, profile="claude-work", profiles=2))
+        self.assertEqual(self.items()[2:4], ["REVIEW #13: A title with [2J odd marks", "REVIEW #14: Why " + "so " * 38 + "s…"])
+        self.assertEqual(self.items()[4:], ["REVIEW #15", "REVIEW #16", "REVIEW claude-work #17: Paint the bar"])
+
+    def test_a_reports_title_stands_as_it_is(self):
+        for title, said in (("2. Paint the bar", "2. Paint the bar"), ("- Paint", "- Paint"), ("1) Fix", "1) Fix"),
+                            ("Paint the bar\nWhy not?", "Paint the bar"), ("\n\n  Fix the thing\n- a bullet?", "Fix the thing"),
+                            ("Is it blue?", "Is it blue?")):
+            self.keep()
+            self.tell(report(title=title))
+            self.assertEqual(self.items(), ["REVIEW #12: " + said], title)
+        self.keep()
+        self.tell(event(text="2. First point.\n- Why not?"))            # a question still loses its bullet and takes the line that asks
+        self.assertEqual(self.items(), ["ANSWER #12 Q1: Why not?"])
+
+    def test_a_judged_report_is_checked_off_and_no_other(self):
+        self.keep("Buy milk", "REVIEW #12: Paint the bar", "* REVIEW #1: Other", "REVIEW #123: Other", "ANSWER #12 Q1: Which colour?",
+                  "REVIEW claude-work #12: Theirs", "REVIEW #12 and more", "Do the REVIEW #12: no")
+        for how in ("accepted", "rejected", "dropped", "withdrawn"):
+            self.tell(report("reviewed", how=how))
+        self.assertEqual(self.items(), ["Buy milk", "* REVIEW #1: Other", "REVIEW #123: Other", "ANSWER #12 Q1: Which colour?",
+                                        "REVIEW claude-work #12: Theirs", "REVIEW #12 and more", "Do the REVIEW #12: no"])
+        self.assertEqual([call[5:] for call in self.calls() if call[5] != "list"], [["remove", "REVIEW #12: Paint the bar"]])
+        self.tell(report("reviewed", how="accepted", profile="claude-work", profiles=2))
+        self.assertNotIn("REVIEW claude-work #12: Theirs", self.items())
+
+    def test_a_question_and_a_report_of_one_item_are_two_items(self):
+        self.tell(event(), report(), event("settled", how="answered"))
+        self.assertEqual(self.items(), ["REVIEW #12: Paint the bar"])
+        self.tell(event(question=2), report("reviewed", how="accepted"))
+        self.assertEqual(self.items(), ["ANSWER #12 Q2: Which colour?"])
+
+    def test_an_event_whose_label_is_not_of_its_kind_changes_nothing(self):
+        self.keep("Buy milk", "REVIEW #12: Paint the bar", "ANSWER #12 Q1: Which colour?")
+        for odd in (report(label="#12 Q1"), report("reviewed", label="#12 Q1"), event(label="#12"), event("settled", label="#12"),
+                    report(label="12"), report(label="#١"), report(label="#1234567890"), report(label=None), report("reviewed", label=[]),
+                    report("judged"), report(["review"]), report({"review": 1}), report(None)):
+            self.tell(odd)
+        self.assertEqual(self.items(), ["Buy milk", "REVIEW #12: Paint the bar", "ANSWER #12 Q1: Which colour?"])
+        # An event of no kind at all does not keep the next one of its run from being told.
+        self.tell(report(["review"]), report({"review": 1}), report(item=13))
+        self.assertEqual(self.items()[3:], ["REVIEW #13: Paint the bar"])
 
     def test_it_runs_with_the_systems_python_and_takes_nothing_from_where_it_is_run(self):
         self.assertEqual(SCRIPT.read_text().splitlines()[0], "#!/usr/bin/python3 -I")
