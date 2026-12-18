@@ -1,0 +1,138 @@
+#!/usr/bin/python3 -I
+"""Puts the questions an agent asks through agent-todo on the todo block's list, and takes them off.
+
+Usage, in agent-todo's config (<profile>/agent-todo/config):
+    hook = ~/.config/themes/lcars/lcars/bin/lcars-todo-hook
+
+agent-todo starts its hook with one line of JSON for each question that begins to wait for you, or
+stops waiting. For one that begins ("event": "ask") this adds an item to the list, through the
+frame (`qs ipc -c lcars call todo add`):
+    ANSWER #12 Q1: Which colour should the bar be?
+with the profile's name before the "#" when agent-todo knows more than one profile. The words are
+the question's first line that asks something, cut to 120 characters, less every character that
+only steers a terminal or the direction of text. For one that stops waiting ("event": "settled":
+you answered it, or its item was dropped or done) it checks that item off by its words
+(`todo remove`), as a click on it would, so UNDO brings it back. An item of the same beginning,
+with or without the profile's name, is never added twice.
+
+It only tells: it prints nothing and exits 0 whatever happens, also without `qs` or while the frame
+does not run or does not answer, and then it neither adds nor checks off. It cannot hold agent-todo
+up or change what it says. It reads nothing but its standard input and the frame's own list
+(`todo list`). Runs that overlap wait for each other, each for LOCKED seconds at most.
+"""
+
+# It runs inside whatever project a session is in, so it takes the system's Python, never one the
+# project or pyenv puts first, and nothing from the project's own modules.
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import unicodedata
+
+TIMEOUT = 5         # seconds for one call to the frame
+WORDS = 120         # characters of the question that the item carries
+LINES = 1 << 20     # bytes of standard input read at most
+LOCKED = 30         # seconds one run waits for another
+UNSEEN = ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp")      # what steers and does not show
+BULLET = re.compile(r"(?:[-*•]|\d{1,3}[.)])\s+")
+
+
+def frame(*call) -> str | None:
+    """What the frame answers to one call of its todo target; None when it cannot be asked."""
+    qs = shutil.which("qs")
+    if qs is None:
+        return None
+    try:
+        told = subprocess.run([qs, "ipc", "-c", "lcars", "call", "todo", *call], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return told.stdout if told.returncode == 0 else None
+
+
+def headings(event: dict) -> list[str]:
+    """How the item for an event's question may begin: "ANSWER #12 Q1", and with the profile's name
+    in it; the first is the one a new item gets. [] when the event names no question."""
+    label, profile = event.get("label"), event.get("profile")
+    if not isinstance(label, str) or not re.fullmatch(r"#[0-9]{1,9} Q[0-9]{1,4}", label):
+        return []
+    many = isinstance(event.get("profiles"), int) and event["profiles"] > 1
+    named = isinstance(profile, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", profile)
+    forms = ["ANSWER " + label] + (["ANSWER {} {}".format(profile, label)] if named else [])
+    return forms[::-1] if many and named else forms
+
+
+def words(event: dict) -> str:
+    """The question in one line: its first line that asks something, else its first, cut to WORDS."""
+    text = event.get("text")
+    text = "".join(c if unicodedata.category(c) not in UNSEEN or c in "\n\t" else " " for c in text) if isinstance(text, str) else ""
+    lines = [" ".join(line.split()) for line in text.splitlines()]
+    lines = [BULLET.sub("", line, count=1) for line in lines if line]
+    line = next((line for line in lines if "?" in line), lines[0] if lines else "")
+    return line if len(line) <= WORDS else line[:WORDS - 1] + "\u2026"
+
+
+def listed() -> list[str] | None:
+    """The list's items as `todo list` prints them, less number and mark; None when it cannot be read."""
+    told = frame("list")
+    if told is None:
+        return None
+    return [found.group(1) for found in (re.fullmatch(r"\d+(?: \*)? (.*)", line) for line in told.splitlines()) if found]
+
+
+def has(text: str, head: str) -> bool:
+    return text == head or text.startswith(head + ":")
+
+
+def handle(event) -> None:
+    heads = headings(event) if isinstance(event, dict) else []
+    items = listed() if heads else None
+    if items is None:
+        return                      # no question, or a frame that does not answer: nothing is guessed
+    mine = [text for text in items if any(has(text, head) for head in heads)]
+    if event.get("event") == "ask" and not mine:
+        said = words(event)
+        frame("add", heads[0] + (": " + said if said else ""))
+    elif event.get("event") == "settled":
+        for text in mine:
+            frame("remove", text)
+
+
+def alone():
+    """Holds the lock that keeps one run from mixing with another, or gives up after LOCKED seconds."""
+    folder = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    lock = os.open(os.path.join(folder, "lcars-todo-hook.lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    until = time.monotonic() + LOCKED
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return lock
+        except BlockingIOError:
+            if time.monotonic() > until:
+                raise
+            time.sleep(0.05)
+
+
+def main() -> int:
+    try:
+        told = sys.stdin.buffer.read(LINES).decode("utf-8", "replace").splitlines()
+        held = alone()      # until this run ends
+        for line in told:
+            try:
+                handle(json.loads(line))
+            except (ValueError, RecursionError):
+                continue
+        os.close(held)
+    except Exception:       # it only tells; nothing that goes wrong here is agent-todo's affair
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -324,9 +324,19 @@ qs ipc -c lcars call todo toggle          # also open, close
 qs ipc -c lcars call todo add "Realign the dish"
 qs ipc -c lcars call todo list            # numbered from 1, a star on the marked one
 qs ipc -c lcars call todo done 2
+qs ipc -c lcars call todo remove "Realign the dish"   # check off by its words, whatever its number
 qs ipc -c lcars call todo mark 1          # show item 1 on the block; again to clear
 qs ipc -c lcars call todo undo
 ```
+
+**Questions from agent-todo.** If you keep a list for an agent with agent-todo, a question the agent asks there can stand on this list until you have answered it. In agent-todo's config, `<profile>/agent-todo/config`, name the set's script as its hook:
+
+```text
+# format: agent-todo's config, one key = value to a line
+hook = ~/.config/themes/lcars/lcars/bin/lcars-todo-hook
+```
+
+A question then adds an item such as `ANSWER #12 Q1: Which colour should the bar be?`, with the profile's name before the `#` when you have more than one. Once you have answered it with `agent-todo answer 12 ...`, or dropped or accepted its item, the item is checked off, and `UNDO` brings it back like any other. The script only passes this on through `qs ipc -c lcars call todo`, so it needs `qs` on the path of whatever runs agent-todo, and it prints nothing. While the frame does not run, nothing is added and nothing is checked off, and neither is made up for later: an item left over from then is yours to check off. A question that agent-todo itself asks, such as about an item whose blocker you dropped, shows the same way; agent-todo says what settles that one.
 
 ## The agents block
 

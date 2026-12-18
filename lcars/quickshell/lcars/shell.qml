@@ -187,6 +187,16 @@ ShellRoot {
             return "";
         }
 
+        // Checks off the first item whose text is exactly `text`, whatever its number is by now.
+        function remove(text: string): string {
+            const at = TodoList.items.indexOf(TodoList.clean(text));
+            if (at < 0) {
+                return "no such item";
+            }
+            TodoList.done(at);
+            return "";
+        }
+
         function undo(): string {
             return TodoList.undo() ? "" : "nothing to undo";
         }
