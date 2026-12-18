@@ -403,6 +403,17 @@ def tell(summary: str, body: str | None, private: bool) -> str:
         time.sleep(NOTIFY_PAUSE)
 
 
+def wheel() -> list[str]:
+    """less's words for scrolling by the mouse wheel, or none for a less older than 551, which has none."""
+    try:
+        said = subprocess.run(["less", "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              timeout=5, check=False).stdout
+    except (subprocess.TimeoutExpired, OSError):
+        return []
+    found = re.match(r"less (\d+)", said)
+    return ["--mouse", "--wheel-lines=3"] if found and int(found.group(1)) >= 551 else []
+
+
 def open_terminal(token: str, output: Path, follow: bool) -> bool:
     """Opens `output` in the terminal of `token`, split into words as a shell would; False when it cannot."""
     try:
@@ -413,8 +424,8 @@ def open_terminal(token: str, output: Path, follow: bool) -> bool:
         return False
     try:
         # -+F: a LESS of the person's own that quits on a short file would close the terminal at once
-        subprocess.Popen(words + ["less", "-R", "-+F", "+F" if follow else "+G", str(output)], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        subprocess.Popen(words + ["less", "-R", "-+F"] + wheel() + ["+F" if follow else "+G", str(output)],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError:
         return False
     return True

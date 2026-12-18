@@ -272,6 +272,22 @@ class LcarsRun(unittest.TestCase):
                          ["--title", "a run", "less", "-R", "-+F", "+G", str(output)])
         self.assertEqual(output.read_text(), "1\n2\n3\n4\n5\n")
 
+    def test_a_less_that_knows_the_mouse_wheel_is_told_to_scroll_by_it(self):
+        for said, words in (("less 710 (PCRE2 regular expressions)", ["--mouse", "--wheel-lines=3"]), ("less 551", ["--mouse", "--wheel-lines=3"]),
+                            ("less 550", []), ("less 487 (GNU regular expressions)", []), ("BusyBox v1.36.1 multi-call binary.", []), ("", [])):
+            with self.subTest(said=said):
+                self.stand_in("less", "#!/bin/sh\necho '%s'\n" % said)
+                (self.fake / "term").unlink(missing_ok=True)
+                run_id = self.start("echo 1")
+                self.notified()
+                self.assertEqual(self.helper("show", run_id).returncode, 0)
+                for _ in range(100):
+                    if (self.fake / "term").exists():
+                        break
+                    time.sleep(0.1)
+                output = self.runtime / "lcars-run" / run_id / "output"
+                self.assertEqual((self.fake / "term").read_text().splitlines()[2:], ["less", "-R", "-+F"] + words + ["+G", str(output)])
+
     def test_show_follows_a_run_that_is_still_going(self):
         run_id = self.start("echo early; sleep 3")
         self.assertEqual(self.helper("show", run_id).returncode, 0)
