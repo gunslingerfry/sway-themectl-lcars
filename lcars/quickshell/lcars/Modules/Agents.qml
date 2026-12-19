@@ -29,6 +29,10 @@ import "AgentWindow.js" as AgentWindow
 // With config_dirs set, the sessions are listed directory by directory, each under its
 // directory's name (AgentDirs.names), or its path where two would share one. Hidden without
 // claude on PATH.
+//
+// When the helper's answer cannot be read, or it lists nothing and says why on its error
+// stream, the block says NO ANSWER in place of NO SESSIONS, stays on screen, and the frame's
+// log gets one warning with the helper's own first line, once for each new trouble.
 Block {
     id: root
 
@@ -37,6 +41,11 @@ Block {
     readonly property var config: Theme.tokens.agents ?? {}
     readonly property var dirs: (Array.isArray(config.config_dirs) ? config.config_dirs : []).map(String).filter(dir => dir.trim() !== "")
     readonly property int maxRows: Math.max(2, Math.floor(Number(config.rows) || 6))
+    property bool unread: false              // the helper's last answer could not be read
+    property string said: ""                 // the first line of what it wrote to its error stream that time
+    // What stands between the block and a list it can trust, or "".
+    readonly property string trouble: unread ? (said !== "" ? said : "the helper's answer could not be read")
+        : sessions.length === 0 ? said : ""
     readonly property int waiting: sessions.filter(s => s.state === "waiting").length
     readonly property string line: Theme.relabel(label) + " " + sessions.length + (waiting > 0 ? ", " + waiting + " " + Theme.relabel("WAITING") : "")
     readonly property bool blinks: config.blink !== false
@@ -114,7 +123,12 @@ Block {
 
     label: "Agents"
     available: finder.has("claude")
-    quiet: sessions.length === 0
+    quiet: sessions.length === 0 && trouble === ""
+    onTroubleChanged: {
+        if (trouble !== "") {
+            console.warn("agents: no answer from the helper: " + trouble);
+        }
+    }
     hoverable: true
     implicitHeight: 2 * padding + rowCount * rowHeight + padding + labelHeight
     onClicked: PopupState.toggle("agents")
@@ -156,13 +170,17 @@ Block {
         command: [Quickshell.env("HOME") + "/.config/themes/active/bin/lcars-agents"].concat(root.dirs)
         stdout: StdioCollector {
             onStreamFinished: {
+                let listed = null;
                 try {
-                    const listed = JSON.parse(text);
-                    root.sessions = Array.isArray(listed) ? listed : [];
+                    listed = JSON.parse(text);
                 } catch (e) {
-                    root.sessions = [];
                 }
+                root.unread = !Array.isArray(listed);
+                root.sessions = root.unread ? [] : listed;
             }
+        }
+        stderr: StdioCollector {
+            onStreamFinished: root.said = text.split("\n").map(line => line.trim()).find(line => line !== "") ?? ""
         }
     }
 
@@ -279,7 +297,7 @@ Block {
             width: parent.width
             height: root.rowHeight
             verticalAlignment: Text.AlignVCenter
-            text: root.sessions.length === 0 ? "NO SESSIONS" : "+" + root.unlisted + " MORE"
+            text: root.trouble !== "" ? "NO ANSWER" : root.sessions.length === 0 ? "NO SESSIONS" : "+" + root.unlisted + " MORE"
             color: Theme.blockInk
             opacity: 0.6
             font.family: Theme.displayFamily

@@ -437,5 +437,19 @@ class SessionWindow(unittest.TestCase):
         self.assertEqual(set(told().values()), {(0, "")})              # no sway in this session
 
 
+
+class TheBlockSaysWhenItHasNoAnswer(unittest.TestCase):
+    """That the parts are joined; what only a running frame shows was tried in a hidden session."""
+
+    def test_no_list_it_can_trust_is_no_answer_and_one_warning(self):
+        block = (Path(__file__).resolve().parents[1] / "lcars" / "quickshell" / "lcars" / "Modules" / "Agents.qml").read_text(encoding="utf-8")
+        self.assertIn("root.unread = !Array.isArray(listed);\n                root.sessions = root.unread ? [] : listed;", block)
+        self.assertRegex(block, r"stderr: StdioCollector \{\n\s+onStreamFinished: root\.said = ")
+        self.assertRegex(block, r"readonly property string trouble: unread \? [^\n]+\n\s+: sessions\.length === 0 \? said : \"\"")
+        self.assertIn('quiet: sessions.length === 0 && trouble === ""', block)
+        self.assertRegex(block, r"onTroubleChanged: \{\n\s+if \(trouble !== \"\"\) \{\n\s+console\.warn\(")
+        self.assertIn('text: root.trouble !== "" ? "NO ANSWER" : root.sessions.length === 0 ? "NO SESSIONS"', block)
+
+
 if __name__ == "__main__":
     unittest.main()
