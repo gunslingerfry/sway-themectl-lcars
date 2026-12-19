@@ -170,8 +170,26 @@ MeterCell {
                 }
                 forget.restart();
                 root.refresh();
+                soon.restart();
+                later.restart();
             }
         }
+    }
+
+    // What an action did shows in the phone's own report a moment after the action is answered:
+    // a player that was told to pause still says it plays. So two more looks follow the one at once.
+    Timer {
+        id: soon
+
+        interval: 1200
+        onTriggered: root.refresh()
+    }
+
+    Timer {
+        id: later
+
+        interval: 3500
+        onTriggered: root.refresh()
     }
 
     // Asks the look that was owed, once the one under way has ended.

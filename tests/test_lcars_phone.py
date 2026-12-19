@@ -603,5 +603,16 @@ class PhoneRules(unittest.TestCase):
                          ["file:///run/user/1000/phone_0001", "file:///media/My%20Phone%231", "", ""])
 
 
+
+class TheBlockLooksAgain(unittest.TestCase):
+    """That the parts are joined; what only a running frame shows was tried in a hidden session."""
+
+    def test_two_more_looks_follow_an_action_since_the_phone_reports_its_new_state_late(self):
+        block = (Path(__file__).resolve().parents[1] / "lcars" / "quickshell" / "lcars" / "Modules" / "Phone.qml").read_text(encoding="utf-8")
+        self.assertRegex(block, r"forget\.restart\(\);\n\s+root\.refresh\(\);\n\s+soon\.restart\(\);\n\s+later\.restart\(\);")
+        for name, wait in (("soon", 1200), ("later", 3500)):
+            self.assertRegex(block, r"id: %s\n\n\s+interval: %d\n\s+onTriggered: root\.refresh\(\)" % (name, wait))
+
+
 if __name__ == "__main__":
     unittest.main()
