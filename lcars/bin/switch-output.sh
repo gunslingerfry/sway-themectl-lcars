@@ -1,13 +1,36 @@
 #!/usr/bin/env bash
-# Makes the next audio output the default and moves every playing stream to it. The outputs are
-# WirePlumber's audio sinks in its own order, and the first follows the last. Needs wpctl; without
-# it, or with fewer than two outputs, it does nothing. Streams that follow the default move with
-# it; pactl, when present, also moves those that were sent to one output on purpose.
+# Makes the next audio output the default and moves every playing stream to it, except the streams a
+# combined output or a filter feeds its own devices with. The first output follows the last. pactl
+# lists every output, combined ones included; without it, wpctl steps through the devices alone, and
+# only the streams that follow the default move. With neither, or with fewer than two outputs, it
+# does nothing.
 set -euo pipefail
+export LC_ALL=C     # pactl's labels are read below, and it translates them
 
-command -v wpctl > /dev/null 2>&1 || exit 0
+# The entry after $1 in the list that follows it, or the first when $1 is not there.
+next_after() {
+    local current=$1 i
+    shift
+    local all=("$@")
+    for i in "${!all[@]}"; do
+        if [[ ${all[i]} == "$current" ]]; then
+            printf '%s\n' "${all[(i + 1) % ${#all[@]}]}"
+            return
+        fi
+    done
+    printf '%s\n' "${all[0]}"
+}
 
-# The audio sink ids, one per line.
+# The ids of the streams that no filter or combined output owns, one per line.
+free_streams() {
+    pactl list sink-inputs | awk '
+        function flush() { if (id != "" && !owned) print id }
+        /^Sink Input #/ { flush(); id = substr($3, 2); owned = 0 }
+        $1 == "node.link-group" { owned = 1 }
+        END { flush() }'
+}
+
+# The audio sink ids WirePlumber lists, one per line.
 sink_ids() {
     local listed
     if listed=$(wpctl list audio sinks 2> /dev/null); then
@@ -28,23 +51,19 @@ default_id() {
     wpctl inspect @DEFAULT_AUDIO_SINK@ 2> /dev/null | awk 'NR == 1 { sub(/,$/, "", $2); print $2 }'
 }
 
+if command -v pactl > /dev/null 2>&1 && listed=$(pactl list short sinks 2> /dev/null); then
+    mapfile -t names < <(cut -f2 <<< "$listed")
+    (( ${#names[@]} >= 2 )) || exit 0
+    current=$(pactl info | sed -n 's/^Default Sink: //p')
+    next=$(next_after "$current" "${names[@]}")
+    pactl set-default-sink "$next"
+    free_streams | while read -r stream; do
+        pactl move-sink-input "$stream" "$next" || true
+    done
+    exit 0
+fi
+
+command -v wpctl > /dev/null 2>&1 || exit 0
 mapfile -t ids < <(sink_ids | grep -E '^[0-9]+$')
 (( ${#ids[@]} >= 2 )) || exit 0
-
-current=$(default_id || true)
-next=${ids[0]}
-for i in "${!ids[@]}"; do
-    if [[ ${ids[i]} == "$current" ]]; then
-        next=${ids[(i + 1) % ${#ids[@]}]}
-        break
-    fi
-done
-
-wpctl set-default "$next"
-
-command -v pactl > /dev/null 2>&1 || exit 0
-sink=$(wpctl inspect "$next" 2> /dev/null | awk -F'"' '$1 ~ /node\.name = $/ { print $2; exit }' || true)
-[[ -n $sink ]] || exit 0
-pactl list short sink-inputs | while IFS=$'\t' read -r stream _; do
-    pactl move-sink-input "$stream" "$sink" || true
-done
+wpctl set-default "$(next_after "$(default_id || true)" "${ids[@]}")"

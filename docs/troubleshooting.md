@@ -23,8 +23,8 @@ Nothing breaks. An entry whose program is missing is skipped at `apply`, with on
 | `xdg-open` | A click on a pipelines block's notification does nothing, and the phone card's FILES mounts the phone's files without opening them. |
 | `less` | The terminal that a click on a run page notification opens closes at once. |
 | `cava` | The spectrum block is hidden. It also hides while cava cannot run, and comes back when cava plays again. |
-| `wpctl` | A click on the audio block does nothing. |
-| `pactl` | The click changes the default output, and only the streams that follow the default move. A recording asked for `playing` or `both` sound is refused, with a notification that says pactl is not installed. |
+| `wpctl` | Without `pactl` as well, a click on the audio block does nothing. |
+| `pactl` | The click changes the default output but skips combined ones, and only the streams that follow the default move. A recording asked for `playing` or `both` sound is refused, with a notification that says pactl is not installed. |
 | `pw-link` | A recording asked for `both` sound is refused, with a notification that says pw-link is not installed. |
 | `curl` | The weather block is hidden. |
 | `claude` | The agents block is hidden. |

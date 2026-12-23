@@ -5,7 +5,7 @@ import "../Sidebar"
 import ".."
 
 // Default sink volume. Wheel adjusts by 2%, right click mutes, left click makes the next output the
-// default (bin/switch-output.sh, which needs wpctl and does nothing without it).
+// default (bin/switch-output.sh, which needs pactl or wpctl and does nothing without either).
 ValueBlock {
     id: root
 

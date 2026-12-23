@@ -236,13 +236,13 @@ packages = { arch = "pipewire", debian = "pipewire-bin", ubuntu = "pipewire-bin"
 
 [[optional]]
 name = "wpctl"
-note = "the audio block's click makes the next output the default"
+note = "the audio block's click makes the next output the default when pactl is missing"
 hint = "install wireplumber"
 packages = { arch = "wireplumber", debian = "wireplumber", ubuntu = "wireplumber", fedora = "wireplumber" }
 
 [[optional]]
 name = "pactl"
-note = "the audio block's click also moves streams that were sent to another output; a recording with the sound of what is playing needs it too"
+note = "the audio block's click reaches every output, combined ones included, and moves the streams to it; a recording with the sound of what is playing needs it too"
 hint = "install pactl (libpulse, or pipewire-pulse's tools)"
 packages = { arch = "libpulse", debian = "pulseaudio-utils", ubuntu = "pulseaudio-utils", fedora = "pulseaudio-utils" }
 

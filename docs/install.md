@@ -106,8 +106,8 @@ With no repository named it reads `/etc/os-release`. The package names were chec
 | `kdeconnect-cli` (KDE Connect) | The phone block, which shows a paired phone, its notifications, and what it plays, and rings, pings, locks, or sends it the clipboard, or opens its files. |
 | `glab` | The pipelines block, which asks GitLab with it. |
 | A stock pinentry (`pinentry`, `pinentry-curses`, or another) | The [passphrase card](features.md#passphrase-card) hands a request to it when it cannot draw the card, as from a text console. |
-| `wpctl` | The audio block's click makes the next output the default. |
-| `pactl` | The same click also moves streams that were sent to one output on purpose. A recording of what is playing, or of both sides of a call, also needs it. |
+| `wpctl` | The audio block's click makes the next output the default when `pactl` is missing; combined outputs are left out. |
+| `pactl` | The audio block's click makes the next output the default, combined ones included, and moves the streams to it, also those that were sent to one output on purpose. A recording of what is playing, or of both sides of a call, also needs it. |
 | `pw-link` (PipeWire) | A recording with both the input and what is playing mixed. |
 | `curl` | The weather block fetches its forecast from Open-Meteo. |
 | `blueman-manager` | A click on the Bluetooth block, which you can add to a sidebar, opens it. |

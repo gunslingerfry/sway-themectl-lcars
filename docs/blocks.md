@@ -12,7 +12,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `net` | Network traffic. |
 | `weather` | The weather block. Click it for the next 24 hours. Hidden without `curl`. |
 | `disks` | Mounted filesystems and their use. Click to switch between percent and size. |
-| `audio` | The default output. A click makes the next output the default and moves every stream to it. |
+| `audio` | The default output. A click makes the next output the default and moves every stream to it, except those that feed a combined output's own devices. |
 | `spectrum` | A spectrum of what is playing. Hidden without `cava`, and while cava cannot run, for example without PipeWire; it is tried again every 30 seconds. |
 | `notify` | The unread notification count. Click it for the centre. |
 | `privacy` | What is using the microphone, a camera, or the screen, in the warning colour. Shown only while something is. See [The privacy block](#the-privacy-block). |
