@@ -5,7 +5,8 @@ import "../Sidebar"
 import ".."
 import "../Modules/Phone.js" as PhoneLib
 
-// The phone block's card: every phone KDE Connect reaches, each with its name, its battery as a
+// The phone block's card, headed by the name of the phone, or of each phone, in reach: every
+// phone KDE Connect reaches, each with its name where there are several, its battery as a
 // meter and a per cent (the charging mark after it), its mobile network's kind and strength where
 // it reports them, and a pill for each control it offers: RING (find my phone), PING, CLIPBOARD
 // (send it this machine's clipboard), LOCK, and FILES (mount its storage and open it). While the
@@ -25,6 +26,14 @@ CardOverlay {
     readonly property var phoneById: {
         const map = {};
         phones.forEach(phone => map[phone.id] = phone);
+        return map;
+    }
+    // The name each phone is shown by, by its id: two of one name are told apart by a number
+    // (PhoneLib.names()).
+    readonly property var names: PhoneLib.names(phones, Theme.label("phone", "PHONE"))
+    readonly property var nameById: {
+        const map = {};
+        phones.forEach((phone, at) => map[phone.id] = names[at]);
         return map;
     }
     readonly property int lineHeight: 26
@@ -96,7 +105,7 @@ CardOverlay {
     }
 
     TitlePill {
-        text: Theme.relabel("Phone") + "  " + root.phones.length
+        text: root.names.length > 0 ? root.names.join("  \u00b7  ") : Theme.relabel("Phone")
     }
 
     Flickable {
@@ -155,7 +164,8 @@ CardOverlay {
                     topPadding: root.grout
                     spacing: root.grout / 2
 
-                    // The name, and the charge at the far end.
+                    // The name, where the card's title names more than this phone, and the charge at
+                    // the far end.
                     Item {
                         width: parent.width
                         height: root.lineHeight
@@ -167,7 +177,8 @@ CardOverlay {
                                 rightMargin: root.grout
                                 verticalCenter: parent.verticalCenter
                             }
-                            text: entry.phone?.name || Theme.label("phone", "PHONE")
+                            visible: root.phones.length > 1
+                            text: root.nameById[entry.modelData] ?? ""
                             textFormat: Text.PlainText      // a phone's name is whatever its owner called it
                             color: Theme.role("text_label")
                             elide: Text.ElideRight

@@ -533,7 +533,7 @@ class Blocks(unittest.TestCase):
 
     def test_the_catalog_names_each_block_by_its_file(self):
         self.assertEqual(self.calls(["describe", "timer"], ["describe", "meters"], ["describe", "cascade"]),
-                         [{"source": "../Modules/Countdown.qml", "color": "calm"},
+                         [{"source": "../Modules/Countdown.qml", "color": "calm", "argProperty": "which"},
                           {"source": "../Modules/Meters.qml", "argProperty": "only"},
                           {"source": "../Modules/Cascade.qml", "fills": True, "argProperty": "mode", "strip": False}])
 

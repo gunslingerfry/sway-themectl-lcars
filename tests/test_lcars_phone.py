@@ -503,6 +503,23 @@ class PhoneRules(unittest.TestCase):
     A = {"id": "aaa_1", "name": "Phone", "charge": 80, "charging": False, "strength": 2, "can": ["ring", "ping"]}
     B = {"id": "bbb_2", "name": "Work Phone", "charge": None, "charging": False, "strength": None, "can": []}
 
+    def test_each_phone_is_shown_by_its_name_and_two_of_one_name_are_numbered(self):
+        twin = {**self.A, "id": "ccc_3"}
+        nameless = {"id": "ddd_4", "name": "  "}
+        self.assertEqual(self.calls(["names", [self.A], "PHONE"], ["names", [self.A, self.B, twin], "PHONE"],
+                                    ["names", [self.A, {**twin, "name": "phone"}, {**twin, "name": "Phone"}], "PHONE"],
+                                    ["names", [nameless, {"id": "eee_5"}, self.B], "PHONE"], ["names", [], "PHONE"]),
+                         [["Phone"], ["Phone", "Work Phone", "Phone 2"], ["Phone", "phone 2", "Phone 3"],
+                          ["PHONE", "PHONE 2", "Work Phone"], []])
+
+    def test_the_card_is_headed_by_the_names_and_names_a_phone_again_only_among_several(self):
+        card = (ROOT / "lcars" / "quickshell" / "lcars" / "Popups" / "PhonePopup.qml").read_text(encoding="utf-8")
+        self.assertIn('readonly property var names: PhoneLib.names(phones, Theme.label("phone", "PHONE"))\n', card)
+        self.assertIn('        text: root.names.length > 0 ? root.names.join("  \\u00b7  ") : Theme.relabel("Phone")\n', card)
+        self.assertIn('                            visible: root.phones.length > 1\n'
+                      '                            text: root.nameById[entry.modelData] ?? ""\n', card)
+        self.assertNotIn("root.phones.length\n", card.split("TitlePill {", 1)[1].split("}", 1)[0])       # no count in the title
+
     def test_only_devices_with_an_id_are_kept(self):
         told = {"devices": [self.A, {"name": "no id"}, None, "x", {"id": ""}]}
         self.assertEqual(self.calls(["devices", told], ["devices", None], ["devices", {"devices": "x"}]),

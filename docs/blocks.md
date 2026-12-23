@@ -25,7 +25,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `agents` | Claude Code's sessions and what each is doing. Hidden without `claude`. In no layout by default. See [The agents block](#the-agents-block). |
 | `todo` | The count of open items on your to-do list, and the item you marked to show. Click it for the list. See [The todo block](#the-todo-block). |
 | `units` | Failed systemd units, the system's and yours: how many, and their names. Shown only while one has failed. A click asks again. In no layout by default. See [The units block](#the-units-block). |
-| `timer` | A countdown: the time left, and a meter of the share left. In no layout by default. See [The timer block](#the-timer-block). |
+| `timer` | Two countdowns: the time left, and a meter of the share left. Its length is set in the block. In no layout by default. See [The timer block](#the-timer-block). |
 | `stopwatch` | A count upwards: the time counted, and a meter that fills once a minute. In no layout by default. See [The stopwatch block](#the-stopwatch-block). |
 | `backlight` | The screen's brightness, in per cent, with a meter. The wheel changes it. Hidden without a backlight device, as on most desktops. In no layout by default. See [The backlight block](#the-backlight-block). |
 | `windows`, `windows:list` | The open windows, an icon each, and a click goes to one; or the active window, and a click opens a card that lists them all. Shown only while a window is open. In no layout by default. See [The windows block](#the-windows-block). |
@@ -441,20 +441,29 @@ qs ipc -c lcars call units get        # what the block last heard, as JSON
 
 ## The timer block
 
-`timer` counts down from a length you choose. The frame has one timer, so every timer block on every screen shows the same one. The block shows the time left as `m:ss`, or `h:mm:ss` from an hour, and a meter of the share of the run that is left:
+`timer` counts down from a length you choose. The frame has two timers, and every timer block on every screen shows the same ones. Alone in a sidebar the block has room for both and shows them side by side, `TIMER` and `TIMER II`; in a row it shows the first, and `timer:2` in a layout is the second alone:
 
-- A click starts the default length, 25 minutes, when the timer is idle, and pauses or resumes it while it runs. A paused timer says `HOLD`.
+```json
+{ "left": ["timer"], "right": [["timer", "timer:2"]] }
+```
+
+Each timer shows the time left as `m:ss`, or `h:mm:ss` from an hour, and a meter of the share of the run that is left:
+
+- A click starts it when it is idle, and pauses or resumes it while it runs. A paused timer says `HOLD`.
 - A right click stops it and clears it.
-- Each notch of the wheel adds a minute, or takes one away. On an idle timer the wheel sets the length of the next run only. Taking away all the time a run has left stops it.
-- Idle, the block is dimmed and shows the length a click starts.
+- The length is set in the block. Rest the pointer on a timer and a tab shows at each end: the left one takes a step off, the right one adds one. Each notch of the wheel does the same. A step is ten seconds under a minute, half a minute under five minutes, a minute under half an hour, and five minutes from there, and no length is under ten seconds. On a run the tabs and the wheel move the time left; taking away all it has left stops it.
+- The length you set, or started a run with, is kept: a timer goes back to it when it is stopped or cleared, and after a restart of the frame.
+- Idle, the timer is a little dimmed and shows the length a click starts.
 - At zero it says `DONE` in the theme's warning colour until you click it, and `notify-send`, where it is installed, sends a notification at normal urgency that asks for no sound. Nothing else happens.
 
-The `timer.minutes` token sets the default length, and the `timer_done` and `timer_paused` labels replace `DONE` and `HOLD`. A run goes on while the frame restarts, as it may at a theme switch, and even with no timer block in the layout: its state is kept in `~/.local/state/lcars/timer.json`, which is written at each change and at zero, never as it counts.
+On a strip the block is one timer: the first, or the second while that one alone is not idle. Paused, its piece reads `HOLD` and the time left.
 
-From a shell or a key binding:
+The `timer.minutes` token sets the length a timer starts with before you have set one, 25 without it, and the `timer_done` and `timer_paused` labels replace `DONE` and `HOLD`. A run goes on while the frame restarts, as it may at a theme switch, and even with no timer block in the layout: each timer's state is kept in `~/.local/state/lcars/`, in `timer.json` and `timer-2.json`, which are written at each change and at zero, never as it counts.
+
+From a shell or a key binding, with `timer2` in place of `timer` for the second one:
 
 ```sh
-qs ipc -c lcars call timer start 10      # a 10-minute run; 0 for the default length
+qs ipc -c lcars call timer start 10      # a 10-minute run; 0.5 is half a minute; 0 for the length it last had
 qs ipc -c lcars call timer pause          # also resume and stop
 qs ipc -c lcars call timer add -5         # minutes to add, or with a minus to take away
 qs ipc -c lcars call timer get            # the phase, the seconds left and in the run, and the clock, as JSON
@@ -589,7 +598,7 @@ qs ipc -c lcars call updates toggle     # the card, open or shut; also open and 
 
 While notifications wait on the phone, a `•` and their count follow the per cent, as in `76% •3`.
 
-A click opens a card with every phone that is reachable: its battery, whether it charges, and, where the phone reports it, the kind and strength of its mobile network. Under each phone are its controls, as far as the phone offers them: RING makes it ring, to find it; PING shows a ping on it; CLIPBOARD sends it this machine's clipboard; LOCK locks it; FILES mounts its storage and opens it in your file manager, as the frame opens a web address (with `xdg-open`). Each acts only when you click it, and says under the phone whether it went, or in a few words why not, as when the storage does not mount. A phone of the usual kind offers no LOCK.
+A click opens a card headed by the phone's name. With several phones reachable the heading names each, and so does each phone's part of the card; two phones of one name are told apart by a number, as in `Pixel` and `Pixel 2`. The card has every phone that is reachable: its battery, whether it charges, and, where the phone reports it, the kind and strength of its mobile network. Under each phone are its controls, as far as the phone offers them: RING makes it ring, to find it; PING shows a ping on it; CLIPBOARD sends it this machine's clipboard; LOCK locks it; FILES mounts its storage and opens it in your file manager, as the frame opens a web address (with `xdg-open`). Each acts only when you click it, and says under the phone whether it went, or in a few words why not, as when the storage does not mount. A phone of the usual kind offers no LOCK.
 
 While the phone reports a player, the card shows the title and the artist, the player, and PREVIOUS, PLAY or PAUSE, and NEXT. While notifications wait, it shows how many, and under that the newest, as many as the `phone.rows` token says (default 5): each with its application, its title and text, and DISMISS where the phone lets it be dismissed, then how many more wait. The `phone.notifications` token sets how much of them comes onto the desktop: `"list"` (the default), `"count"` for only the number, so that no text of theirs is read, or `false` for nothing of them. A list taller than half the screen scrolls.
 

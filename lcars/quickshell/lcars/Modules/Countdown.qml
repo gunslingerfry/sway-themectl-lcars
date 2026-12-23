@@ -1,32 +1,54 @@
 import QtQuick
-import "../Sidebar"
 import ".."
 
-// The timer: the frame's one countdown (TimerState), the same on every screen. A meter of the
-// share of the run that is left, and the time left as its reading. Idle, it shows the length a
-// click starts, dimmed; paused, the time left and HOLD, dimmed too (in a narrow cell of a row the
-// dimming alone says it, to keep the time legible); at zero, DONE, lit in the warning colour
-// until clicked. A click starts, pauses, resumes, or clears it, a right click stops it, and the
-// wheel adds or takes a minute a notch. `calm` is the block's colour while it runs.
-MeterCell {
+// The timer block: the frame's countdowns (TimerState), the same on every screen. Where it has
+// room, as alone in a sidebar, it shows both timers side by side; in a row of a layout, the first
+// one. `timer:2` in a layout is the second timer alone (`which`). Each timer is a TimerCell, which
+// says what it shows and what a click, a right click, the wheel, and its two tabs do.
+// To a strip it is one timer, `lead`: the first, or the second while that one alone is not idle,
+// with that timer's own line for a strip (TimerCell.said).
+// `calm` is the block's colour while a timer runs.
+Item {
     id: root
 
     property color calm: Theme.sideColor(0)
-    readonly property color shade: Theme.role("bg")
-    readonly property string phase: TimerState.phase
-    readonly property bool narrow: width < Theme.geometry("W") * 0.75
+    property string which: ""
+    property bool available: true
+    readonly property bool pair: which === "" && width >= Theme.geometry("W") * 0.75
+    readonly property int gap: Theme.geometry("g")
+    readonly property var lead: pair && one.phase === "idle" && two.phase !== "idle" ? two : one
+    readonly property bool quiet: one.quiet && (!pair || two.quiet)
+    readonly property string line: lead.said
+    readonly property real level: lead.level
+    readonly property color fill: lead.fill
 
-    name: "TIMER"
-    hoverable: true
-    quiet: phase === "idle"
-    baseFill: phase === "done" ? Theme.role("warning")
-        : phase === "idle" || phase === "paused" ? Qt.tint(calm, Qt.rgba(shade.r, shade.g, shade.b, 0.25)) : calm
-    level: TimerState.share
-    warnAt: NaN
-    critAt: NaN
-    reading: phase === "done" ? Theme.label("timer_done", "DONE")
-        : phase === "paused" && !narrow ? TimerState.clock + " " + Theme.label("timer_paused", "HOLD") : TimerState.clock
-    onClicked: TimerState.press()
-    onRightClicked: TimerState.stop()
-    onWheel: delta => TimerState.wheel(delta)
+    signal clicked()
+    signal rightClicked()
+    signal middleClicked()
+    signal wheel(int delta)
+
+    implicitHeight: one.implicitHeight
+    onClicked: lead.clicked()
+    onRightClicked: lead.rightClicked()
+    onWheel: delta => lead.wheel(delta)
+
+    TimerCell {
+        id: one
+
+        width: root.pair ? Math.floor((root.width - root.gap) / 2) : root.width
+        height: root.height
+        unit: root.which === "2" ? TimerState.second : TimerState.first
+        calm: root.calm
+    }
+
+    TimerCell {
+        id: two
+
+        visible: root.pair
+        x: root.width - width
+        width: one.width
+        height: root.height
+        unit: TimerState.second
+        calm: root.calm
+    }
 }

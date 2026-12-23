@@ -24,7 +24,7 @@ const catalog = {
     "agents": { "source": "../Modules/Agents.qml" },
     "awake": { "source": "../Modules/Awake.qml", "color": "calm" },
     "units": { "source": "../Modules/Units.qml", "color": "calm" },
-    "timer": { "source": "../Modules/Countdown.qml", "color": "calm" },
+    "timer": { "source": "../Modules/Countdown.qml", "color": "calm", "argProperty": "which" },
     "stopwatch": { "source": "../Modules/Stopwatch.qml", "color": "calm" },
     "backlight": { "source": "../Modules/Backlight.qml", "color": "calm" },
     "windows": { "source": "../Modules/Windows.qml", "argProperty": "mode" },

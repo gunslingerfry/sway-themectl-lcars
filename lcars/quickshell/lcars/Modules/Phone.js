@@ -63,6 +63,19 @@ function pick(list, wanted) {
     return find(list, wanted).device ?? list[0] ?? null;
 }
 
+// The name each phone of `list` is shown by, in the list's order: its own, or `fallback` for a
+// phone without one, and from the second phone of one name on, that name with its count after
+// it, as in "Pixel" and "Pixel 2".
+function names(list, fallback) {
+    const seen = {};
+    return list.map(device => {
+        const name = String(device?.name ?? "").trim() || fallback;
+        const key = name.toLowerCase();
+        seen[key] = (seen[key] ?? 0) + 1;
+        return seen[key] > 1 ? name + " " + seen[key] : name;
+    });
+}
+
 // The charge in per cent, or NaN where the phone reports none.
 function level(device) {
     const charge = device ? device.charge : null;

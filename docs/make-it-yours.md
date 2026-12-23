@@ -52,7 +52,7 @@ The frame shows your machine's host name in its top-left corner and in the regis
 | `readouts` | Your own readouts. See [Your own readout block](blocks.md#your-own-readout-block). |
 | `todo.file` | The file that holds the todo block's list. See [The todo block](blocks.md#the-todo-block). |
 | `awake.limits` | The time limits a right click on the awake block steps through, in minutes, where 0 means until turned off. The default is `[0, 30, 60, 120]`. See [The awake block](blocks.md#the-awake-block). |
-| `timer.minutes` | The length a click on the timer block starts, in minutes. The default is 25. See [The timer block](blocks.md#the-timer-block). |
+| `timer.minutes` | The length a timer starts with, in minutes, before you have set one in the block. The default is 25. See [The timer block](blocks.md#the-timer-block). |
 | `backlight` | For the backlight block: `step`, the per cent a notch of the wheel moves it (default 5), and `floor`, the per cent it never goes below (default 1). See [The backlight block](blocks.md#the-backlight-block). |
 | `sensors` | Names for the temperature and fan sensors on your machine. See [The sensor tables](#the-sensor-tables). |
 | `load` | For the load meter, `meters:load`, in multiples of the CPU threads: `warn`, where its warning colour starts (default 1), and `critical`, where its urgent colour starts and the top of its bar (default 2). See [The GPU and load meters](blocks.md#the-gpu-and-load-meters). |

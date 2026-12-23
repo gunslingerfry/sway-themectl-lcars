@@ -9,6 +9,7 @@ singleton Surge 1.0 Surge.qml
 singleton Menus 1.0 Menus.qml
 singleton AwakeState 1.0 AwakeState.qml
 singleton TimerState 1.0 TimerState.qml
+TimerUnit 1.0 TimerUnit.qml
 singleton StopwatchState 1.0 StopwatchState.qml
 singleton BacklightState 1.0 BacklightState.qml
 singleton WindowList 1.0 WindowList.qml
