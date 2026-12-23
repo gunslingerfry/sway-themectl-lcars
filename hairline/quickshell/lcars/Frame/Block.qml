@@ -6,7 +6,10 @@ import ".."
 // lines and label. A block taller than a bar is a panel: a 1 px outline at `hairline.outline`
 // opacity with a bright 2 px bracket at each corner. One no taller than a bar is a bar piece: dim hairlines along its top
 // and bottom and a bright tick at each end; capLeft/capRight close that end with a full-height
-// stroke. Hover brightens the outline and washes the panel; an urgent block is hatched.
+// stroke. Hover brightens the outline and washes the panel; an urgent block is hatched. A `raised`
+// bar piece, which opens into something as a strip's closed block does, is a chip: a wash of its
+// colour, bright strokes all round, and a heavier, larger label, so that it is not taken for a
+// piece of the frame.
 // Keeps every member of lcars/Frame/Block.qml. The conduit members (pipeRun, bareScreen, spine,
 // hang, tilt, cracked, where, place, lit, picture, flickers, fault, failing, odds, brownsOut,
 // brownoutOdds, brownedOut, spared, flare) are inert here, with the base's defaults. Children land
@@ -28,6 +31,7 @@ Rectangle {
     // True while the block has nothing worth showing now, such as no notifications waiting: an
     // entry marked "~" in a sidebar's layout then hides it. The block sets it; the base never does.
     property bool quiet: false
+    property bool raised: false
     readonly property alias containsMouse: mouse.containsMouse
     readonly property real labelHeight: labelText.implicitHeight + hair.labelLift
     readonly property Item labelItem: labelText   // for content that lines up with the label
@@ -84,7 +88,8 @@ Rectangle {
         readonly property int line: Theme.lookup("hairline", "line", 1)
         readonly property int bracket: Theme.lookup("hairline", "bracket", 12)
         readonly property real outline: Theme.lookup("hairline", "outline", 0.6)
-        readonly property int labelPx: Math.min(root.labelSize, Theme.lookup("hairline", "label_size", 10))
+        readonly property bool chip: root.raised && !panel
+        readonly property int labelPx: Math.min(root.labelSize, Theme.lookup("hairline", "label_size", 10) + (chip ? 2 : 0))
         readonly property string labelFont: Theme.lookup("hairline", "label_font", Theme.displayFamily)
         // A label too wide for its piece in the label face takes the narrower display face, and
         // on a bar piece is centred on it, padding or not.
@@ -107,7 +112,7 @@ Rectangle {
     implicitWidth: labelProbe.implicitWidth + 2 * padding + (capLeft || capRight ? height / 2 : 0)
     implicitHeight: labelHeight + padding
     visible: available
-    color: hair.panel && hair.hovered ? Qt.alpha(fill, 0.08) : "transparent"
+    color: hair.chip ? Qt.alpha(fill, hair.hovered ? 0.3 : 0.16) : hair.panel && hair.hovered ? Qt.alpha(fill, 0.08) : "transparent"
     border.width: hair.panel ? hair.line : 0
     border.color: Qt.alpha(tone, hair.hovered ? 1 : hair.outline)
 
@@ -123,7 +128,7 @@ Rectangle {
         visible: !hair.panel
         width: parent.width
         height: hair.line
-        color: Qt.alpha(root.tone, hair.hovered ? 0.8 : 0.3)
+        color: Qt.alpha(root.tone, hair.hovered || hair.chip ? 0.8 : 0.3)
     }
 
     Rectangle {
@@ -131,7 +136,7 @@ Rectangle {
         y: parent.height - height
         width: parent.width
         height: hair.line
-        color: Qt.alpha(root.tone, hair.hovered ? 0.8 : 0.3)
+        color: Qt.alpha(root.tone, hair.hovered || hair.chip ? 0.8 : 0.3)
     }
 
     Repeater {
@@ -139,7 +144,7 @@ Rectangle {
 
         Rectangle {
             required property int index
-            readonly property bool capped: index === 0 ? root.capLeft : root.capRight
+            readonly property bool capped: hair.chip || (index === 0 ? root.capLeft : root.capRight)
 
             visible: capped || !(index === 0 ? hair.overLeft : hair.overRight)     // no tick through the label
             x: index === 0 ? 0 : root.width - width
@@ -204,6 +209,7 @@ Rectangle {
         textFormat: Text.PlainText
         font.family: hair.labelFont
         font.pixelSize: hair.labelPx
+        font.bold: hair.chip
         font.letterSpacing: 1.5
         font.capitalization: Font.AllUppercase
     }
@@ -236,6 +242,7 @@ Rectangle {
         color: root.tone
         font.family: hair.fits ? hair.labelFont : Theme.displayFamily
         font.pixelSize: hair.labelPx
+        font.bold: hair.chip
         font.letterSpacing: hair.fits ? 1.5 : 0
         font.capitalization: Font.AllUppercase
         // Crisp labels: hinted native glyphs, and a whole-pixel height so bottom anchoring never

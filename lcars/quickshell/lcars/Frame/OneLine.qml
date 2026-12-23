@@ -16,6 +16,7 @@ Block {
     readonly property Item drawnItem: lineIcons ? (lineBlock?.lineItem ?? null) : null
 
     clip: true
+    raised: true
     label: fit.elidedText
 
     // The text cut to the room the label has, measured at `labelSize` in the display face, the most

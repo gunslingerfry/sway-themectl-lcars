@@ -26,7 +26,8 @@ Block {
     property bool rising: true
     readonly property int meterHeight: 12
     readonly property real fraction: isFinite(level) ? Math.max(0, Math.min(1, level / 100)) : 0
-    readonly property string line: (Theme.relabel(name) + " " + reading).trim()   // its one line on a strip, beside `level`
+    // Its one line on a strip, beside `level`. `root.reading`: the bare name is the Text below.
+    readonly property string line: (Theme.relabel(name) + " " + root.reading).trim()
 
     FontMetrics {
         id: labelMetrics

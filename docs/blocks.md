@@ -26,6 +26,7 @@ The blocks you can list in `modules.json` (see [The sidebar layout](make-it-your
 | `todo` | The count of open items on your to-do list, and the item you marked to show. Click it for the list. See [The todo block](#the-todo-block). |
 | `units` | Failed systemd units, the system's and yours: how many, and their names. Shown only while one has failed. A click asks again. In no layout by default. See [The units block](#the-units-block). |
 | `timer` | A countdown: the time left, and a meter of the share left. In no layout by default. See [The timer block](#the-timer-block). |
+| `stopwatch` | A count upwards: the time counted, and a meter that fills once a minute. In no layout by default. See [The stopwatch block](#the-stopwatch-block). |
 | `backlight` | The screen's brightness, in per cent, with a meter. The wheel changes it. Hidden without a backlight device, as on most desktops. In no layout by default. See [The backlight block](#the-backlight-block). |
 | `windows`, `windows:list` | The open windows, an icon each, and a click goes to one; or the active window, and a click opens a card that lists them all. Shown only while a window is open. In no layout by default. See [The windows block](#the-windows-block). |
 | `updates` | How many package updates wait. While some of them fix a security issue it turns the urgent colour and says how many. A click opens a card that lists them, looks again, and starts an upgrade in a terminal. Hidden without `checkupdates` or a command of your own. In no layout by default. See [The updates block](#the-updates-block). |
@@ -53,6 +54,7 @@ What counts as nothing to show:
 - `agents`: no sessions, and no trouble getting the list.
 - `awake`: off.
 - `timer`: idle.
+- `stopwatch`: idle.
 - `battery`: on mains, and charged to 95% or more.
 - `net`: no link.
 - `weather`: no reading since the frame started or the location changed.
@@ -140,7 +142,7 @@ What a block shows on its piece of the strip:
 
 | Block | One line |
 |---|---|
-| `meters:cpu`, `meters:mem`, `meters:temp`, `meters:gpu`, `meters:load`, `battery`, `backlight`, `timer`, `phone`, `awake`, a readout shaped as a meter | Its name and reading, and a level bar. On `awake` the bar is the time left of its limit. |
+| `meters:cpu`, `meters:mem`, `meters:temp`, `meters:gpu`, `meters:load`, `battery`, `backlight`, `timer`, `stopwatch`, `phone`, `awake`, a readout shaped as a meter | Its name and reading, and a level bar. On `awake` the bar is the time left of its limit. |
 | `meters` with no argument | The readings of all its meters on one line, with no bar. |
 | `notify`, `todo`, `net`, `weather`, `updates`, `units`, `pipelines`, `bluetooth`, `privacy`, a readout of any other shape | Its label and value, such as `NOTIFY 3 DND` or `TASKS 2`. |
 | `audio` | Its label and value, and the volume as a bar, with none while it is muted. |
@@ -148,7 +150,7 @@ What a block shows on its piece of the strip:
 | `disks` | The fullest mount and its use, and a bar. |
 | `tray`, `actions`, `windows` | Their icons. |
 
-Text that does not fit is cut with an ellipsis. A piece takes its block's colour while the block has one of its own, so a block gone to the warning colour or the alert colour shows it on the strip.
+Text that does not fit is cut with an ellipsis. A piece takes its block's colour while the block has one of its own, so a block gone to the warning colour or the alert colour shows it on the strip. The hairline theme draws a piece as a chip: a wash of its colour, bright strokes all round, and a heavier, larger label, so that it is not taken for a piece of the frame.
 
 The pointer must rest on a piece for a moment before it opens, so that crossing a strip opens nothing, and the form closes a moment after the pointer leaves. It stays open while a card it opened is open and not pinned. One block is open at a time on a screen. It is drawn on the frame and covers the windows under it for as long as it is open. A click on a piece opens the form at once and goes on to the block, and the wheel goes on to the block without opening anything.
 
@@ -456,6 +458,31 @@ qs ipc -c lcars call timer start 10      # a 10-minute run; 0 for the default le
 qs ipc -c lcars call timer pause          # also resume and stop
 qs ipc -c lcars call timer add -5         # minutes to add, or with a minus to take away
 qs ipc -c lcars call timer get            # the phase, the seconds left and in the run, and the clock, as JSON
+```
+
+## The stopwatch block
+
+`stopwatch` counts upwards from zero. The frame has one stopwatch, so every stopwatch block on every screen shows the same one. The block shows the time counted as `m:ss`, or `h:mm:ss` from an hour, and a meter that fills once a minute:
+
+- A click starts it when it is idle, and pauses or resumes it after that. A paused stopwatch says `HOLD`.
+- A right click clears it to `0:00`.
+- Idle, the block is a little dimmed and shows `0:00`. Its label is `CHRONO`, short enough for the time to fit beside it on a strip.
+- It counts no further than `99:59:59`, and makes no sound and sends no notification.
+
+It suits half the sidebar's width, beside the timer:
+
+```json
+{ "left": [["timer", "stopwatch"]] }
+```
+
+The `timer_paused` label replaces `HOLD` here as on the timer. The count goes on while the frame restarts, and even with no stopwatch block in the layout: its state is kept in `~/.local/state/lcars/stopwatch.json`, which is written at each change, never as it counts.
+
+From a shell or a key binding:
+
+```sh
+qs ipc -c lcars call stopwatch start      # from zero, whatever it was doing
+qs ipc -c lcars call stopwatch pause      # also resume and stop
+qs ipc -c lcars call stopwatch get        # the phase, the seconds counted, and the clock, as JSON
 ```
 
 ## The backlight block

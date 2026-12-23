@@ -13,6 +13,8 @@ ShellRoot {
     property string layout: "auto"
     // Made at start, so the timer's IPC target is there and a saved run ends on time without a timer block.
     readonly property var timer: TimerState
+    // Made at start, so the stopwatch's IPC target is there and a saved count goes on without a stopwatch block.
+    readonly property var stopwatch: StopwatchState
     // Made at start, so the backlight's IPC target is there without a backlight block.
     readonly property var backlight: BacklightState
     // Made at start, so the window list fills in time and its IPC target is there without a windows block.

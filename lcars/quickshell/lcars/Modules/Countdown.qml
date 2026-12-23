@@ -20,7 +20,7 @@ MeterCell {
     hoverable: true
     quiet: phase === "idle"
     baseFill: phase === "done" ? Theme.role("warning")
-        : phase === "idle" || phase === "paused" ? Qt.tint(calm, Qt.rgba(shade.r, shade.g, shade.b, 0.55)) : calm
+        : phase === "idle" || phase === "paused" ? Qt.tint(calm, Qt.rgba(shade.r, shade.g, shade.b, 0.25)) : calm
     level: TimerState.share
     warnAt: NaN
     critAt: NaN

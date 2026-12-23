@@ -26,6 +26,9 @@ Rectangle {
     // True while the block has nothing worth showing now, such as no notifications waiting: an
     // entry marked "~" in a sidebar's layout then hides it. The block sets it; the base never does.
     property bool quiet: false
+    // True for a bar piece that opens into something, such as a strip's closed block. A theme that
+    // draws its bar pieces in lines draws this one heavier; here every bar piece is solid already.
+    property bool raised: false
     readonly property alias containsMouse: mouse.containsMouse
     readonly property real labelHeight: labelText.implicitHeight
     readonly property Item labelItem: labelText   // for content that lines up with the label
