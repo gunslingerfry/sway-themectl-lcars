@@ -30,7 +30,8 @@ SH = shutil.which("sh")
 # working directory, what its input is ("null" for /dev/null, "closed", or "other") and whether
 # it is a terminal, whether it leads a session of its own, and the variables it was given that
 # glab reads.
-# A query that names currentUser is answered from $FAKE/mine, any other from $FAKE/projects:
+# A query that names currentUser is answered from $FAKE/mine, one that asks for stages or for who
+# started a pipeline from $FAKE/details, any other from $FAKE/projects:
 # <name>.fail makes it fail with that file on stderr, <name>.sleep makes it wait that many seconds,
 # else it prints <name>.json.
 STAND_IN = r"""#!%s -I
@@ -48,7 +49,7 @@ with open(os.path.join(fake, "calls"), "a") as calls:
     calls.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "stdin": stdin, "tty": os.isatty(0),
                             "own_session": os.getsid(0) == os.getpid(),
                             "env": {k: os.environ[k] for k in keep if k in os.environ}}) + "\n")
-name = "mine" if "currentUser" in query else "projects"
+name = "mine" if "currentUser" in query else "details" if "stages(" in query or "user { username }" in query else "projects"
 base = os.path.join(fake, name)
 if os.path.exists(base + ".sleep"):
     time.sleep(float(open(base + ".sleep").read()))
@@ -65,6 +66,33 @@ def pipeline(number, status, started="2026-12-11T10:00:00Z", finished=None, dura
     return {"id": "gid://gitlab/Ci::Pipeline/%d" % number, "status": status, "createdAt": "2026-12-11T09:59:00Z",
             "startedAt": started, "finishedAt": finished, "duration": duration,
             "path": "/%s/-/pipelines/%d" % (project, number), "ref": ref}
+
+
+NO_DETAIL = {"stage": "", "stage_at": None, "stages": None, "job": "", "others": None}
+
+
+def stage(name, status, *jobs, more=False):
+    """A stage with its jobs, each (name, status) or (name, status, allowed to fail); `more` when
+    GitLab holds more jobs than these."""
+    return {"name": name, "status": status, "jobs": {"pageInfo": {"hasNextPage": more}, "nodes": [
+        {"name": j[0], "status": j[1], "allowFailure": len(j) > 2 and j[2]} for j in jobs]}}
+
+
+def staged(*stages, more=False):
+    """A pipeline's stages as GitLab gives them; `more` when it holds more than these."""
+    return {"pageInfo": {"hasNextPage": more}, "nodes": list(stages)}
+
+
+def details(pipelines=(), others=()):
+    """The answer to the query for stages and jobs: `pipelines` are lists of stages (None for a
+    pipeline GitLab does not find), `others` lists of (status, username) for a project's pipelines."""
+    data = {}
+    for i, stages in enumerate(pipelines):
+        data["d%d" % i] = {"pipeline": None if stages is None else {"stages": staged(*stages)}}
+    for i, runs in enumerate(others):
+        data["o%d" % i] = None if runs is None else {"pipelines": {"nodes": [
+            {"status": status, "user": None if who is None else {"username": who}} for status, who in runs]}}
+    return {"data": data}
 
 
 def request(title, branch, head, project="acme/panel"):
@@ -172,13 +200,155 @@ class LcarsPipelines(unittest.TestCase):
         self.assertEqual(told["rows"], [
             {"id": "gid://gitlab/Ci::Pipeline/41", "status": "running", "project": "acme/panel", "ref": "fix-login",
              "title": "Fix the login timeout", "url": "https://gitlab.example/acme/panel/-/pipelines/41",
-             "started": start, "finished": None, "duration": None, "newest": True},
+             "started": start, "finished": None, "duration": None, "newest": True, **NO_DETAIL},
             {"id": "gid://gitlab/Ci::Pipeline/40", "status": "failed", "project": "acme/tools", "ref": "toolchain",
              "title": "Bump the toolchain", "url": "https://gitlab.example/acme/tools/-/pipelines/40",
-             "started": start, "finished": start + 180, "duration": 170, "newest": True}])
+             "started": start, "finished": start + 180, "duration": 170, "newest": True, **NO_DETAIL}])
+        self.assertEqual(told["details"], "the answer is not JSON")      # the stand-in has no stages to tell: the rows stand
+        first = next(a[6:] for a in self.calls()[0]["args"] if a.startswith("query="))
+        self.assertIn("headPipeline { id status createdAt startedAt finishedAt duration path ref }", first)   # as before the stages
         self.assertEqual(told["counts"], {"running": 1, "failed": 1})
         self.assertEqual((told["running"], told["failed"]), (1, 1))
         self.assertEqual(told["ended"], [])
+
+    def load(self):
+        loader = importlib.machinery.SourceFileLoader("lcars_pipelines", str(SCRIPT))
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader("lcars_pipelines", loader))
+        loader.exec_module(module)
+        return module
+
+    def two(self):
+        """One merge request whose pipeline runs and one whose pipeline failed, each with its number."""
+        self.say("mine.json", mine(
+            request("Fix the bar's left elbow", "elbow", pipeline(41, "RUNNING")),
+            request("Meters: a card for the GPU", "gpu", pipeline(40, "FAILED", finished="2026-12-11T10:04:00Z", duration=240,
+                                                                  project="acme/tools"), project="acme/tools")))
+
+    def test_the_stage_and_job_of_a_pipeline_under_way_and_of_one_that_failed(self):
+        self.two()
+        self.say("details.json", details(
+            pipelines=[[stage("prepare", "success", ("fetch", "SUCCESS")), stage("build", "success", ("compile", "SUCCESS")),
+                        stage("test", "running", ("lint", "SUCCESS"), ("unit-tests", "RUNNING"), ("docs", "PENDING")),
+                        stage("package", "created"), stage("deploy", "created")],
+                       [stage("prepare", "success"), stage("build", "failed", ("style", "FAILED", True),
+                                                           ("compile-arm", "FAILED"), ("compile-x86", "SUCCESS")),
+                        stage("test", "skipped"), stage("deploy", "skipped")]],
+            others=[[("FAILED", "pat"), ("FAILED", "kim"), ("SUCCESS", "lee"), ("FAILED", "kim"), ("SUCCESS", None),
+                     ("RUNNING", "lee")]]))
+        status, told = self.run_script()
+        self.assertEqual((status, told["state"], told["details"]), (0, "ok", ""))
+        running, failed = told["rows"]
+        self.assertEqual({k: running[k] for k in NO_DETAIL},
+                         {"stage": "test", "stage_at": 3, "stages": 5, "job": "unit-tests", "others": None})
+        self.assertEqual({k: failed[k] for k in NO_DETAIL},
+                         {"stage": "build", "stage_at": 2, "stages": 4, "job": "compile-arm", "others": {"failed": 2, "of": 4}})
+        self.assertEqual(sorted(running), sorted(["id", "status", "project", "ref", "title", "url", "started", "finished",
+                                                  "duration", "newest"] + list(NO_DETAIL)))
+        mine_call, asked = self.calls()
+        query = next(a[6:] for a in asked["args"] if a.startswith("query="))
+        for part in ("$q0: ID!, $g0: CiPipelineID!", "d0: project(fullPath: $q0) { pipeline(id: $g0) { stages(first: 15) { pageInfo",
+                     "d1: project(fullPath: $q1)", "jobs(first: 40) { pageInfo { hasNextPage } nodes { name status allowFailure } }",
+                     "o0: project(fullPath: $o0) { pipelines(first: 30) { nodes { status user { username } } } }"):
+            self.assertIn(part, query)
+        self.assertNotIn("d2:", query)
+        self.assertNotIn("o1:", query)
+        args = asked["args"]
+        fields = [(args[i - 1], a) for i, a in enumerate(args) if "=" in a and not a.startswith("query=")]
+        self.assertEqual(fields, [("-f", "q0=acme/panel"), ("-f", "q1=acme/tools"), ("-f", "g0=gid://gitlab/Ci::Pipeline/41"),
+                                  ("-f", "g1=gid://gitlab/Ci::Pipeline/40"), ("-f", "o0=acme/tools")])       # none read as a file
+        self.assertEqual(asked["args"][:2], ["api", "graphql"])
+        self.assertEqual(asked["stdin"], "null")
+
+    def test_a_gitlab_that_refuses_the_stages_leaves_the_rows_as_they_were(self):
+        self.two()
+        for name, answer, why in (("details.fail", "error: field 'stages' does not exist\n", "error: field 'stages' does not exist"),
+                                  ("details.fail", "HTTP 401 Unauthorized\n", "HTTP 401 Unauthorized"),
+                                  ("details.json", "<html>", "the answer is not JSON"),
+                                  ("details.json", {"errors": [{"message": "Query has complexity of 300"}]},
+                                   "Query has complexity of 300")):
+            with self.subTest(why):
+                for old in self.fake.glob("details.*"):
+                    old.unlink()
+                self.say(name, answer)
+                status, told = self.run_script()
+                self.assertEqual((status, told["state"], told["error"], told["details"]), (0, "ok", "", why))
+                self.assertEqual([{k: r[k] for k in NO_DETAIL} for r in told["rows"]], [NO_DETAIL, NO_DETAIL])
+                self.assertEqual((told["running"], told["failed"]), (1, 1))
+
+    def test_the_others_are_told_under_the_failed_pipeline_only(self):
+        self.say("mine.json", mine(
+            request("Runs", "runs", pipeline(41, "RUNNING", project="acme/tools"), project="acme/tools"),
+            request("Failed", "failed", pipeline(40, "FAILED", project="acme/tools"), project="acme/tools")))
+        self.say("details.json", details(pipelines=[[stage("test", "running")], [stage("test", "failed")]],
+                                         others=[[("FAILED", "kim"), ("SUCCESS", "lee")]]))
+        status, told = self.run_script()
+        self.assertEqual([r["others"] for r in told["rows"]], [None, {"failed": 1, "of": 2}])
+
+    def test_stages_are_asked_only_of_what_is_under_way_or_failed_newest(self):
+        self.say("mine.json", mine(request("Done", "done", pipeline(1, "SUCCESS", finished="2026-12-11T10:04:00Z")),
+                                   request("Waits", "waits", pipeline(2, "MANUAL"))))
+        self.say("projects.json", projects(("acme/panel", [pipeline(5, "SUCCESS"), pipeline(4, "FAILED")])))
+        status, told = self.run_script("--project", "acme/panel")
+        self.assertEqual((told["state"], told["details"]), ("ok", ""))
+        self.assertEqual(len(self.calls()), 2)              # the merge requests and the project: an old failure is not asked about
+
+    def test_at_most_six_pipelines_and_three_projects_are_asked_about(self):
+        self.say("mine.json", mine(*[
+            request("Run %d" % n, "run-%d" % n, pipeline(n, "FAILED", project="acme/p%d" % n), project="acme/p%d" % n)
+            for n in range(1, 9)]))
+        self.say("details.json", details())
+        status, told = self.run_script()
+        query = next(a[6:] for a in self.calls()[1]["args"] if a.startswith("query="))
+        self.assertIn("d5:", query)
+        self.assertNotIn("d6:", query)
+        self.assertIn("o2:", query)
+        self.assertNotIn("o3:", query)
+
+    def test_where_a_pipeline_stands_among_its_stages(self):
+        where = self.load().where
+        plain = {"nodes": [{"name": "build", "status": "success"}, {"name": "test", "status": "PENDING"},
+                           {"name": "deploy", "status": "created"}]}
+        self.assertEqual(where(plain, False), {"stage": "test", "stage_at": 2, "stages": 3, "job": ""})
+        self.assertEqual(where(plain, True), {})                # nothing failed
+        for nothing in ({"nodes": []}, None, [], "x"):
+            self.assertEqual(where(nothing, False), {})
+        waits = staged(stage("build", "success"), stage("deploy", "manual", ("to-prod", "MANUAL")))
+        self.assertEqual(where(waits, False), {"stage": "deploy", "stage_at": 2, "stages": 2, "job": "to-prod"})
+        later = staged(stage("build", "success"), stage("release", "scheduled", ("at-night", "SCHEDULED")))
+        self.assertEqual(where(later, False), {"stage": "release", "stage_at": 2, "stages": 2, "job": "at-night"})
+        soft = staged(stage("lint", "failed", ("style", "FAILED", True)))
+        self.assertEqual(where(soft, True)["job"], "style")     # the only failure, though it was allowed
+        queued = staged(stage("test", "running", ("a", "PENDING"), ("b", "CREATED")))
+        self.assertEqual(where(queued, False)["job"], "a")
+        mixed = staged(stage("test", "running", ("lint", "PENDING"), ("unit-tests", "RUNNING")))
+        self.assertEqual(where(mixed, False)["job"], "unit-tests")    # the one that runs, before one that waits
+        self.assertEqual(where({"nodes": [{"name": None, "status": None, "jobs": None}, stage("x", "failed", ("j", "FAILED"))]}, True),
+                         {"stage": "x", "stage_at": 2, "stages": 2, "job": "j"})
+
+    def test_the_stage_that_runs_comes_before_one_that_only_waits(self):
+        where = self.load().where
+        for first, status in (("approve", "manual"), ("queue", "pending"), ("later", "scheduled")):
+            stages = staged(stage(first, status, ("early", status.upper())), stage("test", "running", ("unit", "RUNNING")))
+            self.assertEqual(where(stages, False), {"stage": "test", "stage_at": 2, "stages": 2, "job": "unit"}, first)
+        waiting = staged(stage("approve", "manual", ("ok", "MANUAL")), stage("queue", "pending", ("q", "PENDING")))
+        self.assertEqual(where(waiting, False)["stage"], "queue")            # one that waits to run, before one that waits for a person
+
+    def test_a_count_cut_short_is_not_shown_as_the_whole(self):
+        where = self.load().where
+        many = staged(stage("a", "success"), stage("b", "running", ("j", "RUNNING")), more=True)
+        self.assertEqual(where(many, False), {"stage": "b", "stage_at": 2, "stages": None, "job": "j"})
+        crowd = staged(stage("build", "failed", ("style", "FAILED", True), ("ok", "SUCCESS"), more=True))
+        self.assertEqual(where(crowd, True)["job"], "")         # the failure that counts may be among the jobs not given
+        sure = staged(stage("build", "failed", ("style", "FAILED", True), ("compile", "FAILED"), more=True))
+        self.assertEqual(where(sure, True)["job"], "compile")
+
+    def test_only_other_peoples_newest_ten_count(self):
+        module = self.load()
+        runs = [{"status": "FAILED", "user": {"username": "pat"}}] * 5 + [{"status": "FAILED", "user": {"username": "kim"}}] * 3
+        runs += [{"status": "SUCCESS", "user": {"username": "lee"}}] * 9 + [{"status": "FAILED", "user": {"username": "kim"}}] * 4
+        self.assertEqual(module.by_others(runs, "pat"), {"failed": 3, "of": 10})
+        self.assertIsNone(module.by_others(runs[:5], "pat"))
+        self.assertIsNone(module.by_others([{"status": "FAILED", "user": None}, {"status": "FAILED"}], "pat"))
 
     def test_one_query_asked_without_a_way_to_prompt(self):
         self.say("mine.json", mine())
@@ -360,6 +530,28 @@ class PipelineRules(unittest.TestCase):
         return {"id": "gid://gitlab/Ci::Pipeline/%d" % number, "status": status, "project": project, "ref": ref,
                 "title": "", "url": url, "started": started, "finished": finished, "duration": duration,
                 "newest": newest}
+
+    def test_the_line_under_a_pipeline_says_where_it_stands(self):
+        run = dict(self.row("running"), stage="test", stage_at=3, stages=5, job="unit-tests")
+        fail = dict(self.row("failed"), stage="build", stage_at=2, stages=4, job="compile-arm")
+        self.assertEqual(self.calls(["stageLine", run], ["stageLine", fail], ["stageLine", dict(run, job="")],
+                                    ["stageLine", dict(run, stage_at=None)], ["stageLine", dict(run, stage_at=6)],
+                                    ["stageLine", dict(run, stage="")], ["stageLine", self.row("running")],
+                                    ["stageLine", None]), [
+            "stage 3 of 5: test, job unit-tests", "failed in stage 2 of 4: build, job compile-arm", "stage 3 of 5: test",
+            "stage: test, job unit-tests", "stage 6: test, job unit-tests", "", "", ""])
+        self.assertEqual(self.calls(["stageLine", dict(run, stages=None)], ["stageLine", dict(fail, stages=None, job="")]),
+                         ["stage 3: test, job unit-tests", "failed in stage 2: build"])     # more stages than were asked for
+
+    def test_the_line_under_a_failed_pipeline_says_how_the_others_fared(self):
+        fail = self.row("failed")
+        self.assertEqual(self.calls(["othersLine", dict(fail, others={"failed": 4, "of": 10})],
+                                    ["othersLine", dict(fail, others={"failed": 0, "of": 3})],
+                                    ["othersLine", dict(fail, others=None)], ["othersLine", fail],
+                                    ["othersLine", dict(fail, others={"failed": 5, "of": 3})],
+                                    ["othersLine", dict(fail, others={"failed": 1, "of": 0})],
+                                    ["othersLine", dict(fail, others="4 of 10")], ["othersLine", None]), [
+            "others: 4 of their last 10 here failed", "others: 0 of their last 3 here failed", "", "", "", "", "", ""])
 
     def test_the_block_is_quiet_while_nothing_runs_and_nothing_failed(self):
         ok = {"state": "ok", "rows": [], "running": 0, "failed": 0}

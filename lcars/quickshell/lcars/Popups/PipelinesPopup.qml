@@ -6,7 +6,10 @@ import "../Modules/Pipelines.js" as PipelinesLib
 
 // The pipelines block's card: a line per pipeline PipelinesState knows, with a mark in its
 // status's colour (Pipelines.js tone()), the last part of its project's path, its merge request's
-// title or else its ref, its status, and how long it has run or took. A click on a line opens the
+// title or else its ref, its status, and how long it has run or took. Under it, where the helper
+// told them: the stage it is in or failed in with the job (Pipelines.js stageLine()), and under a
+// failed one how other people's pipelines of that project fared (othersLine()). The card is 820
+// wide, or half its screen where that is less, and never under 460. A click on a line opens the
 // pipeline's page, a web address only, and shuts the card unless it is pinned. ASK asks GitLab
 // again now, and its glyph turns until the answer is in, in whole turns and one at least. The
 // card asks as it opens and while the pointer is over it, as its block does
@@ -34,6 +37,7 @@ CardOverlay {
     readonly property string error: phase === "no_answer" ? String(told?.error ?? "") : ""
     property real now: Date.now() / 1000      // seconds since the epoch, for the lines under way
     readonly property int lineHeight: 28
+    readonly property int detailHeight: 20      // a line under a pipeline's own: its stage, the others
     // ASK's glyph turns while GitLab is asked. It stops only as a turn ends, so a quick answer still
     // shows one whole turn and a slow one does not cut a turn short.
     property bool turning: false
@@ -45,7 +49,7 @@ CardOverlay {
     anchorItem: PopupState.cardAnchor(kind, home)
     visible: PopupState.isOpen(kind) && anchorItem !== null
     placement: anchorItem?.mirrored ? "left" : "beside"
-    cardWidth: 460
+    cardWidth: Math.max(460, Math.min(820, Math.round((anchorItem?.screen?.width ?? screen?.width ?? 1920) / 2)))
     cardHeight: 4 * grout + listY + listHeight
     displaySeconds: 30
     onDismissed: PopupState.hide(kind)
@@ -189,9 +193,11 @@ CardOverlay {
                     readonly property var entry: root.lineByKey[modelData] ?? null
                     readonly property color mark: Theme.role(PipelinesLib.tone(entry?.status ?? ""))
                     readonly property bool opens: PipelinesLib.openable(entry?.url ?? "")
+                    readonly property string where: entry ? PipelinesLib.stageLine(entry) : ""
+                    readonly property string others: entry ? PipelinesLib.othersLine(entry) : ""
 
                     width: column.width
-                    height: root.lineHeight
+                    height: root.lineHeight + (where !== "" ? root.detailHeight : 0) + (others !== "" ? root.detailHeight : 0)
 
                     // Lit a little under the pointer: the line answers a click.
                     Rectangle {
@@ -215,82 +221,118 @@ CardOverlay {
                         }
                     }
 
-                    // The status's mark: a dot, or in a theme with plates a small square.
-                    Rectangle {
-                        id: dot
+                    // Where it stands, and how the others fared: written small under the line, from
+                    // where the project's name begins.
+                    Column {
+                        x: 2 * root.grout + dot.width
+                        y: root.lineHeight
+                        width: parent.width - x - root.grout
 
-                        x: root.grout
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 12
-                        height: 12
-                        radius: Theme.plates ? 2 : width / 2
-                        color: Theme.plates ? Qt.rgba(line.mark.r * 0.2, line.mark.g * 0.2, line.mark.b * 0.2, 1) : line.mark
-                        border.width: Theme.plates ? 2 : 0
-                        border.color: line.mark
+                        Repeater {
+                            model: [line.where, line.others].filter(text => text !== "")
+
+                            Text {
+                                required property string modelData
+
+                                width: parent.width
+                                height: root.detailHeight
+                                verticalAlignment: Text.AlignVCenter
+                                text: modelData
+                                textFormat: Text.PlainText
+                                color: Theme.role("text_dim")
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                font.family: Theme.font("body")
+                                font.hintingPreference: Font.PreferFullHinting
+                                font.pixelSize: 13
+                            }
+                        }
                     }
 
-                    PopupText {
-                        id: project
+                    // The pipeline's own line.
+                    Item {
+                        id: first
 
-                        anchors {
-                            left: dot.right
-                            leftMargin: root.grout
-                            verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        height: root.lineHeight
+
+                        // The status's mark: a dot, or in a theme with plates a small square.
+                        Rectangle {
+                            id: dot
+
+                            x: root.grout
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 12
+                            height: 12
+                            radius: Theme.plates ? 2 : width / 2
+                            color: Theme.plates ? Qt.rgba(line.mark.r * 0.2, line.mark.g * 0.2, line.mark.b * 0.2, 1) : line.mark
+                            border.width: Theme.plates ? 2 : 0
+                            border.color: line.mark
                         }
-                        width: Math.min(implicitWidth, 110)
-                        text: PipelinesLib.shortProject(line.entry?.project ?? "")
-                        textFormat: Text.PlainText
-                        color: Theme.role("text_label")
-                        elide: Text.ElideRight
-                        font.pixelSize: 16
-                    }
 
-                    // The merge request's title, or the ref.
-                    Text {
-                        anchors {
-                            left: project.right
-                            leftMargin: root.grout
-                            right: status.left
-                            rightMargin: root.grout
-                            verticalCenter: parent.verticalCenter
+                        PopupText {
+                            id: project
+
+                            anchors {
+                                left: dot.right
+                                leftMargin: root.grout
+                                verticalCenter: parent.verticalCenter
+                            }
+                            width: Math.min(implicitWidth, 110)
+                            text: PipelinesLib.shortProject(line.entry?.project ?? "")
+                            textFormat: Text.PlainText
+                            color: Theme.role("text_label")
+                            elide: Text.ElideRight
+                            font.pixelSize: 16
                         }
-                        text: line.entry ? (line.entry.title || line.entry.ref || "") : ""
-                        textFormat: Text.PlainText
-                        color: Theme.role("text_body")
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
-                        font.family: Theme.font("body")
-                        font.hintingPreference: Font.PreferFullHinting
-                        font.pixelSize: 15
-                    }
 
-                    PopupText {
-                        id: status
-
-                        anchors {
-                            right: time.left
-                            rightMargin: root.grout
-                            verticalCenter: parent.verticalCenter
+                        // The merge request's title, or the ref.
+                        Text {
+                            anchors {
+                                left: project.right
+                                leftMargin: root.grout
+                                right: status.left
+                                rightMargin: root.grout
+                                verticalCenter: parent.verticalCenter
+                            }
+                            text: line.entry ? (line.entry.title || line.entry.ref || "") : ""
+                            textFormat: Text.PlainText
+                            color: Theme.role("text_body")
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            font.family: Theme.font("body")
+                            font.hintingPreference: Font.PreferFullHinting
+                            font.pixelSize: 15
                         }
-                        text: Theme.relabel(PipelinesLib.word(line.entry?.status ?? ""))
-                        textFormat: Text.PlainText
-                        color: line.mark
-                        font.pixelSize: 14
-                    }
 
-                    PopupText {
-                        id: time
+                        PopupText {
+                            id: status
 
-                        anchors {
-                            right: parent.right
-                            rightMargin: root.grout
-                            verticalCenter: parent.verticalCenter
+                            anchors {
+                                right: time.left
+                                rightMargin: root.grout
+                                verticalCenter: parent.verticalCenter
+                            }
+                            text: Theme.relabel(PipelinesLib.word(line.entry?.status ?? ""))
+                            textFormat: Text.PlainText
+                            color: line.mark
+                            font.pixelSize: 14
                         }
-                        width: 56
-                        horizontalAlignment: Text.AlignRight
-                        text: line.entry ? PipelinesLib.lasted(PipelinesLib.took(line.entry, root.now)) : ""
-                        color: Theme.role("text_dim")
-                        font.pixelSize: 15
+
+                        PopupText {
+                            id: time
+
+                            anchors {
+                                right: parent.right
+                                rightMargin: root.grout
+                                verticalCenter: parent.verticalCenter
+                            }
+                            width: 56
+                            horizontalAlignment: Text.AlignRight
+                            text: line.entry ? PipelinesLib.lasted(PipelinesLib.took(line.entry, root.now)) : ""
+                            color: Theme.role("text_dim")
+                            font.pixelSize: 15
+                        }
                     }
                 }
             }

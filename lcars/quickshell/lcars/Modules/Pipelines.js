@@ -143,6 +143,37 @@ function word(status) {
     return String(status || "--").replace(/_/g, " ");
 }
 
+// The second line of a pipeline on the card, from the stage, its place, and the job the helper
+// told: "stage 3 of 5: test, job unit-tests", and for one that failed "failed in stage 2 of 4:
+// build, job compile-arm". "" when the helper told no stage.
+function stageLine(row) {
+    const name = row !== null && typeof row === "object" && typeof row.stage === "string" ? row.stage : "";
+    if (name === "") {
+        return "";
+    }
+    const at = Math.floor(Number(row.stage_at));
+    const of = Math.floor(Number(row.stages));
+    // Without a count that can be trusted, the place alone; without a place, the name alone.
+    const place = !(isFinite(at) && at >= 1) ? "stage: " : isFinite(of) && of >= at ? "stage " + at + " of " + of + ": " : "stage " + at + ": ";
+    const job = typeof row.job === "string" && row.job !== "" ? ", job " + row.job : "";
+    return (row.status === "failed" ? "failed in " : "") + place + name + job;
+}
+
+// The line under a failed pipeline that says how other people's pipelines of its project fared:
+// "others: 4 of their last 10 here failed". "" when the helper told none.
+function othersLine(row) {
+    const o = row !== null && typeof row === "object" ? row.others : null;
+    if (o === null || typeof o !== "object") {
+        return "";
+    }
+    const failed = Math.floor(Number(o.failed));
+    const of = Math.floor(Number(o.of));
+    if (!isFinite(failed) || !isFinite(of) || of < 1 || failed < 0 || failed > of) {
+        return "";
+    }
+    return "others: " + failed + " of their last " + of + " here failed";
+}
+
 // The block's small lines: the failed pipelines that are newest of their kind, then those under
 // way, each its project's last part and its ref; with more than `room`, the first room - 1 and
 // "+N" for the rest. None but from a fresh answer.

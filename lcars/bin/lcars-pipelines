@@ -36,12 +36,26 @@ The object:
                        seconds since the epoch, or null
              duration  seconds it ran, as GitLab counts them, or null
              newest    true for the newest pipeline of its merge request or project
+             stage     for one under way, the name of the stage it is in; for one that failed, of
+                       the stage it failed in; else ""
+             stage_at, stages
+                       that stage's place among the pipeline's stages, from 1, and how many
+                       there are; or null. `stages` is null too for a pipeline with more stages
+                       than are asked for
+             job       the job that runs in that stage, or that failed in it; or ""
+             others    for a newest pipeline that failed: {"failed": N, "of": M}, how many of
+                       the M newest pipelines of its project that other people started have
+                       failed, M being 10 at most; null when there are none, or GitLab did not say
   counts   how many rows there are of each status
   running  how many rows are under way: created, waiting_for_resource, preparing,
            waiting_for_callback, pending, running, or canceling
   failed   how many merge requests and projects have a newest pipeline that failed
   ended    with --track, the pipelines seen under way by an earlier run that have since ended
            (success, failed, canceled, or skipped), as rows; else []
+  details  "" when GitLab told the stages and jobs, or there was nothing to ask them of; else why
+           it did not, in which case the rows have none and the state stays "ok"
+The stages, jobs, and other people's pipelines are asked in one more query, for at most DETAILED
+pipelines that are under way or are a newest one that failed, and at most OTHERS projects.
 With --track, the pipelines under way are noted in ~/.local/state/lcars/pipelines.json, so that
 the next run can tell which have ended; a pipeline that had already ended when first seen is
 never in `ended`. A run that is not "ok" leaves the notes as they were. Without --track nothing
@@ -80,6 +94,12 @@ QUIET = {
 UNSET = ("GLAB_DEBUG_HTTP", "DEBUG")
 
 PIPELINE = "id status createdAt startedAt finishedAt duration path ref"
+DETAILED = 6              # the pipelines whose stages and jobs are asked for in one run
+OTHERS = 3                # the projects whose pipelines by other people are asked for
+RECENT = 10               # how many of those pipelines count
+# Whether there are more stages or jobs than were asked for is asked too, so that a count cut short is not shown as the whole.
+STAGES = ("stages(first: 15) { pageInfo { hasNextPage } nodes { name status "
+          "jobs(first: 40) { pageInfo { hasNextPage } nodes { name status allowFailure } } } }")
 MINE = """query {
   currentUser {
     username
@@ -103,6 +123,86 @@ def projects_query(count: int, mine: bool) -> str:
     parts = "\n".join("  p%d: project(fullPath: $p%d) { fullPath webUrl pipelines(%s) { nodes { %s } } }"
                       % (i, i, filters, PIPELINE) for i in range(count))
     return "query(%s) {\n%s\n}" % (variables, parts)
+
+
+def details_query(pipelines: int, projects: int) -> str:
+    """One query for the stages and jobs of `pipelines` pipelines, each named by its project ($q0...)
+    and its global id ($g0...), which the first queries told, and for the newest pipelines of
+    `projects` projects ($o0...) with who started each."""
+    variables = ["$q%d: ID!, $g%d: CiPipelineID!" % (i, i) for i in range(pipelines)] + ["$o%d: ID!" % i for i in range(projects)]
+    parts = ["  d%d: project(fullPath: $q%d) { pipeline(id: $g%d) { %s } }" % (i, i, i, STAGES) for i in range(pipelines)]
+    parts += ["  o%d: project(fullPath: $o%d) { pipelines(first: 30) { nodes { status user { username } } } }" % (i, i)
+              for i in range(projects)]
+    return "query(%s) {\n%s\n}" % (", ".join(variables), "\n".join(parts))
+
+
+def more(connection) -> bool:
+    """Whether GitLab says a connection holds more than the nodes it gave."""
+    info = connection.get("pageInfo") if isinstance(connection, dict) else None
+    return isinstance(info, dict) and info.get("hasNextPage") is True
+
+
+def where(stages, failed: bool) -> dict:
+    """The stage a pipeline is in, or failed in, from its `stages` connection in GitLab's order:
+    its name, its place from 1, how many stages there are (None when GitLab holds more than it
+    gave), and the job that runs or failed there. For one under way the stage that runs comes
+    before one that only waits, and that before one that waits for a person or a time. A job is
+    named only when it is sure: not when the stage has more jobs than were given and none of
+    those given is a failure that counts. Nothing when no stage fits."""
+    def status(thing) -> str:
+        return str(thing.get("status") or "").lower()
+
+    listed = nodes(stages)
+    tiers = (("failed",),) if failed else (("running",), UNDER_WAY, ("manual", "scheduled"))
+    at = next((n for tier in tiers for n, stage in enumerate(listed) if status(stage) in tier), None)
+    if at is None:
+        return {}
+    jobs = nodes(listed[at].get("jobs"))
+    if failed:
+        picked = [j for j in jobs if status(j) == "failed" and j.get("allowFailure") is not True]
+        if not picked and not more(listed[at].get("jobs")):
+            picked = [j for j in jobs if status(j) == "failed"]
+    else:
+        picked = ([j for j in jobs if status(j) == "running"] or [j for j in jobs if status(j) in UNDER_WAY]
+                  or [j for j in jobs if status(j) in ("manual", "scheduled")])
+    return {"stage": str(listed[at].get("name") or ""), "stage_at": at + 1, "stages": None if more(stages) else len(listed),
+            "job": str(picked[0].get("name") or "") if picked else ""}
+
+
+def by_others(pipelines: list, me: str) -> dict | None:
+    """How many of the RECENT newest of `pipelines` that someone other than `me` started failed."""
+    theirs = [p for p in pipelines if isinstance(p.get("user"), dict) and p["user"].get("username")
+              and p["user"]["username"] != me][:RECENT]
+    if not theirs:
+        return None
+    return {"failed": sum(1 for p in theirs if str(p.get("status") or "").lower() == "failed"), "of": len(theirs)}
+
+
+def detail(program: str, host: str, rows: list[dict], me: str) -> None:
+    """Add the stage, the job, and the others' count to the rows that are under way or are a
+    newest one that failed, from one more query; Refused when GitLab does not answer it."""
+    asked = [r for r in rows if r["id"] and r["project"]
+             and (r["status"] in UNDER_WAY or r["status"] == "failed" and r["newest"])][:DETAILED]
+    projects = []
+    for r in asked:
+        if r["status"] == "failed" and r["project"] not in projects and len(projects) < OTHERS:
+            projects.append(r["project"])
+    if not asked:
+        return
+    fields = ["q%d=%s" % (i, r["project"]) for i, r in enumerate(asked)] + ["g%d=%s" % (i, r["id"]) for i, r in enumerate(asked)]
+    fields += ["o%d=%s" % (i, p) for i, p in enumerate(projects)]
+    found = ask(program, host, details_query(len(asked), len(projects)), fields)
+    for i, r in enumerate(asked):
+        project = found.get("d%d" % i)
+        pipeline = project.get("pipeline") if isinstance(project, dict) else None
+        if isinstance(pipeline, dict):
+            r.update(where(pipeline.get("stages"), r["status"] == "failed"))
+    for i, path in enumerate(projects):
+        project = found.get("o%d" % i)
+        count = by_others(nodes(project.get("pipelines")), me) if isinstance(project, dict) else None
+        for r in asked:
+            if r["project"] == path and r["status"] == "failed":
+                r["others"] = count
 
 
 class Refused(Exception):
@@ -178,6 +278,7 @@ def row(pipeline: dict, project: dict, ref: str, title: str, host: str, newest: 
         "finished": seconds(pipeline.get("finishedAt")),
         "duration": duration if isinstance(duration, int) and not isinstance(duration, bool) else None,
         "newest": newest,
+        "stage": "", "stage_at": None, "stages": None, "job": "", "others": None,
     }
 
 
@@ -186,8 +287,8 @@ def nodes(connection) -> list:
     return [node for node in found if isinstance(node, dict)] if isinstance(found, list) else []
 
 
-def gather(program: str, host: str, projects: list[str], rows: int, scope: str) -> list[dict]:
-    """Every row, or Refused."""
+def gather(program: str, host: str, projects: list[str], rows: int, scope: str) -> tuple[list[dict], str]:
+    """Every row and the signed-in person's name, or Refused."""
     data = ask(program, host, MINE, [])
     user = data.get("currentUser")
     if not isinstance(user, dict):
@@ -215,7 +316,7 @@ def gather(program: str, host: str, projects: list[str], rows: int, scope: str) 
                 if made["id"] not in seen:
                     seen.add(made["id"])
                     out.append(made)
-    return out
+    return out, str(user.get("username") or "")
 
 
 def track(rows: list[dict], now: int) -> list[dict]:
@@ -247,15 +348,19 @@ def track(rows: list[dict], now: int) -> list[dict]:
 
 
 def describe(args) -> dict:
-    told = {"state": "ok", "error": "", "rows": [], "counts": {}, "running": 0, "failed": 0, "ended": []}
+    told = {"state": "ok", "error": "", "rows": [], "counts": {}, "running": 0, "failed": 0, "ended": [], "details": ""}
     program = shutil.which(os.path.expanduser(args.program))
     if program is None:
         return dict(told, state="no_program", error="%s is not on PATH" % args.program)
     program = os.path.abspath(program)        # it runs from the root directory
     try:
-        rows = gather(program, args.host, args.project, args.rows, args.scope)
+        rows, me = gather(program, args.host, args.project, args.rows, args.scope)
     except Refused as refused:
         return dict(told, state=refused.state, error=refused.error)
+    try:
+        detail(program, args.host, rows, me)
+    except Refused as refused:          # the rows stand as they are: the card shows what it showed before
+        told["details"] = refused.error
     counts = {}
     for item in rows:
         counts[item["status"]] = counts.get(item["status"], 0) + 1
