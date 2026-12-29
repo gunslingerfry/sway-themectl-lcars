@@ -45,7 +45,7 @@ tools/stage down
 
 The frame is QML in `lcars/quickshell/lcars`. `lcars/quickshell/lcars/DEVELOPING.md` describes a staging copy for working on it, and `bin/sync-common.sh` keeps the files that the Quickshell configs share, in `lcars/quickshell/lcars-common`, linked into each. Edit only the canonical copies there.
 
-The login screen cannot use links: SDDM runs as its own user, who cannot read your home directory. So `lcars/sddm/lcars/Common` holds copies of the lock screen's `lcars/quickshell/lcars-lock/Common`, and its `Format.js` is a shorter file of its own. Change a file in one and copy it to the other; a test fails while they differ.
+The login screen cannot use links: SDDM runs as its own user, who cannot read your home directory. So `lcars/sddm/lcars/Common` holds copies of the lock screen's `lcars/quickshell/lcars-lock/Common`, and its `Format.js` is a shorter file of its own. Change a file in one and copy it to the other; a test fails while they differ. The same holds for `hairline`, which has its own of both.
 
 The compiled shaders, `lcars/quickshell/lcars/shaders/*.frag.qsb`, are in git beside their sources, with each source's checksum in `compiled.sha256`. After you change a shader, run `bash lcars/bin/build-shaders.sh` and commit all three; a test fails while the record and a source disagree.
 
@@ -90,12 +90,13 @@ PATH=/path/to/sway-themectl/bin:$PATH python3 -I -m unittest discover -s tests
 
 ## A theme that draws the frame its own way
 
-A theme that extends `lcars` can replace any of the frame's QML files: a file at `<theme>/quickshell/lcars/Frame/Block.qml` is used in place of `lcars/quickshell/lcars/Frame/Block.qml`, for the whole frame, and every other file is the base's. The same holds under `quickshell/lcars-notify` and `quickshell/lcars-lock`. `hairline` is built this way.
+A theme that extends `lcars` can replace any of the frame's QML files: a file at `<theme>/quickshell/lcars/Frame/Block.qml` is used in place of `lcars/quickshell/lcars/Frame/Block.qml`, for the whole frame, and every other file is the base's. The same holds under `quickshell/lcars-notify`, `quickshell/lcars-lock`, and `sddm/lcars`. `hairline` is built this way.
 
 - **Keep the interface.** A replacement declares every property, signal, and function its base file declares, since the blocks and cards use them. Members that only Borg's pipes need stay as plain properties with the base's defaults.
 - **Keep where things go.** A block's label stays in its bottom outer corner and its content in the same place, because the blocks lay themselves out around them.
 - **New helper files** go in a directory with no `qmldir` (`Frame/`, `Sidebar/`, or a new subdirectory). A type added beside a `qmldir` is not found.
 - **Restart on a switch.** A running shell keeps the files it loaded. So the theme declares the `lcars-shell` and `lcars-notify` processes again with a start line that differs from the parent's, which makes a switch stop and start them. See `hairline/theme.toml`.
+- **The login screen** is its own set of files, under `sddm/lcars`, and it cannot use a font from a home directory. The build copies what a theme has in `fonts/` into `sddm/lcars/fonts/`, where a `FontLoader` finds it. Its values come from `templates/sddm-Palette.qml.tmpl`, which is rendered for every theme, so a token it names needs a value in `lcars/tokens.json`.
 - **Two base switches help.** `Theme.panels` (the `panels` geometry token) says blocks are outlined panels that hold their content, and `Theme.plates` (`plates`, on wherever `panels` is) says small shapes such as title tabs and day cells are outlined plates. Borg has both through `conduit`.
 
 Check a replacement in the hidden session after a switch in each direction, and again with a card open.

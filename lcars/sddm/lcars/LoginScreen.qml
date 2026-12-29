@@ -163,6 +163,7 @@ Rectangle {
         grout: tokens.grout
         fontFamily: tokens.displayFamily
         labelSize: tokens.sizeLabel
+        registryName: tokens.registry
         host: root.shownHost
         output: "LOGIN"
         statusText: root.primary ? "AUTHORIZATION REQUIRED" : "STANDBY"
@@ -183,6 +184,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             fontFamily: tokens.displayFamily
             monoFamily: tokens.monoFont
+            stardateWord: tokens.stardate
             unixTime: tokens.time === "unix"
             timeColor: tokens.textLabel
             dateColor: tokens.textBody

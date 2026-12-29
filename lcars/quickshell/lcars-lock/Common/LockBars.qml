@@ -3,7 +3,8 @@ import QtQuick.Layouts
 
 // Top and bottom LCARS bars with elbows at the four outer corners. The geometry tokens (bar height
 // h, side width W, outer radius R, inner radius r, grout g, and chamfer for straight-cut corners)
-// arrive as properties, so the component needs no theme. The top-left elbow carries the registry text; the top bar ends in a slate pill.
+// arrive as properties, so the component needs no theme. The top-left elbow carries the registry text, which opens with
+// `registryName`, the theme's `registry` label; the top bar ends in a slate pill.
 // With sweepOn, a soft band of light crosses the top bar every 10 to 12 seconds, as on the frame's header.
 Item {
     id: root
@@ -16,6 +17,7 @@ Item {
     property int grout: 6
     property string fontFamily: "Antonio"
     property int labelSize: 26
+    property string registryName: "LCARS 47"
     property string host
     property string output
     property string statusText: "SESSION LOCKED"
@@ -30,7 +32,7 @@ Item {
     property color sweepColor: "#ffd9a8"
     // Text on a bar is never taller than the bar allows, as on the frame's bars.
     readonly property int barLabelSize: Math.min(labelSize, Math.round(barH * 0.72))
-    readonly property string registry: "LCARS 47 · " + host.toUpperCase() + " · " + output.toUpperCase()
+    readonly property string registry: registryName + " · " + host.toUpperCase() + " · " + output.toUpperCase()
 
     component Elbow: BarElbow {
         barH: root.barH

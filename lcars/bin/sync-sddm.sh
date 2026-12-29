@@ -2,7 +2,8 @@
 # Copy the generated files the SDDM theme needs into sddm/lcars/, which must be self-contained
 # because the sddm user cannot read $HOME. Run after the templates and wallpapers are built.
 # The wallpaper and the ship are left out when the build made none (they need rsvg-convert and
-# python3); the login screen is then black behind its frame, or has no ship.
+# python3); the login screen is then black behind its frame, or has no ship. A theme that carries
+# fonts in fonts/ gets them copied too, with their licence.
 # Usage: sync-sddm.sh [THEME_DIR]   (default: THEME_DIR from the environment, else this script's parent)
 set -euo pipefail
 
@@ -25,6 +26,12 @@ main() {
         install -m 0644 "$src" "$dest/${entry##*:}"
         echo "synced ${entry##*:}"
     done
+    rm -rf "$dest/fonts"                    # a font the theme no longer carries goes too
+    if [[ -d $theme/fonts ]]; then
+        install -d -m 0755 "$dest/fonts"
+        install -m 0644 "$theme"/fonts/* "$dest/fonts/"
+        echo "synced fonts/"
+    fi
 }
 
 main "$@"

@@ -35,7 +35,7 @@ tools/stage try lcars --outputs 1 --size 1920x1080 --shot /tmp/lcars.png
 - Text that comes from outside the set, such as a command's output, a notification, or a session's name, is drawn with `textFormat: Text.PlainText`.
 - A type that extends `Frame/Block.qml` must not declare a member that Block already has.
 - A new QML type in a directory with a `qmldir` (the configuration's root, `Launcher/`, `Popups/`, `Sway/`) has to be listed in it.
-- `lcars/quickshell/lcars-lock/Common/` and `lcars/sddm/lcars/Common/` must stay identical. `lcars/bin/sync-common.sh` copies one to the other, and `tests/test_shared_copies.py` checks.
+- `lcars/quickshell/lcars-lock/Common/` and `lcars/sddm/lcars/Common/` must stay identical but for `Format.js`, and so must `hairline`'s two. Copy a changed file by hand; `tests/test_shared_copies.py` checks.
 - The documentation says "block" for a piece of the sidebar or bar. `Modules/` and `modules.json` are only the code's names for the same thing.
 - Links between `README.md` and `docs/` are relative, so that they also work on a mirror.
 

@@ -133,6 +133,7 @@ Item {
         grout: Theme.geometry("g")
         fontFamily: Theme.displayFamily
         labelSize: Theme.font("size_label")
+        registryName: Theme.label("registry", "LCARS 47")
         host: Theme.hostName(Host.name)
         output: root.outputName
         primary: Theme.role("frame_primary")
@@ -154,6 +155,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             fontFamily: Theme.displayFamily
             monoFamily: Theme.font("mono")
+            stardateWord: Theme.label("stardate", "Stardate")
             unixTime: Theme.label("time", "") === "unix"
             timeColor: Theme.role("text_label")
             dateColor: Theme.role("text_body")

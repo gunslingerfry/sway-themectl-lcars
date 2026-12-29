@@ -38,6 +38,10 @@ class BuildEveryTheme(unittest.TestCase):
         cls.copy = cls.home / ".config" / "themes" / SET.name
         shutil.copytree(SET, cls.copy, symlinks=True, ignore=shutil.ignore_patterns(
             "generated", "*.qsb", "__pycache__", "tests", "tools"))
+        for login in cls.copy.glob("*/sddm/lcars"):     # an earlier build's files would hide a missing one
+            for name in ("Palette.qml", "ship.png", "wallpaper-left.png"):
+                (login / name).unlink(missing_ok=True)
+            shutil.rmtree(login / "fonts", ignore_errors=True)
         cls.env = {"HOME": str(cls.home), "PATH": os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1"}
 
     def build(self, theme):
@@ -58,6 +62,11 @@ class BuildEveryTheme(unittest.TestCase):
                     self.assertTrue((generated / name).is_file(), f"{theme}: {name} was not built")
                 tokens = json.loads((generated / "theme.json").read_text(encoding="utf-8"))
                 self.assertEqual(tokens["name"], theme)
+                login = self.copy / theme / "sddm" / "lcars"
+                for name in ("Palette.qml", "ship.png", "wallpaper-left.png"):
+                    self.assertTrue((login / name).is_file(), f"{theme}: the login screen has no {name}")
+                carried = {path.name for path in (self.copy / theme / "fonts").glob("*")}
+                self.assertEqual({path.name for path in (login / "fonts").glob("*")}, carried)
 
     def test_no_template_notice_is_left_unexpanded(self):
         done = self.build("lcars")

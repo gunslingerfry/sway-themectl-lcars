@@ -52,6 +52,7 @@ QtObject {
     readonly property color metal: "$role_conduit"
     readonly property string registry: "$labels_registry"
     readonly property string host: "$labels_host"
+    readonly property string stardate: "$labels_stardate"
     readonly property int barH: $geometry_h
     readonly property int sideW: $geometry_W
     readonly property int outerR: $geometry_R
@@ -67,4 +68,13 @@ QtObject {
     readonly property int grout: $geometry_g
     readonly property int pillH: $geometry_pill_h
     readonly property int borderWidth: $geometry_border
+
+    // What a theme that draws in thin lines draws with (hairline/sddm/lcars). This file is rendered
+    // for every theme, so lcars/tokens.json has a value for each; no other login screen reads them.
+    readonly property int line: $hairline_line
+    readonly property int bracket: $hairline_bracket
+    readonly property real outline: $hairline_outline
+    readonly property real track: $hairline_track
+    readonly property string labelFont: "$hairline_label_font"
+    readonly property int labelSize: $hairline_label_size
 }

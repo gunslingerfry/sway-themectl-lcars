@@ -3,12 +3,14 @@ import "Format.js" as Format
 
 // Centred time, date and stardate readout. Pure QtQuick; colours and face are properties.
 // With `unixTime`, as the frame has under the `labels.time` token "unix", the time is the epoch
-// second, counting, in the mono face, and there is no date line.
+// second, counting, in the mono face, and there is no date line. `stardateWord` is the theme's
+// `stardate` label; when it is empty there is no stardate, as in the frame's foot bar.
 Column {
     id: root
 
     property string fontFamily: "Antonio"
     property string monoFamily: "monospace"
+    property string stardateWord: "Stardate"
     property bool unixTime: false
     property color timeColor: "#fcc19f"
     property color dateColor: "#f5f6fa"
@@ -48,7 +50,8 @@ Column {
 
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
-        text: "STARDATE " + Format.stardate(root.now)
+        visible: root.stardateWord !== ""
+        text: root.stardateWord.toUpperCase() + " " + Format.stardate(root.now)
         color: root.stardateColor
         font.family: root.fontFamily
         font.hintingPreference: Font.PreferFullHinting

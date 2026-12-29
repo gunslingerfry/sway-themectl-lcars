@@ -148,7 +148,7 @@ Preview it without root. It opens a window per output, and the login is fake. Af
 sddm-greeter-qt6 --test-mode --theme ~/.config/themes/active/sddm/lcars
 ```
 
-A variant's own `sddm/lcars/` holds only its colours, wallpaper, and ship; the rest comes from `lcars` through the merged view that `active` points at, so preview a variant through `active`, not through its own directory.
+A variant's own `sddm/lcars/` holds only its colours, wallpaper, and ship, and for `hairline` its drawing and font; the rest comes from `lcars` through the merged view that `active` points at, so preview a variant through `active`, not through its own directory.
 
 SDDM falls back to its own theme when a theme fails to load, and QML errors print only when stderr is a terminal.
 

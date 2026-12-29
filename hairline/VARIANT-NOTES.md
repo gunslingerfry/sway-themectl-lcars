@@ -2,7 +2,7 @@
 
 The frame drawn as thin outlined panels with corner brackets, ring gauges, and tick-mark bars, in the manner of the instrument screens of science-fiction films. The colours and every drawing are this theme's own; nothing is taken from a film.
 
-Unlike the LCARS variants, this theme replaces QML files as well as tokens. The files under `quickshell/` here take the place of the base's files of the same path; `docs/development.md` says what such a file must keep.
+Unlike the LCARS variants, this theme replaces QML files as well as tokens. The files under `quickshell/` and `sddm/` here take the place of the base's files of the same path; `docs/development.md` says what such a file must keep.
 
 Palette (on the ground `#04070a`):
 

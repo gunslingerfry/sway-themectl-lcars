@@ -4,7 +4,8 @@ import "Format.js" as Format
 // Hairline theme: centred time, date and stardate readout. The time in the display face at
 // `timeWeight` (light, thin strokes as the frame's lines are), a ruled scale under it, a hairline
 // at `track` opacity with a tick every 12 px and a bright mark at its middle, then the date and the
-// stardate as wide labels in `labelFamily`, the stardate under the theme's word for it.
+// stardate as wide labels in `labelFamily`, the stardate under the theme's word for it, or not at
+// all when that word is empty.
 // Pure QtQuick; colours and faces are properties.
 // Keeps the members of lcars-lock/Common/Clock.qml and its `unixTime` mode: the epoch second,
 // counting, in the mono face, and no date line. New: `labelFamily`, `stardateWord`, `timeWeight`,
@@ -103,12 +104,14 @@ Column {
     }
 
     Item {
+        visible: root.stardateWord !== ""
         width: 1
         height: Math.round(root.stardateSize * 0.8)
     }
 
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
+        visible: root.stardateWord !== ""
         text: root.stardateWord.toUpperCase() + " " + Format.stardate(root.now)
         color: root.stardateColor
         font.family: root.labelFamily
